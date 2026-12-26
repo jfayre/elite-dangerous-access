@@ -19,6 +19,8 @@ from native.scaleform.screens._batch import _batch_from_display, _children, _cla
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _COUNTS = (('confirmedLabel', '확인됨', 'confirmed'), ('rumouredLabel', '소문', 'rumoured'), ('reportedLabel', '보고됨', 'reported'))
+_SUMS = (('discoveriesValue', '확인됨', 'Confirmed'), ('rumouredValue', '소문', 'Rumoured'), ('reportedValue', '보고됨', 'Reported'))
+_LISTS = ('menu', 'mainContent', 'collectionMenu', 'regionMap', 'datapane', '_skinContainer')
 _COUNT_CLASSES = ('GalacticRegionsCategoryButton', 'CollectionButton')
 
 Ancestors = tuple[tuple[dict, str | None], ...]
@@ -65,22 +67,30 @@ def _count_texts(graph: Any, node: dict) -> tuple[str, ...]:
     return (drawn['labelField'], *counts)
 
 
+def _visible_parts(graph: Any, node: dict, names: tuple[str, ...], depth: int = 14) -> dict[str, dict]:
+    """The visible parts with these names, found in one pass that leaves out the lists and the map."""
+    found: dict[str, dict] = {}
+    level = [node]
+    for _step in range(depth):
+        kids = [kid for part in level for kid in _children(graph, part) if kid.get('own_visible') is not False]
+        found.update((kid['name'], kid) for kid in kids if kid.get('name') in names)
+        level = [kid for kid in kids if kid.get('kind') == 'container' and kid.get('name') not in (*names, *_LISTS)]
+        if not level or len(found) == len(names):
+            break
+    return found
+
+
 def _page_lines(graph: Any, screen: dict) -> tuple[str, ...]:
     """The region that the page is about, and its sums."""
+    parts = _visible_parts(graph, screen, ('regionLabel', 'regionStat', *(field for field, _ko, _en in _SUMS)))
     lines: list[str] = []
-    region = _text(graph, _find_visible_child(graph, screen, ('regionLabel',), max_depth=9, max_nodes=96))
+    region = _text(graph, parts.get('regionLabel'))
     if region:
         lines.append(f"{_pick('선택한 지역', 'Selected region')}: {region}")
-    stat = _find_visible_child(graph, screen, ('regionStat',), max_depth=9, max_nodes=96)
-    if stat is not None:
-        texts = [text for text in (_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, stat)) if text]
-        lines.append(': '.join(texts))
-    for field, ko, en in (('discoveriesValue', '확인됨', 'Confirmed'), ('rumouredValue', '소문', 'Rumoured'),
-                          ('reportedValue', '보고됨', 'Reported')):
-        value = _text(graph, _find_visible_child(graph, screen, (field,), max_depth=11, max_nodes=160,
-                                                 skip_names=frozenset({'menu', 'mainContent'})))
-        if value:
-            lines.append(f'{_pick(ko, en)}: {value}')
+    if 'regionStat' in parts:
+        texts = [_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, parts['regionStat'])]
+        lines.append(': '.join(text for text in texts if text))
+    lines += [f'{_pick(ko, en)}: {value}' for field, ko, en in _SUMS if (value := _text(graph, parts.get(field)))]
     return tuple(line for line in lines if line)
 
 
@@ -99,7 +109,7 @@ def _region_texts(graph: Any, node: dict, screen: dict) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _fact_lines(graph: Any, node: dict, cache: UISessionCache | None, depth: int = 8) -> list[str]:
+def _fact_lines(graph: Any, node: dict, cache: UISessionCache | None, depth: int = 14) -> list[str]:
     """The facts and texts of an open or closed row, or of the top of the window, in drawing order."""
     lines: list[str] = []
     kids = [kid for kid in _children(graph, node) if kid.get('kind') == 'container' and kid.get('name') != 'toggleButton']
@@ -117,8 +127,8 @@ def _fact_lines(graph: Any, node: dict, cache: UISessionCache | None, depth: int
 
 def _window(graph: Any, node: dict, obj: dict | None, short_cls: str, ancestors: Ancestors, popup: dict,
             texts: tuple[str, ...], cache: UISessionCache | None) -> Reading:
-    title = _text(graph, _find_visible_child(graph, popup, ('title',), max_depth=7, max_nodes=64))
-    varieties = _text(graph, _find_visible_child(graph, popup, ('varietiesValue',), max_depth=9, max_nodes=96))
+    parts = _visible_parts(graph, popup, ('title', 'varietiesValue'))
+    title, varieties = _text(graph, parts.get('title')), _text(graph, parts.get('varietiesValue'))
     label = ', '.join(part for part in (title, f"{_pick('종류', 'Varieties')}: {varieties}" if varieties else '') if part)
     if short_cls == 'InfoValueButton':
         drawn = _named(graph, node)

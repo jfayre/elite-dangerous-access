@@ -66,6 +66,16 @@ class CodexDiscoveriesTests(unittest.TestCase):
             self.assertEqual(reading.texts, spoken)
             self.assertEqual(reading.lines, ('Selected region: Inner Orion Spur', 'Your total discoveries: 2'))
 
+    def test_the_sums_beside_a_list_of_kinds(self):
+        head = self.codex.part(None, [self.codex.label('regionLabel', 'Inner Orion Spur'), self.codex.label('rumouredValue', '-1', False),
+                                      self.codex.label('reportedValue', '51'), self.codex.label('discoveriesValue', '2')])
+        for name in (None, None, None, 'collectionContent'):
+            head = self.codex.part(None, [self.codex.part(name, [head], 'x::VBox')])  # as deep as in the game
+        screen = self.codex.part(None, [head], 'screens::CollectionScreen')
+        reading = self.codex.read(self.codex.kind('G Type Star', '0', '3'), 'CollectionButton', (screen, 'screens::CollectionScreen'))
+        self.assertEqual(reading.texts, ('G Type Star', '0 confirmed', '3 reported'))
+        self.assertEqual(reading.lines, ('Selected region: Inner Orion Spur', 'Confirmed: 2', 'Reported: 51'))
+
     def test_a_region_says_its_own_name_at_once(self):
         here, other = self.codex.region('Inner Orion Spur', here=True), self.codex.region("Hawking's Gap")
         self.codex.regions_screen(here, other)
@@ -77,9 +87,11 @@ class CodexDiscoveriesTests(unittest.TestCase):
     def test_the_window_about_one_kind(self):
         first, second = self.codex.row('G Type Star (Reported)', 'I', 'Qawar'), self.codex.row('G Type Giant (Reported)', 'II', 'Orna')
         about = self.codex.part(None, [self.codex.text(None, 'G type stars are white-yellow.')], 'x::TextSectionItemRenderer')
+        pane = self.codex.part(None, [about, first, second])
+        for name, cls in ((None, 'x::Box'), ('datapane', 'x::VDataPane'), (None, 'x::HBox'), ('paneContainer', 'x::VBox')):
+            pane = self.codex.part(None, [self.codex.part(name, [pane], cls)])  # as deep as in the game
         popup = self.codex.part('collectionPopup', [self.codex.part(None, [
-            self.codex.label('title', 'G Type Star'), self.codex.label('varietiesValue', '2'), about, first, second])],
-            'x::CollectionPopup')
+            self.codex.label('title', 'G Type Star'), self.codex.label('varietiesValue', '2'), pane])], 'x::CollectionPopup')
         ancestors = ((popup, 'x::CollectionPopup'), (second, 'x::InfoDropDownItem'))
         for toggled, state in ((False, 'closed'), (True, 'open')):
             reading = self.codex.read(second, 'DropDownButton', *ancestors, texts=('G Type Giant (Reported)',), toggled=toggled)
