@@ -2013,14 +2013,14 @@ class CollectorResolutionTests(unittest.TestCase):
                 self.assertTrue(prov._publish(s_a, now_ns, None))
                 m1 = prov._pending
                 self.assertIsNotNone(m1)
-                self.assertIn('1E Supercruise Assist', m1.text)
+                self.assertIn('Supercruise Assist, 1E', m1.text)
                 prov.message_started(m1)
                 prov.message_finished(m1, {'outcome': 'completed'}, True)
 
                 self.assertTrue(prov._publish(s_b, now_ns + 1000, None))
                 m2 = prov._pending
                 self.assertIsNotNone(m2)
-                self.assertIn('1E Advanced Docking Computer', m2.text)
+                self.assertIn('Advanced Docking Computer, 1E', m2.text)
 
     def test_ui_package_exports_and_transitions_mixin_compose(self):
         import importlib.util
@@ -2259,8 +2259,8 @@ class CollectorResolutionTests(unittest.TestCase):
         )
 
         for lang, occ_tok, inc_tok, cur_prefix, spec_prefix in (
-            ('ko', '점유됨', '장착 불가', '현재 1E Basic Discovery Scanner', '스펙: '),
-            ('en', 'Occupied', 'Incompatible', 'Current 1E Basic Discovery Scanner', 'Specs: '),
+            ('ko', '점유됨', '장착 불가', 'Basic Discovery Scanner, 1E', '스펙: '),
+            ('en', 'Occupied', 'Incompatible', 'Basic Discovery Scanner, 1E', 'Specs: '),
         ):
             with self.subTest(lang=lang), use_language(lang):
                 # 1. ItemSlot enriched via item_slots: description-only refresh must NOT double-speak,

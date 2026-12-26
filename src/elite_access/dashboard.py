@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from .accessibility import AccessibilityEngine, FOCUS, GUI_FOCUS, INFO
 from .approach_speed import TOO_FAST_S
 from .docking_reasons import docking_denied_reason
-from .i18n import format_credits, format_tons, is_korean, pick, plural_en, position_text, t
+from .i18n import format_credits, format_tons, is_korean, join_names, pick, plural_en, position_text, t
 from .protocol import SpeechMessage
 from .state_catalog import (
     StateEntry,
@@ -549,14 +549,14 @@ def _summarize_installed_modules(
             '비활성 {n}개({items})',
             '{n} disabled ({items})',
             n=len(disabled),
-            items=', '.join(disabled[:3]),
+            items=join_names(disabled, 3),
         ))
     if damaged:
         issue_bits.append(t(
             '손상 {n}개({items})',
             '{n} damaged ({items})',
             n=len(damaged),
-            items=', '.join(damaged[:3]),
+            items=join_names(damaged, 3),
         ))
     issue_suffix = f', {", ".join(issue_bits)}' if issue_bits else ''
 
@@ -593,7 +593,7 @@ def _summarize_installed_modules(
     ]
     key_mods = (issue_mods + normal_mods) or functional
     detail_parts: list[str] = []
-    for m in key_mods[:14]:
+    for m in key_mods:
         name = _format_module_name(m)
         health = m.get('Health')
         if isinstance(health, (int, float)) and health <= 0.0:
@@ -607,7 +607,7 @@ def _summarize_installed_modules(
             detail_parts.append(f"{name} {_fmt_num(float(m['Power']))}MW")
         else:
             detail_parts.append(name)
-    return summary, ', '.join(detail_parts) if detail_parts else None
+    return summary, join_names(detail_parts) if detail_parts else None
 
 
 class ShipDashboard:
@@ -845,20 +845,20 @@ class ShipDashboard:
                 warnings.append(t(
                     '실시간 모듈 이상: {faults}',
                     'Live module faults: {faults}',
-                    faults=', '.join(rt_faults[:3]),
+                    faults=join_names(rt_faults, 3),
                 ))
             mod_disabled, mod_damaged, _ = find_module_issues(self.engine.loadout_modules())
             if mod_disabled:
                 warnings.append(t(
                     '비활성 모듈: {mods}',
                     'Disabled modules: {mods}',
-                    mods=', '.join(mod_disabled[:3]),
+                    mods=join_names(mod_disabled, 3),
                 ))
             if mod_damaged:
                 warnings.append(t(
                     '손상 모듈: {mods}',
                     'Damaged modules: {mods}',
-                    mods=', '.join(mod_damaged[:3]),
+                    mods=join_names(mod_damaged, 3),
                 ))
             ship_state = self._ship_state_snapshot()
             docked_warn = self._entry_flag_true(by_id.get('vehicle.docked'))
@@ -1081,13 +1081,12 @@ class ShipDashboard:
             mod_text, mod_detail = _summarize_installed_modules(loadout_mods, snap_mods)
             rt_faults = self._runtime_module_faults()
             if rt_faults:
-                rt_note = t(
-                    '실시간 이상: {faults}',
-                    'Live faults: {faults}',
-                    faults=', '.join(rt_faults[:3]),
+                rt_note, rt_detail = (
+                    t('실시간 이상: {faults}', 'Live faults: {faults}', faults=join_names(rt_faults, limit))
+                    for limit in (3, None)
                 )
                 mod_text = f'{rt_note}, {mod_text}' if has_mods else rt_note
-                mod_detail = f'{rt_note} / {mod_detail}' if mod_detail else rt_note
+                mod_detail = f'{rt_detail} / {mod_detail}' if mod_detail else rt_detail
             hud = self._hud_snapshot
             def _vital_txt(hud_attr: str, sid: str, view_attr: str, pct_attr: str) -> str:
                 raw_h = getattr(hud, hud_attr, None) if hud is not None else None
@@ -1302,20 +1301,20 @@ class ShipDashboard:
                 warnings.append(t(
                     '실시간 모듈 이상: {faults}',
                     'Live module faults: {faults}',
-                    faults=', '.join(rt_faults[:3]),
+                    faults=join_names(rt_faults, 3),
                 ))
             mod_disabled, mod_damaged, _ = find_module_issues(self.engine.loadout_modules())
             if mod_disabled:
                 warnings.append(t(
                     '비활성 모듈: {mods}',
                     'Disabled modules: {mods}',
-                    mods=', '.join(mod_disabled[:3]),
+                    mods=join_names(mod_disabled, 3),
                 ))
             if mod_damaged:
                 warnings.append(t(
                     '손상 모듈: {mods}',
                     'Damaged modules: {mods}',
-                    mods=', '.join(mod_damaged[:3]),
+                    mods=join_names(mod_damaged, 3),
                 ))
             ship_state = self._ship_state_snapshot()
             docked_warn = self._entry_flag_true(by_id.get('vehicle.docked'))
@@ -1406,11 +1405,12 @@ class ShipDashboard:
                         cap=cap,
                     )
                 elif inv:
-                    cargo_detail = ', '.join(
+                    cargo_names = [
                         f"{self.engine.cargo_names.name(i)} {format_tons(i['Count'])}"
                         + (pick(' (도난)', ' (stolen)') if i.get('Stolen') else '')
-                        for i in inv[:10]
-                    )
+                        for i in inv
+                    ]
+                    cargo_detail = join_names(cargo_names)  # Enter reads all of it
                     cargo_text = t(
                         '{mass} / 최대 {cap}, {n}종류: {detail}',
                         '{mass} / {cap} max, {n_en}: {detail}',
@@ -1418,7 +1418,7 @@ class ShipDashboard:
                         cap=cap,
                         n=len(inv),
                         n_en=plural_en(len(inv), 'item'),
-                        detail=cargo_detail,
+                        detail=join_names(cargo_names, 10),
                     )
                 else:
                     cargo_text = t(
@@ -1432,13 +1432,13 @@ class ShipDashboard:
             missions = self.engine.active_missions()
             m_detail = None
             if missions:
-                m_names = [_format_mission_name(m) for m in missions[:6]]
+                m_names = [_format_mission_name(m) for m in missions]
                 m_text = t(
                     '{n}건: {names}',
                     '{n_en}: {names}',
                     n=len(missions),
                     n_en=plural_en(len(missions), 'mission'),
-                    names=', '.join(m_names),
+                    names=join_names(m_names, 6),
                 )
                 # Enter (activate) reads each mission's verified destination and remaining time;
                 # the browse value above stays concise.
@@ -1451,7 +1451,7 @@ class ShipDashboard:
                     '{n_en}: {items}',
                     n=len(missions),
                     n_en=plural_en(len(missions), 'mission'),
-                    items=' / '.join(_format_mission_detail(m, now_dt) for m in missions[:6]),
+                    items=join_names((_format_mission_detail(m, now_dt) for m in missions), sep=' / '),
                 )
             else:
                 ep_view = getattr(ui_root, 'external_panel', None) if ui_root is not None else None
@@ -1471,8 +1471,9 @@ class ShipDashboard:
                             '{n_en}: {names}',
                             n=ep_view.active_mission_count,
                             n_en=plural_en(ep_view.active_mission_count, 'mission'),
-                            names=', '.join(ep_view.mission_titles[:6]),
+                            names=join_names(ep_view.mission_titles, 6, total=ep_view.active_mission_count),
                         )
+                        m_detail = join_names(ep_view.mission_titles, total=ep_view.active_mission_count)
                     else:
                         try:
                             from native.ui_root import format_external_panel_summary

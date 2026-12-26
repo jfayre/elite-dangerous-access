@@ -50,7 +50,7 @@ These are the keys of the `EliteAccessKeyboard` preset, which you apply on the *
 ## Ship dashboard
 
 - Press `/` (or Numpad `/`) to open the dashboard; press `Escape` or `/` to close.
-- Use Left/Right arrows for categories, Up/Down arrows for items, and `Enter`/`Space` to hear details or trigger a ship control (landing gear, cargo scoop, hardpoints, FSD, power pips, lights, panel shortcuts, and more).
+- Use Left/Right arrows for categories, Up/Down arrows for items, and `Enter`/`Space` to hear details or trigger a ship control (landing gear, cargo scoop, hardpoints, FSD, power pips, lights, panel shortcuts, and more). While you browse, a long list of modules, cargo or missions names the first few and then says how many are left, such as "and 3 more". `Enter` reads the whole list.
 - Single-letter quick-read keys inside the dashboard: `F` Fuel, `S` Shields, `H` Hull & Heat, `P` Power Pips, `G` Ship Systems, `T` Target, `N` Navigation & FSD, `L` Location & Docking, `C` Cargo, `M` Missions, `W` Warnings, `R` Recent Comms, `A` Coordinates, `I` or `K` Help.
 
 ## Left Alt keys

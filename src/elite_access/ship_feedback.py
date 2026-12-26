@@ -13,7 +13,7 @@ from typing import Any, Mapping
 from .accessibility import AccessibilityEngine, FOCUS, INFO, WARNING
 from .dashboard import SCOOPABLE_STAR_CLASSES, find_module_issues, format_module_label
 from .exploration_speech import ExplorationSpeech
-from .i18n import format_credits, format_tons, pick, plural_en, t
+from .i18n import format_credits, format_tons, join_names, pick, plural_en, t
 from .planetary_monitor import line_height_text
 from .post_jump_avoidance_helpers import format_post_jump_arrival_lead
 from .protocol import Observation, SpeechMessage
@@ -564,13 +564,13 @@ class ShipOperationFeedback:
                         parts.append(t(
                             '비활성 모듈: {mods}',
                             'Disabled modules: {mods}',
-                            mods=', '.join(disabled[:4]),
+                            mods=join_names(disabled, 4),
                         ))
                     if damaged:
                         parts.append(t(
                             '손상 모듈: {mods}',
                             'Damaged modules: {mods}',
-                            mods=', '.join(damaged[:4]),
+                            mods=join_names(damaged, 4),
                         ))
                     messages.append(self.engine.make_message(
                         ', '.join(parts), WARNING, 'ship:module_status', scope='journal_event',
@@ -695,7 +695,7 @@ class ShipOperationFeedback:
                 text = t(
                     '재부팅 수리 완료, {mods} 복구',
                     'Reboot and repair complete, restored {mods}',
-                    mods=', '.join(repaired_names[:6]),
+                    mods=join_names(repaired_names, 6),
                 )
             else:
                 text = pick('재부팅 수리 완료', 'Reboot and repair complete')

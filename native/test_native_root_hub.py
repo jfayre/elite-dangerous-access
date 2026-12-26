@@ -2845,7 +2845,7 @@ class NativeRootHubTests(unittest.TestCase):
         hub_none_loc.datastore = _PlainDS()
         hub_none_loc.read_snapshot(None, {})
 
-        # 4. builders.py skips tr() past playlist cap (6), mission cap (12), and nav dicts lacking status keys
+        # 4. builders.py skips tr() past playlist cap (6) and nav dicts lacking status keys
         tr_inputs: list[object] = []
 
         def _rec_tr(_s, _g, val):
@@ -2881,10 +2881,8 @@ class NativeRootHubTests(unittest.TestCase):
             missions = {f'm{i}': {'missionTitle': f'Mission {i}'} for i in range(18)}
             missions_with_dup = {'dup0': {'missionTitle': 'Mission 0'}, **missions}
             ep = hub_miss.build_external_panel_view(None, {}, {'Transactions': {'Missions': missions_with_dup}})
-            self.assertEqual(ep.active_mission_count, 12)
-            self.assertEqual(ep.mission_titles, tuple(f'Mission {i}' for i in range(12)))
-            self.assertNotIn('Mission 12', tr_inputs)
-            self.assertNotIn('Mission 17', tr_inputs)
+            self.assertEqual(ep.active_mission_count, 18)
+            self.assertEqual(ep.mission_titles, tuple(f'Mission {i}' for i in range(18)))
 
 
 if __name__ == '__main__':

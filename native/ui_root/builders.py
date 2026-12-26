@@ -369,8 +369,6 @@ class UIRootViewBuildersMixin:
         missions_blk = tx.get('Missions') if isinstance(tx.get('Missions'), dict) else {}
         m_titles: list[str] = []
         for mv in missions_blk.values():
-            if len(m_titles) >= 12:
-                break
             if isinstance(mv, dict):
                 mt = tr(mv.get('missionTitle') or mv.get('title') or mv.get('name'))
                 if mt and mt not in m_titles:

@@ -931,6 +931,16 @@ class ShipFeedbackTests(unittest.TestCase):
             )
 
             self.now += timedelta(seconds=1)
+            many_en = self._emit('journal', 'Loadout', {
+                'event': 'Loadout', 'timestamp': self.now.isoformat(),
+                'Modules': [
+                    {'Slot': f'Slot{n:02}_Size1', 'Item': 'int_supercruiseassist', 'On': True, 'Health': 0.5}
+                    for n in range(1, 8)
+                ] + [{'Slot': 'Slot05_Size1', 'Item': 'int_supercruiseassist', 'On': True, 'Health': 0.0}],
+            })
+            self.assertTrue(many_en[0].text.endswith(' 50%, and 3 more'), many_en[0].text)
+
+            self.now += timedelta(seconds=1)
             rb_en = self._emit('journal', 'RebootRepair', {
                 'event': 'RebootRepair', 'timestamp': self.now.isoformat(),
                 'Modules': ['Slot05_Size1'],

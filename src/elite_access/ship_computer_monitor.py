@@ -19,7 +19,7 @@ import re
 import time
 from typing import Any
 
-from .i18n import pick, t
+from .i18n import join_names, pick, t
 from .scanner_echoes import REPEAT_SECONDS, ScannerEchoes
 
 
@@ -621,7 +621,7 @@ class ShipComputerMonitor:
             parts.append(t(
                 '훈련 안내: {items}',
                 'Training checklist: {items}',
-                items=', '.join(chk[:8]),
+                items=join_names(chk),
             ))
         if cinfo:
             parts.append(cinfo)
@@ -655,7 +655,7 @@ class ShipComputerMonitor:
             parts.append(t(
                 '실시간 모듈 이상: {faults}',
                 'Live module faults: {faults}',
-                faults=', '.join(faults[:4]),
+                faults=join_names(faults, 4),
             ))
         msgs = self.recent_messages(limit=limit)
         if msgs:
@@ -1219,7 +1219,7 @@ class ShipComputerMonitor:
                             '{done}, 완료. 남은 단계: {rem}',
                             '{done}, completed. Remaining: {rem}',
                             done=done_label,
-                            rem=', '.join(remaining[:4]),
+                            rem=join_names(remaining, 4),
                         )
                     else:
                         vanished_txt = t('{done}, 완료', '{done}, completed', done=done_label)
@@ -1287,7 +1287,7 @@ class ShipComputerMonitor:
                         t(
                             '훈련 안내: {items}',
                             'Training checklist: {items}',
-                            items=', '.join(new_items[:6]),
+                            items=join_names(new_items, 6),
                         ),
                         68,
                         'sc:tutorial_checklist',
