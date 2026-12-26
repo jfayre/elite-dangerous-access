@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
-from native.scaleform.screens.codex_reading import stats_lines
+from native.scaleform.screens.codex_reading import session_log, stats_lines
 from scaleform_tree import Tree
 
 
@@ -50,6 +50,49 @@ class CodexStatsTests(unittest.TestCase):
     def test_the_arrows_stay_with_the_mod_only_on_this_screen(self):
         self.assertEqual(self.stats.lines('Back', 'Button'), ('Nothing more to read here',))
         self.assertEqual(stats_lines(self.stats, 'CodexButton', (), ('Stats',), None), ())
+
+
+class _Log(Tree):
+    """The details are those of 'Travel to Matet' at 19:13."""
+
+    def __init__(self):
+        super().__init__()
+        event = self.part(None, [self.text('activityLabel', 'Docked at station'), self.text('timeLabel', '19:13'),
+                                 self.text('subActivityLabel', 'Coelho Station')], 'x::SessionLogBreakdownEntry')
+        stat = self.part('stat0', [self.text('labelField', 'Total Jumps\r'), self.text('valueField', '0\r')], 'x::Statistic')
+        details = self.part(None, [self.part(None, [
+            self.part(None, [self.part(None, [self.part('actionLabel', [self.text('textField', 'Travel to Matet\r')])])], 'x::HBox'),
+            self.part('breakdownList', [self.part(None, [self.part(None, [self.part(None, [event])], 'x::Box')])], 'x::VDataPane'),
+            self.part('statisticContainer', [self.part(None, [self.part(None, [stat])])], 'x::VBox')])], 'x::VBox')
+        self.screen = self.part(None, [self.part(None, [self.part('logsPane'), details])], 'screens::SessionLogScreen')
+
+    def read(self, *texts, short_cls='SessionLogMainEntry', marked=False):
+        obj = {'values': {'_toggled': marked}, 'class': 'x'}
+        return session_log(self, obj, short_cls, ((self.screen, 'screens::SessionLogScreen'),), texts, None)
+
+
+class SessionLogTests(unittest.TestCase):
+    LINES = ('19:13, Docked at station, Coelho Station', 'Total Jumps: 0')
+
+    def setUp(self):
+        self.enterContext(use_language('en'))
+        self.log = _Log()
+
+    def test_the_open_entry_says_so_and_reads_its_details(self):
+        row = ('Travel to Matet', '1 Hours Ago', '19:13')
+        # The entry that is open from the start has no mark.
+        self.assertEqual(self.log.read(*row), (row, self.LINES))
+        self.assertEqual(self.log.read(*row, marked=True), ((*row, 'open'), self.LINES))
+
+    def test_another_entry_does_not_read_the_details_of_the_open_one(self):
+        for row in (('Travel to Matet', '1 Hours Ago', '19:09'), ('Discoveries at Matet', '1 Hours Ago', '19:13')):
+            self.assertEqual(self.log.read(*row), (row, ('Press Space to open this entry',)))
+
+    def test_the_details(self):
+        self.assertEqual(self.log.read('Travel to Matet', short_cls='VBox'), (('Travel to Matet', *self.LINES), self.LINES))
+
+    def test_other_screens_are_left_alone(self):
+        self.assertIsNone(session_log(self.log, None, 'VBox', (), ('Text',), None))
 
 
 if __name__ == '__main__':

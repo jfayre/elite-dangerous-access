@@ -126,7 +126,7 @@ The same keys work wherever a line ends with "and 5 more", for example on the ca
 
 In the Shipyard they read what the screen shows about the ship you are on. You hear the size of landing pad it needs, its stats and its description, one line at a time. "More than your ship" compares a value with the ship you fly now. You do not have to open the details page of the game for this. A ship that you can't buy at this station has "unavailable" after its price, and the first line says why, such as "The vendor does not currently stock this ship."
 
-In the Codex, **Commander** and then **Stats** has 14 groups, such as **Balance** and **Combat**. The same keys read the numbers of the group you are on.
+In the Codex, **Commander** and then **Stats** has 14 groups, such as **Balance** and **Combat**. The same keys read the numbers of the group you are on. **Session Log** is a list of what you did. `Space` opens an entry, and the mod says "open" on it. The same keys then read its details, which are also one step to the right. They stay on that entry until you open another one.
 
 At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
 
