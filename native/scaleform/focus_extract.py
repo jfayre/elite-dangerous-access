@@ -55,7 +55,7 @@ from native.scaleform.screens.missions_and_codex import (
 from native.scaleform.screens.options_controls import _peek_options_context
 from native.scaleform.screens.outfitting import _resolve_outfitting_section_context
 from native.scaleform.screens.outfitting_reading import (
-    grid_columns, group_state, popup_reading, ship_specs, shop_section, slot_texts, stat_lines, without_icons,
+    grid_columns, group_state, popup_reading, ship_specs, shop_section, slot_texts, stat_lines, with_mount, without_icons,
 )
 from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
@@ -188,6 +188,7 @@ def _extract_focused_node_hit(
         )
         if root_class == 'Outfitting3App':
             reader_lines = stat_lines(texts[:2], item_details, cache)
+            texts = with_mount(graph, node, texts, cache)
     elif short_cls == 'ButtonWithDescription' and len(texts) == 2:
         sub_txt, title_txt = texts[0], texts[1]
         if len(sub_txt) > 24 and not description:
@@ -219,7 +220,7 @@ def _extract_focused_node_hit(
             outfitting_slot_known_normal_mode = slot_res['known_normal_mode']
             reader_lines = stat_lines(texts, slot_res['details'], cache)
             if not outfitting_slot_in_equip_mode:
-                texts = slot_texts(texts)
+                texts = with_mount(graph, node, slot_texts(texts), cache)
 
     if root_class == 'Outfitting3App':
         texts, description = _peek_outfitting_popup_context(

@@ -147,6 +147,24 @@ class ShopTests(unittest.TestCase):
 
 
 class IconTests(unittest.TestCase):
+    def _mounted(self, screen, icon, *texts, **values):
+        asset = screen.part('_child', [], f'assets::{icon}')
+        icons = screen.part('moduleIcons', [screen.part('_container', [screen.part('_content', [screen.part(None, [asset])])])])
+        skin = screen.part(None, [*(screen.text('textField', text) for text in texts), icons])
+        return screen.part(None, [skin], _isFocused=True, **values)
+
+    def test_a_weapon_says_its_mount_behind_its_name(self):
+        screen = _Outfitting()
+        with use_language('en'):
+            tile = self._mounted(screen, 'WeaponModeFixedIcon', 'Beam Laser', '1E', cls='itemRenderers::ShopItem')
+            self.assertEqual(screen.hit(tile, screen.grid).texts[:3], ('1E', 'Beam Laser', 'Fixed'))
+            slot = self._mounted(screen, 'WeaponModeGimbalIconOwned', 'Pulse Laser (Loaned)', '1G',
+                                 cls='itemRenderers::ItemSlot', _slotSize=1, _itemID=5)
+            self.assertEqual(screen.hit(slot, screen.slots).texts,
+                             ('Pulse Laser (Loaned)', 'Gimballed', '1G', 'class 1 slot'))
+            other = self._mounted(screen, 'MercCoinsAsset', 'Cargo Rack', '1E', cls='itemRenderers::ShopItem')
+            self.assertEqual(screen.hit(other, screen.grid).texts, ('1E', 'Cargo Rack'))
+
     def test_the_icon_for_engineering_is_a_word_and_not_said_twice(self):
         with use_language('en'):
             for drawn, spoken in (('Beam Laser(Pre-Engineered) [mod]', 'Beam Laser (Pre-Engineered)'),

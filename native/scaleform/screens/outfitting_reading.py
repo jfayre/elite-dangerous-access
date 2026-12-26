@@ -14,18 +14,21 @@ from typing import Any
 
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
-    _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _read_ref_or_child_text, _safe_from_display,
+    _MODULE_CLASS_RE, _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node, _read_ref_or_child_text, _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import POPUP_LABELS, _short_class_name
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
-from native.scaleform.screens._batch import _LIVE_ERRORS
+from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _children, _class_of
 
 # How long stats that equal those of the module before are taken for old ones. Our own choice.
 _OLD_STATS_SECONDS = 1.0
 _CLASS_RE = re.compile(r'^Class\s+(\d+)$', re.IGNORECASE)
 _PAGE_RE = re.compile(r'^(\d+)\s*/\s*(\d+)$')
+_MOUNT_ICON_RE = re.compile(r'^WeaponMode(\w+?)Icon(?:Owned)?$')
+# 'Gimballed' and 'Fixed' are the game's words. The icon for turrets was not recorded, so that name is expected only.
+_MOUNTS = {'Gimbal': ('짐벌', 'Gimballed'), 'Fixed': ('고정', 'Fixed'), 'Turret': ('터렛', 'Turreted')}
 _EMPTY_COMPARTMENT = 'empty internal compartment'
 _GROUP_SCREENS = {'ItemSlotGroupButton': 'SlotsScreen', 'ShopGroupButton': 'ShopCategoriesScreen'}
 
@@ -49,6 +52,24 @@ def slot_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
     if size:
         out.append(_t('클래스 {} 슬롯', 'class {} slot', size))
     return tuple(out)
+
+
+def with_mount(graph: Any, node: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
+    """Add how a weapon is mounted, which its row or tile shows only as an icon, behind the name of the weapon."""
+    icons = _find_visible_child(graph, node, ('moduleIcons',), max_depth=4)
+    size = next((index for index, text in enumerate(texts) if _MODULE_CLASS_RE.match(text)), None)
+    if icons is None or size is None:
+        return texts
+    level = [icons]
+    for _depth in range(5):
+        level = [kid for part in level for kid in _children(graph, part)
+                 if kid.get('kind') == 'container' and kid.get('own_visible') is not False]
+        for obj in _batch_from_display(graph, level) if level else ():
+            found = _MOUNT_ICON_RE.match(_class_of(graph, obj, cache) or '')
+            if found and found[1] in _MOUNTS:
+                place = size if size else 2  # a slot says its module before the class, and the shop after it
+                return (*texts[:place], _pick(*_MOUNTS[found[1]]), *texts[place:])
+    return texts
 
 
 def group_state(graph: Any, short_cls: str, texts: tuple[str, ...], ancestors: Ancestors,

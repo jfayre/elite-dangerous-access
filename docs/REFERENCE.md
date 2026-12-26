@@ -149,6 +149,8 @@ Press `Space` on an item to open the window for buying or selling it.
 
 Outfitting is where you change the parts of your ship, which the game calls modules. The ship has a fixed number of slots, and each slot has a class, which is its size. A module fits into a slot of its own class or a larger one. In "2E" the number is the class of the module and the letter is its grade. A is the best, and later letters are lower. Most basic modules have an E, and some small weapons go down to G. "Pre-Engineered" means that the module was already improved before you buy it, and "modified" marks a stat that differs from the normal module.
 
+Weapons also say how they are mounted. A gimballed gun turns a little towards the target by itself, a turreted gun turns all around, and a fixed gun shoots straight ahead.
+
 **The slots of your ship:** The groups are on the left, such as **Hardpoints** for weapons and **Core Internal** for the parts every ship needs.
 
 1. Move to a group with `Up Arrow` and `Down Arrow`. You hear "open" on the group whose slots are listed and "closed" on the others.
