@@ -122,7 +122,9 @@ Opening an entry in the Navigation list reads its facts and description in full.
 1. `Left Alt + Down Arrow`: Next line. A line is one fact, such as "Has Rings: Yes", or one sentence.
 2. `Left Alt + Up Arrow`: Previous line.
 
-The same keys work wherever a line ends with "and 5 more", for example on the cards of the Galaxy Map, in the statistics of the Codex and in the ship shop. The spoken line names the first few facts, and these keys read all of them from the top.
+The same keys work wherever a line ends with "and 5 more", for example on the cards of the Galaxy Map and in the statistics of the Codex. The spoken line names the first few facts, and these keys read all of them from the top.
+
+In the Shipyard they read what the screen shows about the ship you are on. You hear the size of landing pad it needs, its stats and its description, one line at a time. "More than your ship" compares a value with the ship you fly now. You do not have to open the details page of the game for this.
 
 At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
 
