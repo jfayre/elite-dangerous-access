@@ -12,12 +12,13 @@ from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick
+from native.scaleform.blocks import page_lines, row_line
 from native.scaleform.dom import _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, texts_below, texts_by_name
+from native.scaleform.screens._batch import parts_by_name, texts_below, texts_by_name
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _COUNTS = (('confirmedLabel', '확인됨', 'confirmed'), ('rumouredLabel', '소문', 'rumoured'), ('reportedLabel', '보고됨', 'reported'))
@@ -30,17 +31,6 @@ def _text(graph: Any, node: dict | None) -> str:
     return ' '.join(texts_by_name(graph, node).values())
 
 
-def _any_part(graph: Any, node: dict, name: str, depth: int) -> dict | None:
-    """A part below ``node`` by name, hidden or not."""
-    level = [node]
-    for _step in range(depth):
-        level = [kid for part in level if part.get('kind') == 'container' for kid in _children(graph, part)]
-        for kid in level:
-            if kid.get('name') == name:
-                return kid
-    return None
-
-
 def _count_texts(graph: Any, node: dict) -> tuple[str, ...]:
     """'Astronomical Bodies', '2 confirmed', '87 reported'. No rumours is not worth a number."""
     drawn = texts_by_name(graph, node)
@@ -51,22 +41,9 @@ def _count_texts(graph: Any, node: dict) -> tuple[str, ...]:
     return (drawn['labelField'], *counts)
 
 
-def _visible_parts(graph: Any, node: dict, names: tuple[str, ...], depth: int = 14) -> dict[str, dict]:
-    """The visible parts with these names, found in one pass that leaves out the lists and the map."""
-    found: dict[str, dict] = {}
-    level = [node]
-    for _step in range(depth):
-        kids = [kid for part in level for kid in _children(graph, part) if kid.get('own_visible') is not False]
-        found.update((kid['name'], kid) for kid in kids if kid.get('name') in names)
-        level = [kid for kid in kids if kid.get('kind') == 'container' and kid.get('name') not in (*names, *_LISTS)]
-        if not level or len(found) == len(names):
-            break
-    return found
-
-
 def _page_lines(graph: Any, screen: dict) -> tuple[str, ...]:
     """The region that the page is about, and its sums."""
-    parts = _visible_parts(graph, screen, ('regionLabel', 'regionStat', *(field for field, _ko, _en in _SUMS)))
+    parts = parts_by_name(graph, screen, ('regionLabel', 'regionStat', *(field for field, _ko, _en in _SUMS)), skip=_LISTS)
     lines: list[str] = []
     region = _text(graph, parts.get('regionLabel'))
     if region:
@@ -78,51 +55,43 @@ def _page_lines(graph: Any, screen: dict) -> tuple[str, ...]:
 
 
 def _region_texts(graph: Any, node: dict, selected: str) -> tuple[str, ...]:
-    label = _any_part(graph, node, 'locationField', 4)
+    label = parts_by_name(graph, node, ('locationField',), depth=4, hidden=True).get('locationField')
     name = _clean_text_token(graph.menu.text(label)) if label is not None else None
     if not name:
         return ()
-    marker = _any_part(graph, node, 'locationMarker', 3)
+    marker = parts_by_name(graph, node, ('locationMarker',), depth=3).get('locationMarker')
     out = [name]
-    if marker is not None and marker.get('own_visible') is not False:
+    if marker is not None:
         out.append(_pick('현재 위치', 'your location'))
     if name.casefold() == selected.casefold():
         out.append(_pick('선택됨', 'selected'))
     return tuple(out)
 
 
-def _fact_lines(graph: Any, node: dict, cache: UISessionCache | None, depth: int = 14) -> list[str]:
-    """The facts and texts of an open or closed row, or of the top of the window, in drawing order."""
-    lines: list[str] = []
-    kids = [kid for kid in _children(graph, node) if kid.get('kind') == 'container' and kid.get('name') != 'toggleButton']
-    for kid, obj in zip(kids, _batch_from_display(graph, kids) if kids else ()):
-        cls = _class_of(graph, obj, cache)
-        if cls == 'InfoValueButton':
-            drawn = texts_by_name(graph, kid)
-            lines.append(': '.join(drawn[name] for name in ('labelField', 'valueField') if name in drawn))
-        elif cls == 'TextSectionItemRenderer':
-            lines.extend(split_lines(_text(graph, kid)))
-        elif depth > 1 and cls != 'InfoDropDownItem' and not cls.endswith('Skin'):
-            lines.extend(_fact_lines(graph, kid, cache, depth - 1))
-    return [line for line in lines if line]
+# A row of the window has its own facts below it, and a closed row holds them too.
+_KINDS = {'InfoValueButton': row_line, 'InfoDropDownItem': lambda *_row: '',
+          'TextSectionItemRenderer': lambda graph, part, *_more: split_lines(_text(graph, part))}
+
+
+def _facts(graph: Any, node: dict, cache: UISessionCache | None) -> tuple[str, ...]:
+    return page_lines(graph, node, cache, kinds=_KINDS, strict=False, labels=False, hidden=True)
 
 
 def _window(focus: Focus, reading: Reading, popup: dict) -> None:
     """The window about one kind. Its title comes with the number of varieties."""
     graph, cache = focus.graph, focus.cache
-    parts = _visible_parts(graph, popup, ('title', 'varietiesValue'))
+    parts = parts_by_name(graph, popup, ('title', 'varietiesValue'), skip=_LISTS)
     title, varieties = _text(graph, parts.get('title')), _text(graph, parts.get('varietiesValue'))
     label = ', '.join(part for part in (title, f"{_pick('종류', 'Varieties')}: {varieties}" if varieties else '') if part)
     if focus.short_cls == 'InfoValueButton':
-        drawn = texts_by_name(graph, focus.node)
-        fact = ': '.join(drawn[name] for name in ('labelField', 'valueField') if name in drawn)
+        fact = row_line(graph, focus.node)
         reading.texts = (fact,) if fact else reading.texts
     elif focus.short_cls == 'DropDownButton' and reading.texts:
         is_open = focus.obj is not None and _read_field_fast(graph, focus.obj, '_toggled', 'boolean', cache) is True
         reading.texts = (*reading.texts, _pick('열림', 'open') if is_open else _pick('닫힘', 'closed'))
     row = _find_ancestor(focus.ancestors, classes=('InfoDropDownItem',))
     page = panel_details(cache, ('codex_window', title, reading.texts), quick=dict, full=lambda: {
-        'lines': (_fact_lines(graph, row[0], cache) if row is not None else []) + _fact_lines(graph, popup, cache)})
+        'lines': (_facts(graph, row[0], cache) if row is not None else ()) + _facts(graph, popup, cache)})
     reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
     reading.popup_label, reading.description = label or None, None
 
@@ -137,7 +106,7 @@ def discoveries(focus: Focus, reading: Reading) -> bool:
     screen = _find_ancestor(ancestors, classes=('GalacticRegionsScreen', 'CollectionScreen'))
     if screen is None:
         return False
-    region = _text(graph, _visible_parts(graph, screen[0], ('regionLabel',)).get('regionLabel'))
+    region = _text(graph, parts_by_name(graph, screen[0], ('regionLabel',), skip=_LISTS).get('regionLabel'))
     if focus.short_cls in _COUNT_CLASSES:
         reading.texts = _count_texts(graph, focus.node) or reading.texts
         if focus.short_cls == 'GalacticRegionsCategoryButton' and region:

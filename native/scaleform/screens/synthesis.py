@@ -15,7 +15,7 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_dynamic_object_strings
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Ancestors, Focus, Reading
-from native.scaleform.screens._batch import _children, _find_class, texts_by_name
+from native.scaleform.screens._batch import _children, _find_class, parts_by_name, texts_below, texts_by_name
 
 # The names on the tabs of the window. The rows of the list show the grades only as lights.
 _GRADES = (('grade0Available', '기본', 'Basic'), ('grade1Available', '표준', 'Standard'), ('grade2Available', '프리미엄', 'Premium'))
@@ -46,14 +46,8 @@ def window_title(graph: Any, ancestors: Ancestors) -> str | None:
 def _about(graph: Any, ancestors: Ancestors) -> tuple[str, ...]:
     """What the window says the recipe is for."""
     window = _find_ancestor(ancestors, names=('modulePopUp',), classes=('ModuleManagementPopup',))
-    level = [window[0]] if window is not None else []
-    for _depth in range(6):
-        level = [kid for part in level for kid in _children(graph, part) if kid.get('own_visible') is not False]
-        info = next((kid for kid in level if kid.get('name') == 'infoField' and kid.get('kind') == 'text'), None)
-        if info is not None:
-            return split_lines(_clean_text_token(graph.menu.text(info)))
-        level = [kid for kid in level if kid.get('kind') == 'container' and kid.get('name') not in ('recipeInfo', '_tabList')]
-    return ()
+    found = parts_by_name(graph, window[0], ('infoField',), skip=('recipeInfo', '_tabList'), depth=6) if window is not None else {}
+    return split_lines(' '.join(texts_below(graph, found.get('infoField'))))
 
 
 def _grade(graph: Any, node: dict, recipe: dict, cache: UISessionCache | None) -> str:

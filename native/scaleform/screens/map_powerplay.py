@@ -12,7 +12,7 @@ from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import _safe_from_display
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
-from native.scaleform.screens._batch import _children
+from native.scaleform.screens._batch import parts_by_name
 
 _PARTS = ('stateLabel', 'longSystemDescriptionLbl', 'underminingPower', 'fortifyingPower', 'undermineScore', 'fortifyScore',
           'controlLabel', 'territoryDefenceLabel', 'frontlineLabel', 'occupancyBar', 'yourPowerContainer')
@@ -20,15 +20,7 @@ _PARTS = ('stateLabel', 'longSystemDescriptionLbl', 'underminingPower', 'fortify
 
 def powerplay_parts(graph: Any, card: dict) -> dict[str, dict] | None:
     """The parts of the drawing, or None when the card shows something else."""
-    found: dict[str, dict] = {}
-    level = [card]
-    for _depth in range(32):
-        kids = [kid for part in level for kid in _children(graph, part)
-                if kid.get('kind') == 'container' and kid.get('own_visible') is not False]
-        found.update((kid['name'], kid) for kid in kids if kid.get('name') in _PARTS)
-        level = [kid for kid in kids if kid.get('name') not in (*_PARTS, '_skinContainer', 'panelsMenu')]
-        if not level or len(found) == len(_PARTS):
-            break
+    found = parts_by_name(graph, card, _PARTS, skip=('_skinContainer', 'panelsMenu'), depth=32)
     return found if 'fortifyingPower' in found and 'underminingPower' in found else None
 
 

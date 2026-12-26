@@ -1,7 +1,7 @@
 """Reads any page of the game by the blocks it is built from, one line for each block, in the order they are drawn.
 
 The game puts its pages together from a small set of parts, and the class of a part says what it is. ``ROWS`` are a label with its
-values, ``GROUPS`` a name with rows below it, ``DRAWN`` rows that also say something with a picture. A ``Label`` stands alone, and one
+values, ``GROUPS`` a name with rows below it, and ``KINDS`` has a function for every row, also for those that say something with a picture. A ``Label`` stands alone, and one
 without a name is the caption of the next one. Buttons are left out, because the player reaches them with the focus. Everything else
 only arranges other parts. Text anywhere else means a block that is not known yet. Then the page has no lines at all, so that nothing
 is said wrongly, and the session log gets its class as ``ui_read_limit``.
@@ -11,6 +11,7 @@ To read a new page, add the class around it to ``PAGES`` and the blocks it lacks
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import re
 import struct
 from typing import Any
@@ -50,6 +51,15 @@ class _NotKnown(Exception):
     """A page that can't be read whole."""
 
 
+@dataclass(slots=True)
+class _Page:
+    kinds: dict[str, Any]
+    strict: bool
+    labels: bool
+    hidden: bool
+    parts: int = 0
+
+
 def frame_label(graph: Any, node: dict) -> str | None:
     """The name of the frame a picture stands on, such as 'Boom' for the icon of a state. All pictures of a kind share their names."""
     address, slot = node['address'], node['owner_slot']
@@ -80,7 +90,7 @@ def _trend(graph: Any, arrow: dict | None) -> list[str]:
     return [_pick(*words)] if words else []
 
 
-def _row(graph: Any, node: dict) -> str:
+def row_line(graph: Any, node: dict, *_more: Any) -> str:
     """'Rebuy cost: 377 Cr'. The label can be drawn after its values."""
     label, values = '', []
     for name, text in named_texts(graph, node):
@@ -154,13 +164,13 @@ def system_faction(focus: Focus, reading: Reading) -> None:
         reading.texts, reading.lines, reading.description = texts, texts, None
 
 
-DRAWN = {'RankIndicator': _rank, 'SystemFaction': _faction}
+KINDS = {**dict.fromkeys(ROWS, row_line), 'RankIndicator': _rank, 'SystemFaction': _faction}
 
 
-def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, count: list[int]) -> list[str]:
-    kids = [kid for kid in _children(graph, node) if kid.get('own_visible') is not False]
-    count[0] += len(kids)
-    if count[0] > _MAX_PARTS:
+def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, page: _Page) -> list[str]:
+    kids = [kid for kid in _children(graph, node) if page.hidden or kid.get('own_visible') is not False]
+    page.parts += len(kids)
+    if page.parts > _MAX_PARTS:
         note_limit('page_blocks', node, _MAX_PARTS)
         raise _NotKnown
     boxes = [kid for kid in kids if kid.get('kind') == 'container']
@@ -173,15 +183,18 @@ def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, count
             text = _clean_text_token(graph.menu.text(kid))
             if text and cls not in GROUPS:
                 note_limit('unknown_block', {'name': cls}, 0)
-                raise _NotKnown
+                if page.strict:
+                    raise _NotKnown
+                continue
             own.append(text or '')
         if kid['address'] not in objects:
             continue
         obj = objects[kid['address']]
         kind = _class_of(graph, obj, cache)
-        if kind in EMPTY or 'Button' in kind:
+        read = page.kinds.get(kind)
+        if read is None and (kind in EMPTY or 'Button' in kind or (kind in LABELS and not page.labels)):
             continue
-        if kind in LABELS:
+        if read is None and kind in LABELS:
             text, name = ' '.join(texts_below(graph, kid)), kid.get('name') or ''
             if text and (not name or name.startswith('instance')):
                 lines.append(caption)
@@ -192,19 +205,27 @@ def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, count
             continue
         lines.append(caption)
         caption = ''
-        if kind in DRAWN:
-            lines.append(DRAWN[kind](graph, kid, obj, cache))
-        elif kind in ROWS:
-            lines.append(_row(graph, kid))
+        if read is None:
+            lines += _lines(graph, kid, kind or cls, cache, page)
         else:
-            lines += _lines(graph, kid, kind or cls, cache, count)
+            said = read(graph, kid, obj, cache)
+            lines += [said] if isinstance(said, str) else said
     return [line for line in (*own, *lines, caption) if line]
 
 
-def page_lines(graph: Any, page: dict, cache: UISessionCache | None = None) -> tuple[str, ...]:
-    """All blocks below ``page``, or nothing if one of them is not known."""
+def page_lines(
+    graph: Any, page: dict | None, cache: UISessionCache | None = None, *, kinds: dict[str, Any] = KINDS,
+    strict: bool = True, labels: bool = True, hidden: bool = False,
+) -> tuple[str, ...]:
+    """All blocks below ``page``, or nothing if one of them is not known.
+
+    A screen with blocks of its own gives them as ``kinds``, each with a function that returns a line or several. Without ``strict``
+    an unknown text is only noted in the log. ``labels=False`` leaves out texts that stand alone, and ``hidden`` reads closed rows too.
+    """
+    if page is None:
+        return ()
     try:
-        return tuple(_lines(graph, page, '', cache, [0]))
+        return tuple(_lines(graph, page, '', cache, _Page(kinds, strict, labels, hidden)))
     except _NotKnown:
         return ()
 

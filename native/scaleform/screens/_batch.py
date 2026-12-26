@@ -452,6 +452,24 @@ def _children(graph: Any, node: dict) -> list[dict]:
         return []
 
 
+def parts_by_name(
+    graph: Any, node: dict, names: tuple[str, ...], *, skip: tuple[str, ...] = (), depth: int = 14, hidden: bool = False,
+) -> dict[str, dict]:
+    """The parts with these names below ``node``, level by level, the first of each name. ``skip`` names parts not to look into."""
+    found: dict[str, dict] = {}
+    level = [node]
+    for _step in range(depth):
+        kids = [kid for part in level if part.get('kind') == 'container' for kid in _children(graph, part)
+                if hidden or kid.get('own_visible') is not False]
+        for kid in kids:
+            if kid.get('name') in names:
+                found.setdefault(kid['name'], kid)
+        level = [kid for kid in kids if kid.get('name') not in names and kid.get('name') not in skip]
+        if not level or len(found) == len(names):
+            break
+    return found
+
+
 def named_texts(graph: Any, node: dict | None, *, max_nodes: int = 48) -> list[tuple[str, str]]:
     """The visible texts below a part, cleaned, each with its own name. Nothing is sorted or left out."""
     if node is None:

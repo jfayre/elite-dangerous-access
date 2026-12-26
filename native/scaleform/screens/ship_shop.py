@@ -12,27 +12,15 @@ from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick, _t
-from native.scaleform.dom import (
-    _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node,
-)
-from native.scaleform.focus_format import _clean_text_token
+from native.scaleform.blocks import page_lines
+from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node
 from native.scaleform.memory import _read_dynamic_object_strings, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, texts_below
+from native.scaleform.screens._batch import parts_by_name, texts_below
 from native.scaleform.screens.outfitting_reading import panel_details
 
-_SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'TextAreaSkin')
 _ARROW_RE = re.compile(r'^\[Arrow(Up|Down)?\w*\]\s*')
-
-
-def _named_part(graph: Any, area: dict, name: str) -> dict | None:
-    """A part right inside the screen's area, hidden or not. Its container has no name of its own."""
-    for holder in _children(graph, area):
-        for part in (holder, *(_children(graph, holder) if holder.get('kind') == 'container' else ())):
-            if part.get('name') == name:
-                return part
-    return None
 
 
 def _value(text: str) -> str:
@@ -47,46 +35,40 @@ def _value(text: str) -> str:
     return text
 
 
-def _fact_lines(graph: Any, panel: dict | None, cache: UISessionCache | None) -> list[str]:
-    """'Top speed: 282m/s, more than your ship' for each row of a list, without the headings between them."""
-    lines: list[str] = []
-    for box, _obj in _find_class(graph, panel, 'Box', cache, skip=_SKINS, depth=8) if panel is not None else ():
-        rows = [row for holder in _children(graph, box) for row in _children(graph, holder)
-                if row.get('kind') == 'container' and row.get('own_visible') is not False]
-        for row, obj in zip(rows, _batch_from_display(graph, rows)):
-            texts = texts_below(graph, row)
-            if len(texts) >= 2:
-                lines.append(f'{texts[0]}: {_value(" ".join(texts[1:]))}')
-            elif texts and _class_of(graph, obj, cache) == 'ShipSliderStat':
-                bar, _node = _read_ref_or_child_node(graph, obj, row, 'valueBar', cache, max_depth=2)
-                size = _read_fields_fast(graph, bar, (('_current', 'int32'), ('_max', 'int32')), cache) if bar else {}
-                if type(size.get('_current')) is int and type(size.get('_max')) is int:
-                    lines.append(_t('{0}: {2} 중 {1}', '{}: {} of {}', texts[0], size['_current'], size['_max']))
-    return lines
+def _stat(graph: Any, row: dict, *_more: Any) -> str:
+    """'Top speed: 282m/s, more than your ship'."""
+    texts = texts_below(graph, row)
+    return f'{texts[0]}: {_value(" ".join(texts[1:]))}' if len(texts) > 1 else ''
+
+
+def _slider(graph: Any, row: dict, obj: dict, cache: UISessionCache | None) -> str:
+    """'Manoeuvrability: 5 of 10' from a bar."""
+    texts = texts_below(graph, row)
+    if len(texts) != 1:
+        return _stat(graph, row)
+    bar, _node = _read_ref_or_child_node(graph, obj, row, 'valueBar', cache, max_depth=2)
+    size = _read_fields_fast(graph, bar, (('_current', 'int32'), ('_max', 'int32')), cache) if bar else {}
+    if type(size.get('_current')) is not int or type(size.get('_max')) is not int:
+        return ''
+    return _t('{0}: {2} 중 {1}', '{}: {} of {}', texts[0], size['_current'], size['_max'])
+
+
+# The headings between the rows are left out.
+_KINDS = {'ShipDetail': _stat, 'LandingPadSizeDetail': _stat, 'ShipStat': _stat, 'ShipSliderStat': _slider}
 
 
 def _ship_facts(graph: Any, area: dict, ship: str, cache: UISessionCache | None) -> dict[str, Any]:
-    about = _named_part(graph, area, 'shipText')
-    shown = {name: _clean_text_token(raw) for name, raw in _labelled_texts(graph, about)}
-    if (shown.get('shipModelName') or '').casefold() != ship.casefold():
+    panels = parts_by_name(graph, area, ('shipText', 'shipStatus', 'shipStats'), depth=2, hidden=True)
+    about = parts_by_name(graph, panels['shipText'], ('shipModelName', 'shipDescription'), depth=2) if 'shipText' in panels else {}
+    if ' '.join(texts_below(graph, about.get('shipModelName'))).casefold() != ship.casefold():
         return {}  # the panels still belong to the ship before
-    details = _find_visible_child(graph, area, ('shipDetails',), max_depth=7, max_nodes=64)
+    details = parts_by_name(graph, area, ('shipDetails',), skip=('shipSelection',), depth=7).get('shipDetails')
     return {'lines': (
-        *texts_below(graph, _named_part(graph, area, 'shipStatus')),
-        *_fact_lines(graph, details, cache),
-        *_fact_lines(graph, _named_part(graph, area, 'shipStats'), cache),
-        *split_lines(shown.get('shipDescription')),
+        *texts_below(graph, panels.get('shipStatus')),
+        *(line for panel in (details, panels.get('shipStats'))
+          for line in page_lines(graph, panel, cache, kinds=_KINDS, strict=False, labels=False)),
+        *split_lines(' '.join(texts_below(graph, about.get('shipDescription')))),
     )}
-
-
-def _labelled_texts(graph: Any, node: dict | None) -> list[tuple[str, str]]:
-    """The text of each named label. The text itself has no name."""
-    found: list[tuple[str, str]] = []
-    for holder in _children(graph, node) if node is not None else ():
-        for label in _children(graph, holder) if holder.get('kind') == 'container' else ():
-            if label.get('name') in ('shipModelName', 'shipDescription') and label.get('own_visible') is not False:
-                found.extend((label['name'], raw) for _name, raw in _collect_named_texts(graph, label, max_nodes=8))
-    return found
 
 
 def ship_shop(focus: Focus, reading: Reading) -> None:

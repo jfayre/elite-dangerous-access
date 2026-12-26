@@ -13,31 +13,26 @@ from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick
+from native.scaleform.blocks import page_lines
 from native.scaleform.cuts import spoken_part
-from native.scaleform.dom import _collect_named_texts, _find_ancestor, _find_visible_child
+from native.scaleform.dom import _collect_named_texts, _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, named_texts, texts_below
+from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, named_texts, parts_by_name, texts_below
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'NoBackgroundScrollPaneSkin', 'TextAreaSkin')
+_AROUND = ('_skinContainer', '_backButton')
 
 
 def _stats_page(graph: Any, screen: dict, group: str, cache: UISessionCache | None) -> dict[str, Any]:
-    page = _find_visible_child(graph, screen, ('mainContent',), max_depth=8, max_nodes=96, skip_names=frozenset({'menu'}))
-    lines: list[str] = []
-    headings: list[str] = []
-    for grid, _obj in _find_class(graph, page, 'StatisticsGrid', cache, skip=_SKINS, depth=6) if page is not None else ():
-        heading = ' '.join(texts_below(graph, _find_visible_child(graph, grid, ('headingLeft',), max_depth=4)))
-        headings.append(heading.casefold())
-        if heading and heading.casefold() != group.casefold():
-            lines.append(heading)
-        for stat, _stat_obj in _find_class(graph, grid, 'Statistic', cache, skip=_SKINS, depth=6):
-            lines.append(': '.join(texts_below(graph, stat)))
+    page = parts_by_name(graph, screen, ('mainContent',), skip=('menu',), depth=8).get('mainContent')
+    lines = page_lines(graph, page, cache, strict=False)
+    others = tuple(line for line in lines if line.casefold() != group.casefold())
     # The page names its group, so numbers of the group before are noticed.
-    return {'lines': tuple(line for line in lines if line)} if group.casefold() in headings else {}
+    return {'lines': others} if len(others) < len(lines) else {}
 
 
 def codex_stats(focus: Focus, reading: Reading) -> bool:
@@ -58,23 +53,9 @@ def _nothing_more() -> tuple[str, ...]:
     return (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
 
 
-def _named_parts(graph: Any, screen: dict, names: tuple[str, ...], around: tuple[str, ...]) -> dict[str, dict]:
-    """Visible parts by name, found in one pass that leaves out the lists named in ``around``."""
-    found: dict[str, dict] = {}
-    level = [screen]
-    for _depth in range(12):
-        kids = [kid for part in level for kid in _children(graph, part)
-                if kid.get('kind') == 'container' and kid.get('own_visible') is not False]
-        found.update((kid['name'], kid) for kid in kids if kid.get('name') in names)
-        level = [kid for kid in kids if kid.get('name') not in (*names, *around, '_skinContainer', '_backButton')]
-        if not level or len(found) == len(names):
-            break
-    return found
-
-
 def _log_details(graph: Any, screen: dict, cache: UISessionCache | None) -> tuple[str, str, tuple[str, ...]]:
     """The title of the open entry, the time of its last event, and its events and sums as lines."""
-    parts = _named_parts(graph, screen, ('actionLabel', 'breakdownList', 'statisticContainer'), ('logsPane', 'logIcon'))
+    parts = parts_by_name(graph, screen, ('actionLabel', 'breakdownList', 'statisticContainer'), skip=('logsPane', 'logIcon', *_AROUND))
     last, lines = '', []
     if 'breakdownList' in parts:
         for event, _obj in _find_class(graph, parts['breakdownList'], 'SessionLogBreakdownEntry', cache, skip=_SKINS):
@@ -82,9 +63,7 @@ def _log_details(graph: Any, screen: dict, cache: UISessionCache | None) -> tupl
             last = next((text for name, text in texts if name == 'timeLabel'), last)
             order = ('timeLabel', 'activityLabel', 'subActivityLabel')
             lines.append(', '.join(text for wanted in order for name, text in texts if name == wanted))
-    if 'statisticContainer' in parts:
-        lines += [': '.join(texts_below(graph, stat))
-                  for stat, _obj in _find_class(graph, parts['statisticContainer'], 'Statistic', cache, skip=_SKINS)]
+    lines += page_lines(graph, parts.get('statisticContainer'), cache, strict=False, labels=False)
     return ' '.join(texts_below(graph, parts.get('actionLabel'))), last, tuple(line for line in lines if line)
 
 
@@ -126,7 +105,7 @@ def _paragraphs(graph: Any, node: dict) -> list[str]:
 
 def _article(graph: Any, screen: dict, cache: UISessionCache | None) -> tuple[str, tuple[str, ...]]:
     """The title of the page beside the list, and its captions and sentences in reading order."""
-    parts = _named_parts(graph, screen, ('mainContent', 'missingDataWarning', 'pageLabel'), ('menu', 'sidePanelContainer'))
+    parts = parts_by_name(graph, screen, ('mainContent', 'missingDataWarning', 'pageLabel'), skip=('menu', 'sidePanelContainer', *_AROUND))
     title, lines = '', []
     for box, _box in _find_class(graph, parts['mainContent'], 'Box', cache, skip=_SKINS, depth=4) if 'mainContent' in parts else ():
         rows = [row for holder in _children(graph, box) for row in _children(graph, holder)
@@ -184,7 +163,7 @@ def codex_topic(focus: Focus, reading: Reading) -> bool:
         reading.texts = texts = (*texts[1:], texts[0])
 
     def about() -> dict[str, Any]:
-        parts = _named_parts(graph, screen[0], ('sectionLabel', 'subSectionDescription'), ('grid',))
+        parts = parts_by_name(graph, screen[0], ('sectionLabel', 'subSectionDescription'), skip=('grid', *_AROUND))
         shown = ' '.join(texts_below(graph, parts.get('sectionLabel')))
         same = shown.casefold() == texts[0].casefold()
         return {'lines': tuple(_paragraphs(graph, parts['subSectionDescription'])) if same and len(parts) == 2 else ()}
