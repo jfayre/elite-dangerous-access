@@ -482,6 +482,10 @@ def texts_below(graph: Any, node: dict | None, *, max_nodes: int = 48) -> list[s
     return [text for _name, text in named_texts(graph, node, max_nodes=max_nodes)]
 
 
+def text_below(graph: Any, node: dict | None) -> str:
+    return ' '.join(texts_below(graph, node))
+
+
 def texts_by_name(graph: Any, node: dict | None) -> dict[str, str]:
     """The same, by name. The first text of each name counts."""
     out: dict[str, str] = {}

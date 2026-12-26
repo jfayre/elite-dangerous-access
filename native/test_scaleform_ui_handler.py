@@ -2003,6 +2003,8 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             0x42: {'as3': 0x142, 'traits': 6, 'owner_slot': 13, 'display': 0x42, 'class': 'core.components::Label', 'own_visible': True, 'values': {}},
             0x43: {'as3': 0x143, 'traits': 6, 'owner_slot': 14, 'display': 0x43, 'class': 'core.components::Label', 'own_visible': True, 'values': {}},
             0x50: {'as3': 0x150, 'traits': 9, 'owner_slot': 15, 'display': 0x50, 'class': 'core.components::ScrollPane', 'own_visible': True, 'values': {}},
+            0x51: {'as3': 0x151, 'traits': 10, 'owner_slot': 16, 'display': 0x51, 'class': 'itemRenderers::StatLine', 'own_visible': True, 'values': {}},
+            0x54: {'as3': 0x154, 'traits': 10, 'owner_slot': 19, 'display': 0x54, 'class': 'itemRenderers::StatLine', 'own_visible': True, 'values': {}},
         }
         children = {
             0x01: [nodes[0x02]],

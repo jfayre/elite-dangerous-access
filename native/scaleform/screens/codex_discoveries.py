@@ -18,17 +18,13 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import parts_by_name, texts_below, texts_by_name
+from native.scaleform.screens._batch import parts_by_name, text_below, texts_below, texts_by_name
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _COUNTS = (('confirmedLabel', '확인됨', 'confirmed'), ('rumouredLabel', '소문', 'rumoured'), ('reportedLabel', '보고됨', 'reported'))
 _SUMS = (('discoveriesValue', '확인됨', 'Confirmed'), ('rumouredValue', '소문', 'Rumoured'), ('reportedValue', '보고됨', 'Reported'))
 _LISTS = ('menu', 'mainContent', 'collectionMenu', 'regionMap', 'datapane', '_skinContainer')
 _COUNT_CLASSES = ('GalacticRegionsCategoryButton', 'CollectionButton')
-
-
-def _text(graph: Any, node: dict | None) -> str:
-    return ' '.join(texts_by_name(graph, node).values())
 
 
 def _count_texts(graph: Any, node: dict) -> tuple[str, ...]:
@@ -45,12 +41,12 @@ def _page_lines(graph: Any, screen: dict) -> tuple[str, ...]:
     """The region that the page is about, and its sums."""
     parts = parts_by_name(graph, screen, ('regionLabel', 'regionStat', *(field for field, _ko, _en in _SUMS)), skip=_LISTS)
     lines: list[str] = []
-    region = _text(graph, parts.get('regionLabel'))
+    region = text_below(graph, parts.get('regionLabel'))
     if region:
         lines.append(f"{_pick('선택한 지역', 'Selected region')}: {region}")
     if 'regionStat' in parts:
         lines.append(': '.join(texts_below(graph, parts['regionStat'])))
-    lines += [f'{_pick(ko, en)}: {value}' for field, ko, en in _SUMS if (value := _text(graph, parts.get(field)))]
+    lines += [f'{_pick(ko, en)}: {value}' for field, ko, en in _SUMS if (value := text_below(graph, parts.get(field)))]
     return tuple(line for line in lines if line)
 
 
@@ -70,7 +66,7 @@ def _region_texts(graph: Any, node: dict, selected: str) -> tuple[str, ...]:
 
 # A row of the window has its own facts below it, and a closed row holds them too.
 _KINDS = {'InfoValueButton': row_line, 'InfoDropDownItem': lambda *_row: '',
-          'TextSectionItemRenderer': lambda graph, part, *_more: split_lines(_text(graph, part))}
+          'TextSectionItemRenderer': lambda graph, part, *_more: split_lines(text_below(graph, part))}
 
 
 def _facts(graph: Any, node: dict, cache: UISessionCache | None) -> tuple[str, ...]:
@@ -81,7 +77,7 @@ def _window(focus: Focus, reading: Reading, popup: dict) -> None:
     """The window about one kind. Its title comes with the number of varieties."""
     graph, cache = focus.graph, focus.cache
     parts = parts_by_name(graph, popup, ('title', 'varietiesValue'), skip=_LISTS)
-    title, varieties = _text(graph, parts.get('title')), _text(graph, parts.get('varietiesValue'))
+    title, varieties = text_below(graph, parts.get('title')), text_below(graph, parts.get('varietiesValue'))
     label = ', '.join(part for part in (title, f"{_pick('종류', 'Varieties')}: {varieties}" if varieties else '') if part)
     if focus.short_cls == 'InfoValueButton':
         fact = row_line(graph, focus.node)
@@ -106,7 +102,7 @@ def discoveries(focus: Focus, reading: Reading) -> bool:
     screen = _find_ancestor(ancestors, classes=('GalacticRegionsScreen', 'CollectionScreen'))
     if screen is None:
         return False
-    region = _text(graph, parts_by_name(graph, screen[0], ('regionLabel',), skip=_LISTS).get('regionLabel'))
+    region = text_below(graph, parts_by_name(graph, screen[0], ('regionLabel',), skip=_LISTS).get('regionLabel'))
     if focus.short_cls in _COUNT_CLASSES:
         reading.texts = _count_texts(graph, focus.node) or reading.texts
         if focus.short_cls == 'GalacticRegionsCategoryButton' and region:

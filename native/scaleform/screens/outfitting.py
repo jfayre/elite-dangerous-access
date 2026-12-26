@@ -7,6 +7,7 @@ from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform._i18n import _pick, _t
+from native.scaleform.blocks import page_lines
 from native.scaleform.dom import (
     _SLOT_SIZE_RE,
     _collect_structured_texts,
@@ -577,7 +578,7 @@ def _peek_shop_item_details(
 
         if stats_node is not None:
             try:
-                stat_rows, _ = _collect_structured_texts(graph, stats_node, max_nodes=480)
+                stat_rows = page_lines(graph, stats_node, cache, strict=False)
                 clean_stats = tuple(
                     s for s in stat_rows
                     if s and s.lower() not in ('statistics', 'stats', 'module stats', 'no stats', '-')

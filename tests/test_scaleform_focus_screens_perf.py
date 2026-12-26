@@ -618,6 +618,8 @@ class ScaleformFocusScreensPerfTests(unittest.TestCase):
             )
             def from_display(self, addr, _slot):
                 return {'as3': addr + 0x1000, 'owner_slot': addr, 'display': addr, 'traits': addr}
+            def class_name(self, obj):
+                return 'itemRenderers::StatLine' if obj['display'] == 0x32 else 'core.components::Box'
             def reference(self, *_a, **_kw):
                 raise ValueError('missing')
             def value(self, *_a):

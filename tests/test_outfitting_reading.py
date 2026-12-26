@@ -317,7 +317,7 @@ class PanelTests(unittest.TestCase):
 
     def _shop(self, stats=45):
         screen = _Outfitting()
-        rows = [screen.part(None, [screen.text('valueField', f'{n} t'), screen.text('labelField', f'Stat {n}')])
+        rows = [screen.part(None, [screen.text('valueField', f'{n} t'), screen.text('labelField', f'Stat {n}')], 'itemRenderers::StatLine')
                 for n in range(stats)]
         pane = screen.part('itemStatsScrollPane', [screen.part(None, rows)], 'core.components::ScrollPane')
         effect = screen.label('Regeneration Sequence')

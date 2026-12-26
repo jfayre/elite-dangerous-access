@@ -6,11 +6,11 @@ Build b1e9c86c, recorded on 2026-12-24: ``MissionBoardSelection.missionDetails``
 """
 from __future__ import annotations
 
-import re
 import time
 from typing import Any
 
 from native.scaleform._i18n import _pick
+from native.scaleform.blocks import page_lines, row_line
 from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node, _safe_from_display
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
@@ -21,7 +21,6 @@ _DETAILS_FIELDS = ('missionDetails', 'passengerMissionDetails')
 _LIST_CLASSES = frozenset({'MissionListButton', 'MissionCategoryButton', 'MissionContactFilter'})
 # Reading the page takes about 0.07 s. It is kept this long, and longer once two readings agree.
 _SCAN_SECONDS, _SETTLED_SECONDS = 1.0, 10.0
-_PERCENT_RE = re.compile(r'^(?:(\d+%): (.+)|(.+): (\d+%))$')
 
 
 def _texts(graph: Any, node: dict | None, *, max_nodes: int = 32) -> list[str]:
@@ -39,18 +38,7 @@ def mission_row_texts(graph: Any, node: dict, texts: tuple[str, ...], cache: UIS
     return (*texts, *extra)
 
 
-def contact_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
-    """Put the labels of the mission giver's panel in front of their values."""
-    out = list(texts)
-    for i, text in enumerate(out):
-        found = _PERCENT_RE.match(text)
-        if not found:
-            continue
-        out[i] = f'{found[2] or found[3]}: {found[1] or found[4]}'
-        if i >= 2 and ':' not in out[i - 2] + out[i - 1]:
-            out[i - 2:i] = [f'{out[i - 2]}: {out[i - 1]}']
-        break
-    return tuple(out)
+_CONTACT_KINDS = {'MissionContactReputationBar': row_line}
 
 
 def _folder_lines(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> list[str]:
@@ -133,7 +121,7 @@ def mission_board(focus: Focus, reading: Reading) -> None:
     if short_cls == 'MissionListButton':
         reading.texts = mission_row_texts(graph, focus.node, reading.texts, focus.cache)
     elif short_cls == 'ScrollPane' and _find_ancestor(ancestors, classes=('FactionInformationPanel',)):
-        reading.texts = contact_texts(reading.texts)
+        reading.texts = page_lines(graph, focus.node, focus.cache, kinds=_CONTACT_KINDS, strict=False) or reading.texts
     on_briefing = short_cls == 'Box' and _find_ancestor(ancestors, classes=tuple(_MISSION_DETAILS_CLASSES)) is not None
     reading.lines = mission_page_lines(graph, short_cls, ancestors, focus.cache, fresh=on_briefing)
     if on_briefing and reading.lines:

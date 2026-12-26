@@ -34,7 +34,8 @@ from native.scaleform.screens.outfitting_reading import panel_details
 
 PAGES = ('HomePanel', 'StatusPanel', 'CommanderScreen')
 LABELS = frozenset({'Label', 'TextArea'})
-ROWS = frozenset({'StaticInfo', 'TableRow', 'TableRowLarge', 'TableRowText', 'Heading', 'FactionInfoBlock', 'Statistic'})
+ROWS = frozenset({'StaticInfo', 'TableRow', 'TableRowLarge', 'TableRowText', 'Heading', 'FactionInfoBlock', 'Statistic', 'StatLine',
+                  'MultiStatLine'})
 GROUPS = frozenset({'FactionInfo'})
 EMPTY = frozenset({'Asset', 'Image', 'HRule', 'Spacer'})  # pictures, lines and gaps
 _ROW_LABELS = ('label', 'title', 'labelField')

@@ -11,9 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from elite_access.i18n import use_language
 from elite_access.line_reader import LineReader
 from native.scaleform.focus_extract import _extract_focused_node_hit
-from native.scaleform.focus_format import _clean_text_token, format_ui_focus
+from native.scaleform.focus_format import format_ui_focus
 from native.scaleform.models import UIFocusSnapshot, UISessionCache
 from native.scaleform.screens import mission_board
+from reader_calls import read
 from scaleform_tree import Tree
 
 ITEMS = 'components.NewMissionBoard.components.MissionInformationItemRenderers::'
@@ -123,11 +124,20 @@ class MissionBoardTests(unittest.TestCase):
         self.assertEqual(tree.hit(row)['texts'], ('Mine 7 Units of Cobalt', 'Destination Dromi', '62,347 Cr'))
 
     def test_the_mission_giver_reads_labels_before_values(self):
-        for influence in ('100%: Influence', 'Influence: 100%'):
-            self.assertEqual(
-                mission_board.contact_texts(('Faction', 'Elden Henry', 'Hello.', 'Faction reputation', 'Cordial', influence)),
-                ('Faction', 'Elden Henry', 'Hello.', 'Faction reputation: Cordial', 'Influence: 100%'))
-        self.assertEqual(_clean_text_token('[quoteLeft]Hello, Commander. [quoteRight]'), 'Hello, Commander.')
+        t = _Board()
+
+        def label(name, text):
+            return t.part(name, [t.part(None, [t.text(None, text)])], 'x::Label')
+
+        bar = t.part('factionReputation', [t.part('_labelContainer', [t.text(None, 'Cordial')]), t.text('_descLabelField', 'Faction reputation')],
+                     'x::MissionContactReputationBar')
+        panel = t.part('infoScroll', [t.part(None, [
+            label('minorFactionName', 'Faction'), label('contactName', 'Elden Henry'),
+            label('contactDialogField', '[quoteLeft]Hello, Commander. [quoteRight]'), bar,
+            t.part(None, [label(None, 'Influence'), label('systemInfluenceLabel', '100%')], 'x::HBox')])], 'x::ScrollPane')
+        around = ((t.part(None, [panel], 'x::FactionInformationPanel'), 'x::FactionInformationPanel'),)
+        self.assertEqual(read(mission_board.mission_board, t, panel, 'ScrollPane', around, ('Faction', '100%: Influence')).texts,
+                         ('Faction', 'Elden Henry', 'Hello, Commander.', 'Faction reputation: Cordial', 'Influence: 100%'))
 
     def test_filters_say_one_number_unless_something_is_filtered_out(self):
         def say(*texts):
