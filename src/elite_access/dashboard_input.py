@@ -323,13 +323,13 @@ class DashboardKeyGate:
                     # Left Alt + letter flight hotkeys, or blocked boost Tab).
                     return True
                 # One-stroke flight telemetry hotkeys: Left Alt + letter, or an arrow while Details text is open.
-                if (left_alt_down and not right_alt_down and not shift_down
-                        and not self._in_game_blocked
-                        and not self._text_input_blocked):
-                    if 0x41 <= vk <= 0x5A:
-                        topic = FLIGHT_HOTKEY_MAP.get(chr(vk).lower())
-                    else:
+                if left_alt_down and not right_alt_down and not shift_down and not self._in_game_blocked:
+                    if not 0x41 <= vk <= 0x5A:
+                        # The arrows type nothing, so they also work on the Galaxy Map, where letters are left alone.
+                        # There is nothing to read line by line while a text field has the focus.
                         topic = LINE_READER_VK_MAP.get(vk) if self._line_reader_active else None
+                    else:
+                        topic = None if self._text_input_blocked else FLIGHT_HOTKEY_MAP.get(chr(vk).lower())
                     if topic is not None:
                         self._suppressed_vks.add(vk)
                         self._enqueue(f'hud:{topic}')

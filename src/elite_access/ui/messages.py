@@ -80,7 +80,7 @@ class MessagesMixin:
             return details
         with self._lock:
             snap = self._current_snapshot or self._prev_announced
-            if snap is None or self._paused_for_dashboard:
+            if snap is None or self._paused_for_dashboard or getattr(snap, 'is_text_input', False):
                 return None
             return getattr(snap, 'reader_lines', None) or None
 

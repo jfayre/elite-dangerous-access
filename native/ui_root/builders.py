@@ -431,15 +431,6 @@ class UIRootViewBuildersMixin:
         raw_jumps = route.get('remainingJumps') if 'remainingJumps' in route else route.get('jumps')
         route_jumps = _safe_int(raw_jumps) if isinstance(raw_jumps, (int, float)) and not isinstance(raw_jumps, bool) else None
         route_dest = tr(route.get('destinationName') or route.get('destination') or route.get('finalSystem'))
-        pol_txt = ', '.join(self._flatten_translated_values(
-            session, game, sel.get('PoliticalDetails') or raw_map.get('PoliticalDetails'), max_items=4,
-        ))
-        astro_txt = ', '.join(self._flatten_translated_values(
-            session, game, sel.get('AstronomicalDetails') or raw_map.get('AstronomicalDetails'), max_items=4,
-        ))
-        pp_txt = ', '.join(self._flatten_translated_values(
-            session, game, sel.get('PowerplayDetails') or sel.get('Powerplay'), max_items=3,
-        ))
 
         def _count_dict(d: Any) -> int:
             if isinstance(d, dict):
@@ -454,12 +445,9 @@ class UIRootViewBuildersMixin:
             selected_body_name=body_name,
             route_jumps=route_jumps,
             route_destination=route_dest,
-            political_summary=pol_txt,
-            astronomical_summary=astro_txt,
             market_count=_count_dict(sel.get('MarketList') or raw_map.get('MarketList')),
             stored_ships_count=_count_dict(sel.get('StoredShips') or raw_map.get('StoredShips')),
             missions_count=_count_dict(sel.get('Missions') or raw_map.get('Missions')),
-            powerplay_summary=pp_txt,
         )
 
     def build_codex_view(

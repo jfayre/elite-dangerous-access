@@ -1,6 +1,7 @@
 """Left Alt + arrows read the Details pop-up line by line."""
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
@@ -65,9 +66,28 @@ class LineReaderTests(unittest.TestCase):
         # Losing the game window releases the keys until the worker finds text again.
         gate.force_close()
         self.assertFalse(gate.handle_key(VK_DOWN, True, **ALT))
-        gate.configure(line_reader_active=True, text_input_blocked=True)
-        self.assertFalse(gate.handle_key(VK_DOWN, True, **ALT))
         self.assertTrue(gate.commands.empty())
+
+    def test_the_galaxy_map_leaves_letters_alone_but_not_the_arrows(self):
+        gate = DashboardKeyGate()
+        gate.configure(text_input_blocked=True)
+        self.assertFalse(gate.handle_key(VK_DOWN, True, **ALT))
+        gate.configure(line_reader_active=True)
+        self.assertTrue(gate.handle_key(VK_DOWN, True, **ALT))
+        self.assertEqual(gate.commands.get_nowait(), 'hud:line_next')
+        gate.handle_key(VK_DOWN, False, **ALT)
+        self.assertFalse(gate.handle_key(ord('T'), True, **ALT))
+        self.assertFalse(gate.handle_key(VK_DOWN, True, live_modifiers=(False,) * 3, alt_sides=(False, False)))
+
+    def test_a_text_field_has_nothing_to_read_line_by_line(self):
+        provider = UIProvider('.', host_check=lambda *a, **k: True)
+        snap = UIFocusSnapshot(
+            screen_kind='map_ui', root_class='MapUIApp', screen_label='Galaxy Map', section_name=None, section_label=None,
+            popup_label=None, control_name='searchField', control_class='InputField', texts=('mad',), reader_lines=('mad',))
+        provider._current_snapshot = snap
+        self.assertEqual(provider.current_reader_lines(), ('mad',))
+        provider._current_snapshot = replace(snap, is_text_input=True)
+        self.assertIsNone(provider.current_reader_lines())
 
     def test_worker_reads_the_open_popup_and_survives_the_alt_press(self):
         provider = UIProvider('.', host_check=lambda *a, **k: True)

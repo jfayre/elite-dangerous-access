@@ -274,12 +274,6 @@ def format_map_ui_summary(view: MapUIRootView, *, lang: str | None = None) -> st
             f'항로 {route_dest} ({view.route_jumps}회 도약)'
             if is_ko else f'Route {route_dest} ({view.route_jumps} jumps)'
         )
-    pol = _clean_ui_text(view.political_summary)
-    if pol:
-        parts.append(pol)
-    astro = _clean_ui_text(view.astronomical_summary)
-    if astro:
-        parts.append(astro)
     if view.missions_count > 0:
         parts.append(f'임무 {view.missions_count}건' if is_ko else f'{view.missions_count} missions')
     if view.stored_ships_count > 0:

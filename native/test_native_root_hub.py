@@ -2416,9 +2416,8 @@ class NativeRootHubTests(unittest.TestCase):
             ),
             map_ui=MapUIRootView(
                 is_system_map=True, selected_system_name='Dromi', selected_body_name='Dromi 1',
-                route_jumps=2, route_destination='Matet', political_summary='',
-                astronomical_summary='', market_count=0, stored_ships_count=0,
-                missions_count=0, powerplay_summary='',
+                route_jumps=2, route_destination='Matet', market_count=0, stored_ships_count=0,
+                missions_count=0,
             ),
             mission_board=mb_root,
             role_panel=RolePanelRootView(
