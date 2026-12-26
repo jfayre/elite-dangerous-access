@@ -490,6 +490,12 @@ def texts_by_name(graph: Any, node: dict | None) -> dict[str, str]:
     return out
 
 
+def field_text(graph: Any, obj: dict | None, node: dict | None, field: str, cache: UISessionCache | None, *, max_depth: int = 8) -> str:
+    """All text of a part that the script calls ``field``."""
+    _obj, part = _read_ref_or_child_node(graph, obj, node, field, cache, max_depth=max_depth)
+    return ' '.join(texts_below(graph, part, max_nodes=16))
+
+
 def _class_of(graph: Any, obj: dict | None, cache: UISessionCache | None) -> str:
     """The short class name, or '' for a plain container."""
     if obj is None:

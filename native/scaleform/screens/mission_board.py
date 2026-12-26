@@ -14,7 +14,7 @@ from native.scaleform._i18n import _pick
 from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node, _safe_from_display
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _find_class, texts_below
+from native.scaleform.screens._batch import _find_class, field_text, texts_below
 from native.scaleform.screens.missions_and_codex import _MISSION_DETAILS_CLASSES
 
 _DETAILS_FIELDS = ('missionDetails', 'passengerMissionDetails')
@@ -27,11 +27,6 @@ _PERCENT_RE = re.compile(r'^(?:(\d+%): (.+)|(.+): (\d+%))$')
 def _texts(graph: Any, node: dict | None, *, max_nodes: int = 32) -> list[str]:
     """Texts below a part in the order they are drawn, without sorting."""
     return [text for text in texts_below(graph, node, max_nodes=max_nodes) if text != '+']
-
-
-def _field_text(graph: Any, obj: dict, node: dict, field: str, cache: UISessionCache | None) -> str:
-    _obj, part = _read_ref_or_child_node(graph, obj, node, field, cache, max_depth=2)
-    return ' '.join(_texts(graph, part, max_nodes=8))
 
 
 def mission_row_texts(graph: Any, node: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
@@ -60,16 +55,16 @@ def contact_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
 
 def _folder_lines(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> list[str]:
     lines = []
-    title = _field_text(graph, obj, node, 'missionTitleContainer', cache)
+    title = field_text(graph, obj, node, 'missionTitleContainer', cache, max_depth=2)
     if title:
         lines.append(title)
     for part, _obj in _find_class(graph, node, 'MissionObjective', cache, depth=4):
         lines.append(' '.join(_texts(graph, part)))
-    illegal = _field_text(graph, obj, node, 'illegalMissionText', cache)
+    illegal = field_text(graph, obj, node, 'illegalMissionText', cache, max_depth=2)
     if illegal:
         lines.append(illegal)
     for label, value in (('infoTitleContainer', 'infoDescContainer'), ('timeTitleContainer', 'timeDescContainer')):
-        pair = [_field_text(graph, obj, node, field, cache) for field in (label, value)]
+        pair = [field_text(graph, obj, node, field, cache, max_depth=2) for field in (label, value)]
         if all(pair):
             lines.append(': '.join(pair))
     for part, _obj in _find_class(graph, node, 'MissionInfoIconLabel', cache, depth=4):

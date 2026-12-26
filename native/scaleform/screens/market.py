@@ -23,7 +23,7 @@ from native.scaleform.memory import (
 )
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _LIVE_ERRORS, _find_class, named_texts
+from native.scaleform.screens._batch import _LIVE_ERRORS, _find_class, field_text, named_texts
 from native.scaleform.screens.fire_groups import _renderer_order
 from native.scaleform.screens.navigation import (
     _AS3_ARRAY_DENSE_COUNT_OFFSET, _AS3_ARRAY_LENGTH_OFFSET, _AS3_ARRAY_SPAN, _AS3_ARRAY_VALUES_OFFSET,
@@ -60,11 +60,6 @@ def _credits(text: str) -> str:
             amount = f'{int(amount):,}'
         return _t('{} 크레딧', '{} credits', amount)
     return _CREDITS_RE.sub(words, text)
-
-
-def _part_text(graph: Any, obj: dict | None, node: dict | None, field: str, cache: UISessionCache | None) -> str:
-    _obj, part = _read_ref_or_child_node(graph, obj, node, field, cache, max_depth=8)
-    return ' '.join(text for _name, text in named_texts(graph, part, max_nodes=16))
 
 
 # The goods list
@@ -270,7 +265,7 @@ def _place_lines(
     list_obj, list_node = _read_ref_or_child_node(graph, owner, node, field, cache, max_depth=8)
     if list_obj is None or list_node is None:
         return []
-    heading = _part_text(graph, owner, node, label, cache).rstrip(' :')
+    heading = field_text(graph, owner, node, label, cache).rstrip(' :')
     rows = _find_class(graph, list_node, 'LocationItem', cache, depth=3)
     order = _renderer_order(graph, list_obj, cache)
     if order is not None:
@@ -286,8 +281,8 @@ def _mission_line(graph: Any, owner: dict, node: dict | None, cache: UISessionCa
     note, part = _read_ref_or_child_node(graph, owner, node, 'missionNotification', cache, max_depth=8)
     if note is None and part is None:
         return ''
-    needed = _part_text(graph, note, part, 'neededLabel', cache)
-    held = _part_text(graph, note, part, 'inCargoLabel', cache)
+    needed = field_text(graph, note, part, 'neededLabel', cache)
+    held = field_text(graph, note, part, 'inCargoLabel', cache)
     out = []
     for text in (text for _name, text in named_texts(graph, part, max_nodes=32)):
         if text not in (needed, held):
@@ -307,7 +302,7 @@ def _details_lines(graph: Any, info: dict, node: dict, cache: UISessionCache | N
     lines = [_mission_line(graph, general, part, cache)]
     lines += _place_lines(graph, general, part, 'producedLabel', 'producedList', True, cache)
     lines += _place_lines(graph, general, part, 'consumedLabel', 'consumedList', False, cache)
-    lines += [_part_text(graph, general, part, field, cache) for field in ('demandInfo', 'warningInfo', 'rareInfo')]
+    lines += [field_text(graph, general, part, field, cache) for field in ('demandInfo', 'warningInfo', 'rareInfo')]
     _obj, average = _read_ref_or_child_node(graph, general, part, 'profitItem', cache, max_depth=8)
     pair = dict(named_texts(graph, average, max_nodes=16))
     texts = [text for _name, text in named_texts(graph, average, max_nodes=16)]
@@ -315,7 +310,7 @@ def _details_lines(graph: Any, info: dict, node: dict, cache: UISessionCache | N
         amount = next((t for t in texts if _CREDITS_RE.match(t)), None)
         if amount:
             lines.append(f'{next(t for t in texts if t != amount)}: {_credits(amount)}')
-    lines.append(_part_text(graph, general, part, 'description', cache))
+    lines.append(field_text(graph, general, part, 'description', cache))
     return tuple(line for line in lines if line)
 
 
@@ -354,13 +349,13 @@ def market_details_lines(
     info = _market_info(graph, ancestors, cache)
     if info is None:
         return ()
-    shown = _part_text(graph, *info, 'itemLabel', cache)
+    shown = field_text(graph, *info, 'itemLabel', cache)
     if name is not None and shown.casefold() != name.casefold():
         return ()
     if name is None and kept is not None and kept[0] == shown and kept[2] and 0 <= now - kept[1] < _SCAN_SECONDS:
         return kept[2]
     if token and cache is not None and token not in cache.market_categories:
-        category = _part_text(graph, *info, 'categoryLabel', cache)
+        category = field_text(graph, *info, 'categoryLabel', cache)
         if category:
             cache.market_categories[token] = category
     try:
@@ -426,13 +421,13 @@ def market_popup_context(
     if popup is None:
         return None
     data = _read_ref_or_child_node(graph, popup, found[0], 'generalBuySellData', cache, max_depth=8)
-    goods = _part_text(graph, popup, found[0], 'itemLabel', cache)
+    goods = field_text(graph, popup, found[0], 'itemLabel', cache)
     selling = _read_field_fast(graph, popup, '_isBuyingFromMarket', 'boolean', cache) is False
     title = ', '.join(t for t in (
-        _part_text(graph, popup, found[0], 'headingLabel', cache),
+        field_text(graph, popup, found[0], 'headingLabel', cache),
         goods,
         _MISSION_GOODS_WARNING if selling and goods and goods == getattr(cache, 'market_careful', None) else '',
-        _credits(_part_text(graph, *data, 'perItemValue', cache)) if any(data) else '',
+        _credits(field_text(graph, *data, 'perItemValue', cache)) if any(data) else '',
     ) if t)
     out: dict[str, Any] = {'popup_label': title or None, 'section_name': None, 'section_label': None}
     if short_cls == 'LocationItem':
@@ -443,9 +438,9 @@ def market_popup_context(
         out['section_label'] = (_pick('판매하는 스테이션', 'Stations that sell it') if sells
                                 else _pick('매입하는 스테이션', 'Stations that buy it'))
     elif any(data) and (short_cls in _STEPPER_CLASSES or _is_trade_button(graph, node, data, cache)):
-        total = _credits(_part_text(graph, *data, 'totalValue', cache))
+        total = _credits(field_text(graph, *data, 'totalValue', cache))
         # What the sale makes against the price that was paid, such as "862 Cr Profit". At nothing it is only "0 Cr".
-        made = _part_text(graph, *data, 'additionalValue', cache) if selling else ''
+        made = field_text(graph, *data, 'additionalValue', cache) if selling else ''
         made = _credits(made) if _CREDITS_RE.sub('', made).strip() else ''
         if short_cls in _STEPPER_CLASSES:
             out['texts'] = (_pick('수량', 'Amount'), *(_amount(t) for t in texts), total, made)
