@@ -12,22 +12,23 @@ This page describes every key and feature of the mod in full. If you are new to 
 6. [Beacon sounds](#beacon-sounds)
 7. [Prompts of the ship](#prompts-of-the-ship)
 8. [Object list](#object-list)
-9. [Navigation details line by line](#navigation-details-line-by-line)
-10. [Reading a mission](#reading-a-mission)
-11. [Buying and selling goods](#buying-and-selling-goods)
-12. [Fitting modules to the ship](#fitting-modules-to-the-ship)
-13. [Galaxy map and system map](#galaxy-map-and-system-map)
-14. [Arrival at a star](#arrival-at-a-star)
-15. [Supercruise by hand](#supercruise-by-hand)
-16. [A planet or star in the way](#a-planet-or-star-in-the-way)
-17. [Around a planet](#around-a-planet)
-18. [Docking](#docking)
-19. [Obstacles](#obstacles)
-20. [Interdictions](#interdictions)
-21. [Fire groups](#fire-groups)
-22. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-23. [Combat](#combat)
-24. [Full Spectrum Scanner](#full-spectrum-scanner)
+9. [Synthesis](#synthesis)
+10. [Navigation details line by line](#navigation-details-line-by-line)
+11. [Reading a mission](#reading-a-mission)
+12. [Buying and selling goods](#buying-and-selling-goods)
+13. [Fitting modules to the ship](#fitting-modules-to-the-ship)
+14. [Galaxy map and system map](#galaxy-map-and-system-map)
+15. [Arrival at a star](#arrival-at-a-star)
+16. [Supercruise by hand](#supercruise-by-hand)
+17. [A planet or star in the way](#a-planet-or-star-in-the-way)
+18. [Around a planet](#around-a-planet)
+19. [Docking](#docking)
+20. [Obstacles](#obstacles)
+21. [Interdictions](#interdictions)
+22. [Fire groups](#fire-groups)
+23. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+24. [Combat](#combat)
+25. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -114,6 +115,14 @@ The object list has everything a sighted pilot can notice around the ship. That 
 The beacon is always on the last thing you picked. Targeting something in the game ends the tracking, and so do charging the Frame Shift Drive, docking, and going into or out of supercruise. During an interdiction the beacon leads to the escape vector. When the tracked object is gone, you hear that it is lost and what the beacon is on now. When the scanner can't be read for a few seconds, the beacon goes quiet and you hear "No scanner reading". It comes back by itself. Tracking does not target anything in the game.
 
 The order stays the same while you step through the list, and is sorted again after 10 seconds without a key. The distance to a rock is an estimate of the distance to its surface. Rocks more than 10 km away are left out. In the cockpit these keys no longer change the range of the scanner display.
+
+## Synthesis
+
+**Synthesis** makes ammunition, fuel and other supplies out of materials you collected. Open the Internal Panel with `4`, press `E` until you hear "Inventory", and choose **Synthesis**.
+
+1. Each row says which versions you have the materials for, such as "Basic available", or "unavailable".
+2. `Space` opens a window about the recipe. Go to the part above **Back** to hear one version with everything it needs. "Carbon: 0 of 1" means that it takes one carbon and you have none.
+3. `Left Alt + Down Arrow` reads the same facts one at a time, and then what the recipe is for.
 
 ## Navigation details line by line
 

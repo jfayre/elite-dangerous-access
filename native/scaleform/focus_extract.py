@@ -67,6 +67,7 @@ from native.scaleform.screens.outfitting_helpers import (
     _read_outfitting_group_or_category_texts,
 )
 from native.scaleform.screens.ship_shop import ship_row_texts, ship_shop_lines
+from native.scaleform.screens.synthesis import synthesis, window_title
 from native.scaleform.screens.station_services import (
     _STATION_CONTACT_POPUP_CLASSES, _peek_ship_services_status, _peek_ship_shop_context,
     _peek_station_contact_context, _peek_station_menu_context, _peek_trade_cargo_context,
@@ -407,6 +408,14 @@ def _extract_focused_node_hit(
         popup_label, texts, description = _peek_internal_panel_context(
             graph, node, short_cls, ancestors, popup_label, texts, description, cache,
         )
+        if short_cls == 'ModulePopUpButton':
+            popup_label = window_title(graph, ancestors) or popup_label
+        made = synthesis(graph, node, obj, short_cls, ancestors, texts, cache)
+        if made is not None:
+            texts, reader_lines = made
+            description = None
+            if short_cls == 'Perks':
+                focused_index = None  # the part above it and the button below it are no list
     elif root_class in _AVATAR_EDITOR_ROOTS:
         (
             section_name, section_label, popup_label, texts, description,
