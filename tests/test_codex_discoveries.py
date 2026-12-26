@@ -65,6 +65,8 @@ class CodexDiscoveriesTests(unittest.TestCase):
             reading = self.codex.read(self.codex.kind(*args), 'GalacticRegionsCategoryButton', screen)
             self.assertEqual(reading.texts, spoken)
             self.assertEqual(reading.lines, ('Selected region: Inner Orion Spur', 'Your total discoveries: 2'))
+            # Space on the map moves the focus here, and only this says whose counts they are.
+            self.assertEqual(reading.section, ('codex_region:Inner Orion Spur', 'Inner Orion Spur'))
 
     def test_the_sums_beside_a_list_of_kinds(self):
         head = self.codex.part(None, [self.codex.label('regionLabel', 'Inner Orion Spur'), self.codex.label('rumouredValue', '-1', False),
@@ -83,6 +85,7 @@ class CodexDiscoveriesTests(unittest.TestCase):
         self.assertEqual(self.codex.read(here, 'region18', *ancestors, texts=('Inner Orion Spur',)).texts,
                          ('Inner Orion Spur', 'your location', 'selected'))
         self.assertEqual(self.codex.read(other, 'region19', *ancestors, texts=('Inner Orion Spur',)).texts, ("Hawking's Gap",))
+        self.assertEqual(self.codex.read(other, 'region19', *ancestors).section, ('codex_map', 'Map of regions'))
 
     def test_the_window_about_one_kind(self):
         first, second = self.codex.row('G Type Star (Reported)', 'I', 'Qawar'), self.codex.row('G Type Giant (Reported)', 'II', 'Orna')

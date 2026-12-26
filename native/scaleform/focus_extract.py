@@ -306,7 +306,8 @@ def _extract_focused_node_hit(
         texts, reader_lines = found or (texts, stats_lines(graph, short_cls, ancestors, texts, cache))
         discovery = discoveries(graph, node, obj, short_cls, ancestors, texts, popup_label, cache)
         if discovery is not None:
-            texts, reader_lines, popup_label = discovery
+            texts, reader_lines, popup_label, section = discovery
+            section_name, section_label = section or (section_name, section_label)
             description = None
     elif root_class == 'StationContactApp':
         section_label, texts, description = _peek_station_contact_context(

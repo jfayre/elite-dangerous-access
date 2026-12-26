@@ -1106,7 +1106,11 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
              0x12: '142 / 350', 0x13: 'Home region of humanity.'},
         )
         hit = _walk_focus_tree(g, nodes[0x01], root_class='CodexApp')
-        self.assertEqual(hit['section_label'], 'Codex > Discoveries')
+        self.assertEqual(hit['section_name'], 'codex_map')
+        from native.scaleform.screens.missions_and_codex import _peek_codex_context
+        trail, _texts, _desc = _peek_codex_context(
+            g, nodes[0x15], 'Button', ((nodes[0x01], 'components::Content'),), None, ('Back',), None, None)
+        self.assertEqual(trail, 'Codex > Discoveries')
 
         # 2. StatisticsGrid tabular pairing
         snodes = {

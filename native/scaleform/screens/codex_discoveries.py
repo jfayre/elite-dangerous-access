@@ -3,6 +3,7 @@
 Build b1e9c86c, recorded on 2026-12-26. Each kind has a count for confirmed and one for reported discoveries,
 and some have rumoured ones, each beside an icon. The page names the selected region for every focus, also while
 the player is on another one. The name of a region on the map fades in after the focus, so it is read hidden.
+Space on a region selects it and moves the focus to its counts.
 In the window each variety is a row that opens. Its facts are there while it is closed.
 """
 from __future__ import annotations
@@ -11,7 +12,7 @@ from typing import Any, NamedTuple
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick
-from native.scaleform.dom import _collect_named_texts, _find_ancestor, _find_visible_child
+from native.scaleform.dom import _collect_named_texts, _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
@@ -30,6 +31,7 @@ class Reading(NamedTuple):
     texts: tuple[str, ...]
     lines: tuple[str, ...]
     popup_label: str | None
+    section: tuple[str, str] | None = None  # said when the player comes to another part of the page
 
 
 def _named(graph: Any, node: dict | None) -> dict[str, str]:
@@ -94,13 +96,12 @@ def _page_lines(graph: Any, screen: dict) -> tuple[str, ...]:
     return tuple(line for line in lines if line)
 
 
-def _region_texts(graph: Any, node: dict, screen: dict) -> tuple[str, ...]:
+def _region_texts(graph: Any, node: dict, selected: str) -> tuple[str, ...]:
     label = _any_part(graph, node, 'locationField', 4)
     name = _clean_text_token(graph.menu.text(label)) if label is not None else None
     if not name:
         return ()
     marker = _any_part(graph, node, 'locationMarker', 3)
-    selected = _text(graph, _find_visible_child(graph, screen, ('regionLabel',), max_depth=9, max_nodes=96))
     out = [name]
     if marker is not None and marker.get('own_visible') is not False:
         out.append(_pick('현재 위치', 'your location'))
@@ -152,10 +153,15 @@ def discoveries(graph: Any, node: dict, obj: dict | None, short_cls: str, ancest
     screen = _find_ancestor(ancestors, classes=('GalacticRegionsScreen', 'CollectionScreen'))
     if screen is None:
         return None
+    section = None
+    region = _text(graph, _visible_parts(graph, screen[0], ('regionLabel',)).get('regionLabel'))
     if short_cls in _COUNT_CLASSES:
         texts = _count_texts(graph, node) or texts
+        if short_cls == 'GalacticRegionsCategoryButton' and region:
+            section = f'codex_region:{region}', region
     elif _find_ancestor(ancestors, classes=('GalacticRegionsContainer',), names=('regionMap', 'regionContainer')):
-        texts = _region_texts(graph, node, screen[0]) or texts
-    page = panel_details(cache, ('codex_discoveries', texts), quick=dict,
+        texts = _region_texts(graph, node, region) or texts
+        section = 'codex_map', _pick('지역 지도', 'Map of regions')
+    page = panel_details(cache, ('codex_discoveries', region, texts), quick=dict,
                          full=lambda: {'lines': _page_lines(graph, screen[0])})
-    return Reading(texts, tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),), popup_label)
+    return Reading(texts, tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),), popup_label, section)
