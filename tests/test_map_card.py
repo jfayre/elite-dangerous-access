@@ -62,6 +62,39 @@ class MapCardTests(unittest.TestCase):
         self.assertEqual(tab_lines(self.tree, ((side, None),), ('Add to bookmarks',), None), self.LINES)
         self.assertEqual(tab_lines(self.tree, (), ('Bookmarks',), None), ())
 
+    def test_two_values_below_each_other(self):
+        self.assertEqual(card_lines(self.tree, self.tree.part(None, [self.tree.fact('Economies: ', 'Agriculture\rIndustrial\r')])),
+                         ('Economies: Agriculture, Industrial',))
+
+    def powerplay(self, place):
+        tree = self.tree
+
+        def label(name, text):
+            return tree.part(name, [tree.deep(tree.text('textField', text), 2)])
+
+        def side(name, header, act, power=None):
+            return tree.part(name, [tree.part(None, [label('header', header), *([label('powerlabel', power)] if power else []),
+                                                     label('underminingLabel', act)])])
+        bar = tree.part('occupancyBar', [tree.part(None, [tree.text('labelField', stage)]) for stage in (
+            'Unoccupied', 'Exploited', 'Fortified', 'Stronghold')], 'x::OccupancyBar', _currentPos=place)
+        own = tree.part('yourPowerContainer', [tree.part(None, [
+            tree.text('textField', 'Your Power'), label('pledgedDesc', 'You are not pledged to a Power yet.'),
+            label('discoveryButton', 'Discover Powerplay')])])
+        parts = [label('stateLabel', 'Exploited'), label('longSystemDescriptionLbl', 'They have a low control score.'),
+                 side('underminingPower', 'Opposing Powers', 'undermining'), tree.text('textField', 'VS'),
+                 side('fortifyingPower', 'Controlling Power', 'Reinforcing', 'Aisling\nDuval'), label('undermineScore', '158'),
+                 label('controlLabel', 'Control Points'), label('fortifyScore', '0'),
+                 label('territoryDefenceLabel', 'System Strength Penalty: High'), bar, own]
+        return tree.part(None, [label('containerLabel', 'Powerplay Information'), label('systemLabel', 'Madngela'),
+                                tree.deep(tree.part(None, parts), 14)])
+
+    def test_the_powerplay_drawing_becomes_sentences(self):
+        self.assertEqual(card_lines(self.tree, self.powerplay(0.313744)), (
+            'Madngela', 'State: Exploited, 25% of the way to Fortified', 'They have a low control score.',
+            'Controlling Power: Aisling Duval, Reinforcing: 0 Control Points', 'Opposing Powers, undermining: 158 Control Points',
+            'System Strength Penalty: High', 'Your Power: You are not pledged to a Power yet.'))
+        self.assertIn('State: Exploited', card_lines(self.tree, self.powerplay(None)))
+
 
 if __name__ == '__main__':
     unittest.main()

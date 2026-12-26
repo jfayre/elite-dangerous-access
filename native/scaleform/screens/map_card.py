@@ -14,9 +14,11 @@ from native.scaleform.dom import _find_ancestor, _find_visible_child
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens._batch import _children
+from native.scaleform.screens.map_powerplay import powerplay_lines, powerplay_parts
 from native.scaleform.screens.outfitting_reading import panel_details
 
-_SKIPPED = frozenset({'_skinContainer', 'vScrollbar', 'hScrollbar', 'focusIndicator', 'background'})
+# The skin of a label holds its text, so only the parts for scrolling and focus are left out, and one button.
+_SKIPPED = frozenset({'discoveryButton', 'vScrollbar', 'hScrollbar', 'focusIndicator', 'background'})
 _MAX_PARTS = 700  # a card of a system has about 180
 _SPOKEN_FACTS = 8
 
@@ -37,7 +39,10 @@ def _card_texts(graph: Any, card: dict) -> list[tuple[str, str]]:
         if name and name != 'textField' and not name.startswith('instance'):
             owner = name
         if node.get('kind') == 'text':
-            text = _clean_text_token(graph.menu.text(node))
+            raw = graph.menu.text(node)
+            if owner == 'valueLabel' or name == 'valueLabel':  # two economies stand below each other
+                raw = ', '.join(piece.strip() for piece in raw.replace('\r', '\n').split('\n') if piece.strip())
+            text = _clean_text_token(raw)
             if text:
                 found.append((owner, text))
         elif node.get('kind') == 'container':
@@ -46,9 +51,14 @@ def _card_texts(graph: Any, card: dict) -> list[tuple[str, str]]:
     return found
 
 
-def card_lines(graph: Any, card: dict | None) -> tuple[str, ...]:
+def card_lines(graph: Any, card: dict | None, cache: UISessionCache | None = None) -> tuple[str, ...]:
     """'Madngela', 'Distance: 169.98Ly', 'Allegiance: Empire' and so on, without the kind of card."""
     texts = _card_texts(graph, card) if card is not None else []
+    is_drawing = any(owner == 'fortifyScore' for owner, _text in texts)
+    drawing = powerplay_parts(graph, card) if is_drawing else None
+    if drawing is not None:  # the header stays, and the drawing below it is said in other words
+        end = next((i for i, (owner, _text) in enumerate(texts) if owner == 'stateLabel'), len(texts))
+        texts = texts[:end]
     kind = next((text for owner, text in texts if owner == 'containerLabel'), None)
     lines: list[str] = [text for owner, text in texts if owner == 'systemLabel'][:1]
     label = ''
@@ -64,12 +74,14 @@ def card_lines(graph: Any, card: dict | None) -> tuple[str, ...]:
         label = ''
         if line not in lines:
             lines.append(line)
+    if drawing is not None:
+        lines += powerplay_lines(graph, drawing, lambda part: _card_texts(graph, part), cache)
     return tuple(lines)
 
 
-def spoken_card(graph: Any, card: dict | None) -> tuple[str, ...]:
+def spoken_card(graph: Any, card: dict | None, cache: UISessionCache | None = None) -> tuple[str, ...]:
     """The first facts for the spoken line. Left Alt with the arrows reads all of them."""
-    return spoken_part(graph, card_lines(graph, card), _SPOKEN_FACTS)
+    return spoken_part(graph, card_lines(graph, card, cache), _SPOKEN_FACTS)
 
 
 def tab_lines(graph: Any, ancestors: Ancestors, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
@@ -79,7 +91,7 @@ def tab_lines(graph: Any, ancestors: Ancestors, texts: tuple[str, ...], cache: U
         return ()
 
     def read() -> dict[str, Any]:
-        return {'lines': card_lines(graph, _find_visible_child(graph, side[0], ('panelsContainer',), max_depth=4))}
+        return {'lines': card_lines(graph, _find_visible_child(graph, side[0], ('panelsContainer',), max_depth=4), cache)}
 
     page = panel_details(cache, ('map_card', texts), quick=dict, full=read)
     return tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
