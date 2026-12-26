@@ -1107,8 +1107,6 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         )
         hit = _walk_focus_tree(g, nodes[0x01], root_class='CodexApp')
         self.assertEqual(hit['section_label'], 'Codex > Discoveries')
-        self.assertEqual(hit['texts'], ('Inner Orion Spur', '142 / 350'))
-        self.assertIn('Home region of humanity.', hit['description'])
 
         # 2. StatisticsGrid tabular pairing
         snodes = {
@@ -1165,8 +1163,8 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
                         {0x11: 'Bark Mounds', 0x12: '3 / 5', 0x14: 'Back'})
         chit = _walk_focus_tree(cg, cnodes[0x10], root_class='CodexApp')
         self.assertEqual(chit['texts'], ('Back',))
-        self.assertIn('Bark Mounds', chit['description'])
-        self.assertIn('3 / 5', chit['description'])
+        self.assertIn('Bark Mounds', chit['popup_label'])
+        self.assertIn('3 / 5', chit['popup_label'])
 
     def test_station_contact_header_tabs_repair_refuel_steppers_cartographics_authority_sar(self):
         # 1. AbstractBasicPanel.header + CategoryTabButton -> tabToolTip

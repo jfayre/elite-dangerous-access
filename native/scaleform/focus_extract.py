@@ -36,6 +36,7 @@ from native.scaleform.screens.cockpit_panels import (
     _peek_dialog_panel_shim, _peek_help_popup_context, _peek_internal_panel_context,
     _peek_landing_popup_context, _peek_role_panel_screen_title,
 )
+from native.scaleform.screens.codex_discoveries import discoveries
 from native.scaleform.screens.codex_reading import empty_archive, session_log, stats_lines
 from native.scaleform.screens.death_rebuy import _peek_death_insurance_context
 from native.scaleform.screens.location_details import _peek_location_details_focus
@@ -303,6 +304,10 @@ def _extract_focused_node_hit(
         found = (session_log(graph, obj, short_cls, ancestors, texts, cache)
                  or empty_archive(graph, short_cls, ancestors, texts, cache))
         texts, reader_lines = found or (texts, stats_lines(graph, short_cls, ancestors, texts, cache))
+        discovery = discoveries(graph, node, obj, short_cls, ancestors, texts, popup_label, cache)
+        if discovery is not None:
+            texts, reader_lines, popup_label = discovery
+            description = None
     elif root_class == 'StationContactApp':
         section_label, texts, description = _peek_station_contact_context(
             graph, node, short_cls, ancestors, section_label, texts, description, cache,
@@ -667,9 +672,9 @@ def _extract_focused_node_hit(
         toggled = toggled_raw if (toggleable is True or toggled_raw is True) else None
         if extra_toggled is not None:
             toggled = extra_toggled
-        if short_cls == 'SessionLogMainEntry' or (
+        if short_cls == 'SessionLogMainEntry' or (root_class == 'CodexApp' and short_cls == 'DropDownButton') or (
                 short_cls == 'ArticleToggleButton' and _find_ancestor(ancestors, classes=('StatsScreen', 'ArchiveScreen'))):
-            toggled = None  # the log says 'open' instead, and every group of the others would be called selected
+            toggled = None  # those two say 'open' instead, and every group of the others would be called selected
         expanded = states.get('_expanded') if can_open else None
         if extra_expanded is not None:
             expanded = extra_expanded

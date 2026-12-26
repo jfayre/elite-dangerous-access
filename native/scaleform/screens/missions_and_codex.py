@@ -302,7 +302,7 @@ def _peek_codex_context(
     description: str | None,
     cache: UISessionCache | None,
 ) -> tuple[str | None, tuple[str, ...], str | None]:
-    """Extract CodexApp breadCrumbs, GalacticRegionsScreen, StatisticsGrid, SectionedScreen, CollectionPopup."""
+    """Extract CodexApp breadCrumbs, StatisticsGrid and SectionedScreen."""
     # 1. Live breadCrumbs trail from Content
     content = _find_ancestor(ancestors, classes=('Content',))
     if content is None and ancestors:
@@ -314,50 +314,9 @@ def _peek_codex_context(
         if bc_texts:
             section_label = ' > '.join(bc_texts)
 
-    # 2. CollectionPopup
-    coll = _find_ancestor(ancestors, classes=('CollectionPopup',), names=('collectionPopup',))
-    if coll is not None:
-        coll_node, _ = coll
-        coll_obj = _safe_from_display(graph, coll_node)
-        coll_txts = _read_refs_or_child_texts_batch(
-            graph, coll_obj, coll_node, ('title', 'labelField', 'varietiesValue'), cache,
-        )
-        cparts: list[str] = []
-        for cfld in ('title', 'labelField', 'varietiesValue'):
-            ct = coll_txts[cfld]
-            if ct and ct not in texts and ct not in cparts:
-                cparts.append(ct)
-        if not texts and cparts:
-            texts = tuple(cparts)
-        else:
-            description = _merge_desc(description, cparts)
-        return section_label, texts, description
+    # 2. The Discoveries pages and their window are read in screens/codex_discoveries.py.
 
-    # 3. GalacticRegionsScreen -> AbstractGalacticRegion / regionMap child
-    gr = _find_ancestor(ancestors, classes=('GalacticRegionsScreen',), names=('galacticRegionsScreen',))
-    if gr is not None and (
-        short_cls == 'AbstractGalacticRegion'
-        or 'Region' in short_cls
-        or _find_ancestor(ancestors, classes=('GalacticRegionsContainer',), names=('regionMap', 'regionContainer')) is not None
-    ):
-        gr_node, _ = gr
-        gr_obj = _safe_from_display(graph, gr_node)
-        gr_txts = _read_refs_or_child_texts_batch(
-            graph, gr_obj, gr_node, ('regionLabel', 'regionStat', 'regionDesc'), cache,
-        )
-        rlbl = gr_txts['regionLabel']
-        rstat = gr_txts['regionStat']
-        rdesc = gr_txts['regionDesc']
-        merged = list(texts)
-        if rlbl and rlbl not in merged:
-            merged.insert(0, rlbl)
-        if rstat and rstat not in merged:
-            merged.append(rstat)
-        if rdesc:
-            description = _merge_desc(description, [rdesc])
-        return section_label, tuple(merged), description
-
-    # 4. StatisticsGrid fallback when focusing an inner container with empty texts
+    # 3. StatisticsGrid fallback when focusing an inner container with empty texts
     sg = _find_ancestor(ancestors, classes=('StatisticsGrid',))
     if sg is not None and not texts:
         sg_texts, sg_desc = _collect_structured_texts(graph, sg[0], max_nodes=480)
@@ -367,7 +326,7 @@ def _peek_codex_context(
                 description = sg_desc
             return section_label, texts, description
 
-    # 5. ArticleScreen / DiscoveryArticleScreen / ArchiveScreen (SectionedScreen) mainContent paragraphs
+    # 4. ArticleScreen / DiscoveryArticleScreen / ArchiveScreen (SectionedScreen) mainContent paragraphs
     sec = _find_ancestor(ancestors, classes=('ArticleScreen', 'DiscoveryArticleScreen', 'ArchiveScreen', 'SectionedScreen'))
     if sec is not None:
         sec_node, _ = sec
