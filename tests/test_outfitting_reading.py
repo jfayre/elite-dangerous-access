@@ -249,6 +249,18 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(settle(sell, sell))
 
 
+class StoredTests(unittest.TestCase):
+    def test_the_list_of_stored_modules_is_not_called_a_shop(self):
+        screen = _Outfitting('All modules')
+        screen.objects[screen.shop['address']]['values']['_showStoredItemsOnly'] = True
+        with use_language('en'):
+            group = screen.hit(screen.group('All modules', 'ShopGroupButton'), screen.shop, index=0)
+            tile = screen.hit(screen.tile('Power plants'), screen.shop, screen.grid, index=0)
+        self.assertEqual((group.section_label, group.texts), ('Stored module groups', ('All modules', 'open')))
+        self.assertEqual(tile.texts, ('Power plants',))  # the 3 for sale are left out
+        self.assertTrue(tile.section_label.startswith('Stored modules, All modules'))
+
+
 class StatTests(unittest.TestCase):
     PLANT, THRUSTERS = ('Mass: 2.50 t', 'Power capacity: 6.40MW'), ('Mass: 2.50 t', 'Power draw: 2.00MW')
 
@@ -332,6 +344,17 @@ class PanelTests(unittest.TestCase):
 
 
 class SpecsTests(unittest.TestCase):
+    def test_a_page_that_the_game_reset_while_outfitting_was_closed_is_not_read(self):
+        screen, cache = _Outfitting(), UISessionCache()
+        group = screen.group('Hardpoints')
+        with use_language('en'), mock.patch.object(reading.time, 'monotonic', side_effect=lambda: self.now):
+            self.now = 10.0
+            screen.turn(1, CAPACITY)
+            screen.hit(group, screen.slots, cache=cache, index=0)
+            screen.turn(0, GENERAL, power=True)
+            for self.now in (14.0, 14.2, 14.4):
+                self.assertIsNone(screen.hit(group, screen.slots, cache=cache, index=0).aside)
+
     def test_a_turned_page_is_read_once_and_the_focus_is_not_repeated(self):
         screen, cache = _Outfitting(), UISessionCache()
         group = screen.group('Hardpoints')

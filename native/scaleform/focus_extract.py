@@ -55,7 +55,8 @@ from native.scaleform.screens.missions_and_codex import (
 from native.scaleform.screens.options_controls import _peek_options_context
 from native.scaleform.screens.outfitting import _resolve_outfitting_section_context
 from native.scaleform.screens.outfitting_reading import (
-    group_state, lines_or_note, popup_reading, ship_specs, shop_section, slot_texts, stat_lines, switch_state, with_mount, without_icons,
+    group_state, lines_or_note, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
+    stored_only, switch_state, with_mount, without_icons,
 )
 from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
@@ -611,6 +612,8 @@ def _extract_focused_node_hit(
     if root_class == 'Outfitting3App':
         if short_cls in ('ItemSlotGroupButton', 'ShopGroupButton'):
             texts = group_state(graph, short_cls, texts, ancestors, cache)
+        if short_cls in ('ShopGroupButton', 'ShopCategoryItem'):
+            texts = stored_only(graph, ancestors, texts, cache)
         if short_cls == 'SwitchButton':
             texts = switch_state(graph, obj, texts, cache)
         reader_lines = lines_or_note(short_cls, reader_lines)

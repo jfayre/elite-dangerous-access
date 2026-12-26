@@ -151,6 +151,8 @@ def _extract_outfitting_shop_item(
             texts = texts + (sa_txt,)
     stored_here_tok = any(t.strip().lower() == 'stored here' for t in texts)
     tr_time_val = details.get('transfer_time')
+    if stored_here_tok:  # nothing has to be moved, so 'Free transfer' says nothing
+        texts = tuple(t for t in texts if t.strip().lower() != 'free transfer')
     redundant_local_storage = stored_here_tok and _is_zero_transfer_time(tr_time_val)
     if details.get('storage_system') and not redundant_local_storage:
         loc_tag = _t('보관 위치 {}', 'Stored at {}', details['storage_system'])

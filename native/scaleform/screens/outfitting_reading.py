@@ -27,7 +27,10 @@ _OLD_STATS_SECONDS = 1.0
 # The panel beside a list is left alone this long after the focus moves, so that the line is spoken first.
 # Once it can't be old any more it is read again only now and then. Both are our own choice.
 _LINE_FIRST_SECONDS, _PANEL_KEPT_SECONDS = 0.12, 3.0
+# Outfitting is read several times a second while it is open, so a longer gap means that it was left.
+_LEFT_SCREEN_SECONDS = 1.5
 _CLASS_RE = re.compile(r'^Class\s+(\d+)$', re.IGNORECASE)
+_FOR_SALE_RE = re.compile(r'^(?:\d+ available for |크레딧 \d|머크 코인 \d)')
 _PAGE_RE = re.compile(r'^(\d+)\s*/\s*(\d+)$')
 _MOUNT_ICON_RE = re.compile(r'^WeaponMode(\w+?)Icon(?:Owned)?$')
 # 'Gimballed' and 'Fixed' are the game's words. The icon for turrets was not recorded, so that name is expected only.
@@ -88,6 +91,15 @@ def group_state(graph: Any, short_cls: str, texts: tuple[str, ...], ancestors: A
     return (texts[0], _pick('열림', 'open') if is_open else _pick('닫힘', 'closed'), *texts[1:])
 
 
+def stored_only(graph: Any, ancestors: Ancestors, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
+    """Leave out how many modules are for sale while the screen lists only the stored ones."""
+    screen = _find_ancestor(ancestors, classes=('ShopCategoriesScreen',))
+    obj = _safe_from_display(graph, screen[0]) if screen is not None else None
+    if obj is None or _read_field_fast(graph, obj, '_showStoredItemsOnly', 'boolean', cache) is not True:
+        return texts
+    return tuple(text for text in texts if not _FOR_SALE_RE.match(text))
+
+
 def shop_section(graph: Any, short_cls: str, ancestors: Ancestors,
                  cache: UISessionCache | None) -> tuple[str | None, str | None]:
     """Name the side of the shop the focus is on, with the open group and the slot that is being filled."""
@@ -96,10 +108,12 @@ def shop_section(graph: Any, short_cls: str, ancestors: Ancestors,
     screen = _find_ancestor(ancestors, classes=('ShopCategoriesScreen',))
     if screen is None:
         return None, None
-    if short_cls == 'ShopGroupButton':
-        return 'outfitting_shop_groups', _pick('상점 그룹', 'Shop groups')
     obj = _safe_from_display(graph, screen[0])
-    parts = [_pick('상점', 'Shop'), _read_ref_or_child_text(graph, obj, screen[0], 'groupName', cache)]
+    stored = obj is not None and _read_field_fast(graph, obj, '_showStoredItemsOnly', 'boolean', cache) is True
+    if short_cls == 'ShopGroupButton':
+        label = _pick('보관 모듈 그룹', 'Stored module groups') if stored else _pick('상점 그룹', 'Shop groups')
+        return f'outfitting_shop_groups:{stored}', label
+    parts = [_pick('보관 모듈', 'Stored modules') if stored else _pick('상점', 'Shop'), _read_ref_or_child_text(graph, obj, screen[0], 'groupName', cache)]
     slot, node = _read_ref_or_child_node(graph, obj, screen[0], 'selectedSlotInfo', cache)
     size = _read_ref_or_child_text(graph, slot, node, 'slotSizeLabel', cache) if slot or node else None
     if size and size.isdigit():
@@ -274,8 +288,10 @@ def ship_specs(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -
     if specs is None:
         return None
     page = _read_field_fast(graph, specs, '_currentPage', 'int32', cache)
-    kept = cache.ship_specs
-    if kept is None or kept[0] != specs['as3']:
+    kept, now = cache.ship_specs, time.monotonic()
+    seen, cache.ship_specs_seen = cache.ship_specs_seen, now
+    # The game goes back to the first page when Outfitting opens again. Nobody turned that one.
+    if kept is None or kept[0] != specs['as3'] or not 0 <= now - seen < _LEFT_SCREEN_SECONDS:
         cache.ship_specs = (specs['as3'], page, None, None) if type(page) is int else None
         return None
     if type(page) is not int or page == kept[1]:

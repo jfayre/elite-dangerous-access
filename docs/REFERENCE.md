@@ -165,6 +165,8 @@ Press `Space` on a tile for its modules. Each says its class and grade, name, pr
 
 `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the stats of the module one at a time, both on your ship and in the shop. "No stats shown yet" means that the game is still drawing them, so press the key again. In Outfitting these keys never move the focus. "Power draw" is what the module takes from the power plant.
 
+**Stored modules:** A module you replace usually goes into storage, and the button **Stored modules** below the slots lists what is there. "Stored here" means that it is at this station. "1 slot compatible, 0 slots available" means that your ship has one slot for it and that this slot is taken. Press `Space` on a module to fit or sell it.
+
 **Ship Specs:** `C` and `Z` turn the pages of a panel about the whole ship, and the mod reads each page. The first page has speed, jump range and power. "Retracted" is the power in use with the weapons in, and "Deployed" with the weapons out. Keep both below the total power.
 
 ## Galaxy map and system map
