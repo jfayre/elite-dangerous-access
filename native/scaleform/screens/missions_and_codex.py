@@ -310,7 +310,7 @@ def _peek_codex_context(
     if content is not None:
         c_node, _ = content
         c_obj = _safe_from_display(graph, c_node)
-        bc_texts, _ = _read_ref_or_child_all_texts(graph, c_obj, c_node, 'breadCrumbs', cache, max_depth=3, max_nodes=24)
+        bc_texts, _ = _read_ref_or_child_all_texts(graph, c_obj, c_node, 'breadCrumbs', cache, max_depth=3, max_nodes=96)
         if bc_texts:
             section_label = ' > '.join(bc_texts)
 
