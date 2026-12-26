@@ -8,7 +8,7 @@ import unittest
 from dataclasses import replace
 
 from elite_access.enhanced_beacon.planet_guide import (
-    PlanetFacts, PlanetGuide, arrival_angle_deg, horizon_distance_m,
+    Body, PlanetFacts, PlanetGuide, arrival_angle_deg, body_in_the_way, horizon_distance_m,
 )
 from elite_access.i18n import use_language
 
@@ -269,9 +269,97 @@ class PlanetGuideTests(unittest.TestCase):
             with self.subTest(apart=apart, height=height):
                 self.assertEqual(self._past_the_planet(apart, height, apart)[1:], (['direct'], []))
 
-    def test_a_planet_only_passed_says_nothing_about_a_port_on_it(self):
-        facts = PlanetFacts(DROMI, 10.0 * DROMI, 10.0 * DROMI, 'Port', only_passing=True)
-        self.assertIsNone(PlanetGuide().update(facts, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), now=0.0))
+    def test_a_port_on_a_planet_far_away_is_only_led_to_when_it_is_hidden(self):
+        """Before the game gives a height, the way down is left to the approach. The side is said there too."""
+        guide = PlanetGuide()
+        for second in range(12):
+            step = guide.update(PlanetFacts(DROMI, 9.0 * DROMI, 9.0 * DROMI, 'Port', only_passing=True), (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), now=float(second))
+            self.assertEqual((step.stage, step.text), ('direct', None))
+        self.assertEqual(guide.update(PlanetFacts(DROMI, 9.0 * DROMI, 11.0 * DROMI, 'Port', only_passing=True),
+                                      (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), now=20.0).stage, 'around')
+
+    def _to_a_station(self, size, station, start, apart_deg, nose_deg, *, turn=8.0):
+        """Fly to a station near a planet. Heights are in radii from the centre, and the nose counts from straight down."""
+        a, n, now, guide, said, stages, led = math.radians(apart_deg), math.radians(nose_deg), 0.0, PlanetGuide(), [], [], False
+        pos, goal, closest = (start * size * math.sin(a), start * size * math.cos(a)), (0.0, station * size), math.inf
+        fwd = (-math.sin(a) * math.cos(n) + math.cos(a) * math.sin(n), -math.sin(a) * math.sin(n) - math.cos(a) * math.cos(n))
+        while now < 400.0:
+            centre, to = math.hypot(*pos), _sub(goal, pos)
+            closest = min(closest, centre / size)
+            if math.hypot(*to) < max(1e6, 0.05 * size):
+                return closest, stages, said
+            down, ahead = (_unit((v[0] * fwd[1] - v[1] * fwd[0], v[0] * fwd[0] + v[1] * fwd[1], 0.0)) for v in ((-pos[0], -pos[1]), to))
+            far = float(f'{math.hypot(*to):.2g}')  # the display says 0.16Ls
+            led = led or body_in_the_way((Body(19, 'Otegine AB 2', size, centre, down),), ahead, far) is not None
+            want = ahead
+            if led:
+                step = guide.update(PlanetFacts(size, centre - size, far, 'Aldrich Station', False, planet='Otegine AB 2', only_passing=True, body=19),
+                                    down, ahead, now=now)
+                want, said = step.vector, said + ([step.text] if step.text else [])
+                stages += [step.stage] if not stages or stages[-1] != step.stage else []
+            turned = math.atan2(want[0], want[1])
+            if now >= 3.0:  # nobody turns at once
+                turned = max(-math.radians(turn) * 0.25, min(math.radians(turn) * 0.25, turned))
+                fwd = (fwd[0] * math.cos(turned) + fwd[1] * math.sin(turned), fwd[1] * math.cos(turned) - fwd[0] * math.sin(turned))
+            speed = min(12e6, max(30_000.0, min(centre - size, math.hypot(*to)) / 9.0))  # as in the recorded flight
+            pos, now = (pos[0] + fwd[0] * speed * 0.25, pos[1] + fwd[1] * speed * 0.25), now + 0.25
+        raise AssertionError(f'not there: {stages[-6:]}')
+
+    def test_leaving_a_planet_that_hides_a_station_near_it(self):
+        """Otegine AB 2 on 2026-12-26: two stops at 1.10 radii, because a station this near was left to the older detour."""
+        with use_language('en'):
+            closest, stages, said = self._to_a_station(15_223_745.0, 2.61, 1.1008, 116, 180)
+        self.assertGreater(closest, 1.1)
+        self.assertEqual(stages, ['away', 'around', 'direct'])
+        self.assertEqual(said[:2], ['Otegine AB 2 is in the way, beacon guiding you away first',
+                                    'Aldrich Station is on the far side of the planet, beacon guiding you around'])
+        self.assertRegex(said[2], r'^Path clear, beacon on Aldrich Station, \d+(\.\d+)? megameters$')
+        self.assertEqual(len(said), 3)
+
+    def test_stations_near_planets_of_every_size_are_reached_without_a_stop(self):
+        for size in (1.5e6, 15.2e6, 70e6):
+            for station in (1.4, 1.8, 2.6, 3.8):
+                for start in (1.101, 1.6, 2.5, 6.0, 18.0):
+                    for apart in (5, 60, 116, 179):
+                        for nose in ((90, 180) if start < 1.5 else (0, 90, 180)):
+                            with self.subTest(size=size, station=station, start=start, apart=apart, nose=nose):
+                                closest, stages, _said = self._to_a_station(size, station, start, apart, nose)
+                                self.assertGreater(closest, 1.1)
+                                self.assertLessEqual(len(stages), 7)
+
+    def test_the_first_body_on_the_way_counts(self):
+        ahead, side = (0.0, 1.0, 0.0), _unit((1.0, 1.0, 0.0))
+        planet, moon = Body(19, 'Planet', 15e6, 200e6, ahead), Body(22, 'Moon', 1.5e6, 20e6, _unit((0.05, 1.0, 0.0)))
+        self.assertEqual(body_in_the_way((planet, moon), ahead, 240e6), moon)
+        self.assertEqual(body_in_the_way((planet, replace(moon, direction=side)), ahead, 240e6), planet)
+        self.assertIsNone(body_in_the_way((planet,), side, 240e6))
+        self.assertIsNone(body_in_the_way((planet,), ahead, 170e6))  # the station is before the planet
+        self.assertIsNone(body_in_the_way((replace(planet, distance_m=400e6),), ahead, 5e9))  # still a small dot
+        self.assertIsNone(body_in_the_way((replace(planet, direction=(0.0, -1.0, 0.0)),), ahead, 5e9))
+
+    def test_the_body_that_is_led_around_counts_a_little_longer(self):
+        beside = Body(19, 'Planet', 10e6, 100e6, _unit((0.125, 1.0, 0.0)))  # a straight way passes at 1.24 radii
+        self.assertIsNone(body_in_the_way((beside,), (0.0, 1.0, 0.0), 240e6))
+        self.assertEqual(body_in_the_way((beside,), (0.0, 1.0, 0.0), 240e6, 19), beside)
+
+    def test_a_star_is_never_called_a_planet(self):
+        guide, said = PlanetGuide(), []
+        with use_language('en'):
+            for second in range(5):
+                step = guide.update(PlanetFacts(1e8, 4e8, 6.5e8, 'Port', False, planet='Orna', star=True, body=1),
+                                    (0.0, 1.0, 0.0), (0.02, 1.0, 0.0), now=float(second))
+                said += [step.text] if step.text else []
+        self.assertEqual(said, ['Orna is in the way, beacon guiding you around it'])
+
+    def test_a_second_planet_in_the_way_is_said_by_its_name(self):
+        guide, said = PlanetGuide(), []
+        with use_language('en'):
+            for second in range(12):
+                number, name = (22, 'Moon') if second < 5 else (19, 'Planet')
+                step = guide.update(PlanetFacts(10e6, 40e6, 5e9, 'Port', False, planet=name, only_passing=True, body=number),
+                                    (0.0, 1.0, 0.0), (0.02, 1.0, 0.0), now=float(second))
+                said += [step.text] if step.text else []
+        self.assertEqual(said, ['Moon is in the way, beacon guiding you around it', 'Planet is in the way, beacon guiding you around it'])
 
     def test_gives_up_when_the_numbers_do_not_fit(self):
         guide, ahead = PlanetGuide(), (0.0, 1.0, 0.0)

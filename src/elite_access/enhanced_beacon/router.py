@@ -20,6 +20,8 @@ from .models import (
     parse_speed_lookahead_scale,
 )
 
+SAME_BODY = math.cos(math.radians(5.0))  # a ball on the scanner in this direction is the planet there
+
 
 class EnhancedBeaconRouter:
     """Speed/TTC-scaled continuous potential-field collider soundscape & safe-flow router."""
@@ -78,6 +80,7 @@ class EnhancedBeaconRouter:
         now_mono: float,
         planet_guided: Any = None,  # the planet or star on the scanner that the planet guide decides about
         guide_leads: bool = False,  # it leads away from or around it, for a hot ship too
+        known_planets: tuple[tuple[float, float, float], ...] = (),  # directions of planets whose real size the planet guide has checked
     ) -> list[ColliderPoint]:
         if radar_snap is None or not getattr(radar_snap, 'visible', False):
             self._prev_primary_dist = None
@@ -188,6 +191,8 @@ class EnhancedBeaconRouter:
             if sp is planet_guided and (kind == 'planet_body' or guide_leads):
                 self._star_latched = False
                 continue  # the planet guide decides about this one
+            if not is_hazard and not (kind == 'hazard_star' and recent_jump_arrival) and any(_dot3(pos_unit, way) >= SAME_BODY for way in known_planets):
+                continue  # not in the way, and the ball is not to scale, so it may not turn the ship
             # If landing on this planet and target is in front, do not treat destination planet as repulsive.
             if kind == 'planet_body' and suppress_planet_body and not obscured_armed and not impact:
                 if dest_vec is None or _dot3(dest_vec, pos_unit) > 0.35:
@@ -396,6 +401,7 @@ class EnhancedBeaconRouter:
         obscured_armed: bool = False,
         planet_guided: Any = None,  # the planet or star on the scanner that the planet guide decides about
         guide_leads: bool = False,  # it leads away from or around it, for a hot ship too
+        known_planets: tuple[tuple[float, float, float], ...] = (),  # directions of planets whose real size the planet guide has checked
         now_mono: float | None = None,
     ) -> GuidedBeaconSolution:
         """Compute live 3D collider soundscape points and speed/TTC-scaled safe guide vector."""
@@ -458,6 +464,7 @@ class EnhancedBeaconRouter:
                 now_mono=now,
                 planet_guided=planet_guided,
                 guide_leads=guide_leads,
+                known_planets=known_planets,
             )
         else:
             self._star_latched = False

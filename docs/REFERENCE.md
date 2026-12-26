@@ -178,11 +178,14 @@ The distances and the speed prompts are silent while Supercruise Assist flies th
 
 ## A planet or star in the way
 
-The compass points straight at your destination, even through a planet or a star. If you fly into its surroundings, the game throws you out of supercruise with "Emergency stop - too close!". The beacon and two spoken lines help you past it. They need the beacon switched on (`Left Alt + C`).
+The compass points straight at your destination, even through a planet, a moon or a star. If you fly into its surroundings, the game throws you out of supercruise with "Emergency stop - too close!". The beacon and the spoken lines below help you past it. They need the beacon switched on (`Left Alt + C`).
 
 1. **"Sharur A 3 is in the way, beacon guiding you away first"** means that the planet or star is too close for a turn. The beacon points straight away from it. Keep the beacon ahead and fly at full throttle, because flying slowly keeps you beside it, and near a star the ship heats up.
 2. **"Sharur A 3 is in the way, beacon guiding you around it"** means that there is room. The beacon leads you past the edge.
-3. **"Path clear, beacon on Battuta Station"** with a chime means that the way is free. The station can be far behind you after flying away from a planet.
+3. **"Aldrich Station is on the far side of the planet, beacon guiding you around"** means the same for a station near the planet that hides it.
+4. **"Path clear, beacon on Battuta Station"** with a chime means that the way is free. The station can be far behind you after flying away from a planet.
+
+The mod checks every star, planet and moon on your scanner and uses its real size. Planets and moons beside your way do not move the beacon. The beacon does not lead around the rings of a planet yet.
 
 While your FSD charges beside a planet or star, the game may show an escape vector, which is a direction away from it. You then hear **"Beacon on escape vector"**. When you enter supercruise, the beacon can be silent for up to 4 seconds until the mod knows what is near the ship. On game versions other than 4.5.0.2 the mod estimates the planet's size from the scanner, and its warnings can come late.
 

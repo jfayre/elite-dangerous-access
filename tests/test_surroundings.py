@@ -539,7 +539,9 @@ class Bodies(unittest.TestCase):
             about, text = 0xD40000 + k * 0x1000, 0xD40800 + k * 0x1000
             m.put(self.PLACES + k * 0x180 + 0x160, '<3d', *(v * 299_792_458.0 for v in place))
             m.put(self.ROWS + k * 16, '<IIQ', first, children, about)
-            m.add(about, 0x30)
+            m.add(about, 0x718)
+            m.put(about, '<Q', BASE + {1: 0x55F7738, 2: 0x55F77B8}.get(kind, 0x55F7860))
+            m.put(about + (0x428 if kind == 1 else 0x710), '<f' if kind == 1 else '<d', 1e6 * (k + 1))
             m.put(about + 0x18, '<Q', self.SYSTEM + (k << 55))
             m.put(about + 0x20, '<I', kind)
             m.put(about + 0x28, '<Q', text)
@@ -556,6 +558,12 @@ class Bodies(unittest.TestCase):
         self.assertEqual([(o.kind, o.name, round(o.distance_m / 299_792_458.0)) for o in found],
                          [('planet', 'Matet 2', 2), ('moon', 'Matet 2 a', 2), ('star', 'Matet', 340), ('planet', 'Matet 1', 344)])
         self.assertEqual(found[0].unit_ruf, (1.0, 0.0, 0.0))
+        self.assertEqual([o.radius_m for o in found], [3e6, 5e6, 1e6, 2e6])
+
+    def test_a_size_that_is_not_known_or_makes_no_sense_is_left_out(self):
+        self.memory.put(0xD42000, '<Q', BASE + 0x1234560)  # Matet 2 is of an unknown type
+        self.memory.put(0xD41000 + 0x710, '<d', float('nan'))  # Matet 1
+        self.assertEqual([(o.name, o.radius_m) for o in self.look()], [('Matet 2', None), ('Matet 2 a', 5e6), ('Matet', 1e6), ('Matet 1', None)])
 
     def test_what_the_scanner_does_not_mark_is_not_given_away(self):
         self.assertEqual([o.name for o in self.look(self.MARKS[:1])], ['Matet'])

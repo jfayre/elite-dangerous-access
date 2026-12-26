@@ -67,10 +67,12 @@ class ObjectTrackingMixin:
         elif kind == 'Scan' and event.get('BodyName'):
             self._bodies_scanned = {*getattr(self, '_bodies_scanned', ()), event['BodyName']}
 
+    def _name_is_known(self, name: Any) -> bool:
+        return bool(getattr(self, '_bodies_all_known', False)) or name in getattr(self, '_bodies_scanned', ())
+
     def _as_the_pilot_knows_them(self, objects: tuple) -> tuple:
-        known, scanned = getattr(self, '_scanned_pilots', ()), getattr(self, '_bodies_scanned', ())
-        if not getattr(self, '_bodies_all_known', False):
-            objects = tuple(replace(o, name=None) if o.kind in BODIES and o.name not in scanned else o for o in objects)
+        known = getattr(self, '_scanned_pilots', ())
+        objects = tuple(replace(o, name=None) if o.kind in BODIES and not self._name_is_known(o.name) else o for o in objects)
         return tuple(replace(o, pilot=None) if o.pilot and o.pilot not in known else o for o in objects)
 
     def _objects_around(self) -> tuple | None:

@@ -1,6 +1,7 @@
 """Flies through the real worker parts with made-up readings and listens to everything that is said near a planet."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import queue
 import time
@@ -16,6 +17,7 @@ from elite_access.ui import UIProvider
 from native.radar_bridge import RadarSnapshot
 from native.scaleform.models import CompassSnapshot
 from native.ship_state import NearBodyView
+from native.surroundings import SpaceObject
 from test_planet_guide import DROMI, Flight, _sub, _unit
 from test_star_detour_and_audio_regressions import _make_worker, _sphere
 
@@ -212,6 +214,120 @@ class PlanetGuidanceRuntimeTests(unittest.TestCase):
         self.assertEqual(solution.detour_kind, 'planet_away')
         self.assertLess(solution.guided_off_axis_deg, 1.0)
         self.assertEqual(rt.said, ['Sharur A 3 is in the way, beacon guiding you away first'])
+
+    def _near_otegine(self, *, dest_body=27, near='moon'):
+        """The approach on 2026-12-26. A moon is the nearest body, and the planet behind it hides Aldrich Station."""
+        rt, calls = self._beside_sharur(body=lambda now: self._planet(
+            now, name='Otegine AB 2 b', distance_m=20_000_000.0, radius_m=1_480_001.0, same_place=False) if near == 'moon' else NearBodyView(captured_mono=now))
+        rt.hud.cruise_name, rt.hud.cruise_distance = 'Aldrich Station', '0.80Ls'
+        rt._recent_destination_name = lambda: 'Aldrich Station'
+        rt._latest_raw_compass_snap = CompassSnapshot(
+            active=True, in_front=True, prev_dir=1, vector=(0.0, 1.0, 0.0), azimuth_deg=0.0, elevation_deg=0.0,
+            off_axis_deg=0.0, aligned=True, validated=True)
+        planet, moon = _unit((0.05, 0.0, 1.0)), (1.0, 0.0, 0.0)  # right, up, forward
+        rt.scanner = RadarSnapshot(
+            visible=True, spheres=(_sphere(2.0, 0.0, 0.2, 0.9), _sphere(3.0 * planet[0], 0.0, 3.0 * planet[2], 0.6)),
+            surroundings=(
+                SpaceObject(('body', 22 << 55 | 7), 'moon', 20_000_000.0, moon, name='Otegine AB 2 b', radius_m=1_480_001.0),
+                SpaceObject(('body', 19 << 55 | 7), 'planet', 200_000_000.0, planet, name='Otegine AB 2', radius_m=15_223_745.0)))
+        rt._status_dest_body_id = dest_body
+        rt._objects_around = lambda: rt.scanner.surroundings
+        rt._name_is_known = lambda _name: True
+        return rt, calls
+
+    def test_a_planet_in_the_way_counts_while_a_moon_is_nearer(self):
+        for near in ('moon', 'nothing'):
+            with self.subTest(near=near):
+                rt, _calls = self._near_otegine(near=near)
+                self._moments(rt, 8, [time.monotonic()])
+                self.assertEqual(rt._latest_enhanced_solution.detour_kind, 'planet_around')
+                self.assertLess(rt._latest_enhanced_solution.guided_vector[0], 0.0)  # past the side that is nearer to the station
+                self.assertEqual(rt.said, ['Aldrich Station is on the far side of the planet, beacon guiding you around'])
+
+    def test_planets_beside_the_way_do_not_turn_the_ship(self):
+        rt, _calls = self._near_otegine()
+        rt.scanner = replace(rt.scanner, surroundings=(rt.scanner.surroundings[0], replace(
+            rt.scanner.surroundings[1], unit_ruf=_unit((0.35, 0.0, 1.0)))), spheres=(rt.scanner.spheres[0], _sphere(1.0, 0.0, 2.9, 1.4)))
+        self._moments(rt, 8, [time.monotonic()])
+        self.assertFalse(rt._latest_enhanced_solution.detour_active)
+        self.assertEqual(rt.said, [])
+
+    def test_a_body_whose_name_the_pilot_cannot_know_stays_unnamed(self):
+        rt, _calls = self._near_otegine()
+        rt.hud.cruise_distance = '633Ls'
+        rt._name_is_known = lambda _name: False
+        self._moments(rt, 8, [time.monotonic()])
+        self.assertEqual(rt.said, ['The planet is in the way, beacon guiding you around it'])
+
+    def test_a_planet_that_is_the_destination_is_not_in_the_way(self):
+        rt, _calls = self._near_otegine(dest_body=19)
+        rt.hud.cruise_name = 'Otegine AB 2'
+        rt._recent_destination_name = lambda: 'Otegine AB 2'
+        self._moments(rt, 8, [time.monotonic()])
+        self.assertFalse(rt._latest_enhanced_solution.detour_active)
+        self.assertEqual(rt.said, [])
+
+    def test_a_missed_reading_of_the_bodies_does_not_hand_the_way_to_the_moon(self):
+        rt, _calls = self._near_otegine()
+        moon = self._planet(0.0, name='Otegine AB 2 b', distance_m=20_000_000.0, radius_m=1_480_001.0, direction=(1.0, 0.0, 0.0))
+        rt._latest_ship_state_snapshot = lambda: SimpleNamespace(near_body=replace(moon, captured_mono=time.monotonic()))
+        clock = [time.monotonic()]
+        self._moments(rt, 8, clock)
+        whole, way = rt.scanner, rt._latest_enhanced_solution.guided_vector
+        for missed in (1, 3):
+            rt.scanner = replace(whole, surroundings=())
+            for _ in range(missed):
+                self._moments(rt, 1, clock)
+                for a, b in zip(rt._latest_enhanced_solution.guided_vector, way):
+                    self.assertAlmostEqual(a, b, delta=0.02)
+            rt.scanner = whole
+            self._moments(rt, 4, clock)
+        self.assertEqual(rt.said, ['Aldrich Station is on the far side of the planet, beacon guiding you around'])
+
+    def test_a_planet_far_behind_a_star_does_not_switch_off_the_way_around_the_star(self):
+        for jumped in (True, False):
+            for behind in (True, False):
+                with self.subTest(jumped=jumped, behind=behind):
+                    rt, _calls = self._near_otegine(near='nothing')
+                    rt.vals['position.altitude'] = None  # there is no height beside a star
+                    rt.hud.cruise_distance = '900Ls'
+                    clock = [time.monotonic()]
+                    if jumped:
+                        rt._last_fsd_jump_arrival_mono = clock[0]
+                    else:
+                        rt.vals['warning.overheating'], rt._fresh_heat_pct = True, lambda: 75.0
+                        rt._star_is_ours = lambda _star, _scooping: False  # left to the older detour, as while scooping
+                    objects = (SpaceObject(('body', 3 << 55 | 7), 'star', 437e6, (0.0, 0.0, 1.0), name='Otegine A', radius_m=198_771_888.0),)
+                    if behind:
+                        objects += (SpaceObject(('body', 19 << 55 | 7), 'planet', 2e11, _unit((0.03, 0.0, 1.0)), name='Otegine AB 2', radius_m=15_223_745.0),)
+                    rt.scanner = RadarSnapshot(visible=True, spheres=(_sphere(0.0, 0.0, 2.4, 1.6),), surroundings=objects)
+                    self._moments(rt, 10, clock)
+                    self.assertTrue(rt._latest_enhanced_solution.detour_active)
+                    self.assertGreater(rt._latest_enhanced_solution.guided_off_axis_deg, 10.0)
+                    self.assertFalse(any('Path clear' in text for text in rt.said), rt.said)
+
+    def test_an_unscanned_planet_keeps_its_name_to_itself_when_a_reading_is_missing(self):
+        rt, _calls = self._near_otegine()
+        rt.hud.cruise_distance = '633Ls'
+        rt._name_is_known = lambda _name: False
+        near = self._planet(0.0, name='Otegine AB 2', distance_m=200_000_000.0, radius_m=15_223_745.0, direction=_unit((0.05, 1.0, 0.0)))
+        rt._latest_ship_state_snapshot = lambda: SimpleNamespace(near_body=replace(near, captured_mono=time.monotonic()))
+        clock = [time.monotonic()]
+        self._moments(rt, 6, clock)
+        whole = rt.scanner
+        rt.scanner = replace(whole, surroundings=())
+        self._moments(rt, 3, clock)
+        rt.scanner = whole
+        self._moments(rt, 6, clock)
+        self.assertEqual(rt.said, ['The planet is in the way, beacon guiding you around it'])
+
+    def test_an_unexplored_planet_is_not_in_its_own_way(self):
+        rt, _calls = self._near_otegine(dest_body=19, near='nothing')
+        rt.hud.cruise_name, rt.hud.cruise_distance = 'Unexplored', '0.67Ls'
+        rt._recent_destination_name = lambda: 'Unexplored'
+        self._moments(rt, 8, [time.monotonic()])
+        self.assertFalse(rt._latest_enhanced_solution.detour_active)
+        self.assertEqual(rt.said, [])
 
     def test_neither_heat_nor_a_moon_turns_the_ship_back_to_the_planet(self):
         for hot, moon in ((True, False), (False, True)):

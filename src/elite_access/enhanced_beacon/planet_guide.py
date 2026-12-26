@@ -6,14 +6,14 @@ the planet is in between and where to fly instead:
 - ``around``: the planet hides the destination. Fly around it at a safe height.
 - ``gate``: a port on the ground is in view, but a straight line would come in too flat or too steep. Fly to a
   point above and before the port, from where the descent has a good angle.
-- ``away``: the planet hides a destination far beyond it, and the ship is so close that a turn could end in the planet.
-  Fly straight away from it first.
+- ``away``: the planet hides the destination, and the ship is so close that a turn could end in the planet.
+  Fly straight away from it first. Not above a planet to land on, where ships may fly low.
 - ``descend``: straight to the port.
 - ``direct``: the destination is not on the ground and in view, so the compass is right.
 
 The planet's size, the ship's height and the distance to the destination come from the game. A planet that the ship
-only passes is known from the part of the game that slows the ship down. The direction to
-the planet comes from its sphere on the scanner. The size of that sphere is not to scale (measured
+only passes is known from the game's model of the star system, which the object list reads, or from the part of the game
+that slows the ship down. The direction comes from the model too, or from the planet's sphere on the scanner. The size of that sphere is not to scale (measured
 2026-12-23: 13 degrees for a planet that covered 46), so it is not used. Whether something is hidden is our
 own calculation, because no mark of the game for it has been found. Vectors are right, forward, up.
 """
@@ -38,6 +38,9 @@ STATION_MARGIN_SHARE = 0.6    # and at most this share of how large the planet l
 CLOSEST_PASS_RATIO = 1.2      # no straight way to a far destination comes closer to the planet's centre than this
 FAR_BEYOND_RATIO = 3.0        # a destination this many radii above the planet belongs somewhere else
 AWAY_ENTER_RATIO, AWAY_EXIT_RATIO = 1.25, 2.0  # fly away from closer than the first until farther than the second
+NEAR_AWAY_EXIT_RATIO = 1.5    # to a station near the planet the way around is short, so it begins earlier (our own choice)
+LEADING_MARGIN = 1.1          # our own choice
+IN_THE_WAY_RADII = 20.0       # our own choice: a body farther away than this many radii does not matter yet
 
 
 @dataclass(frozen=True)
@@ -94,7 +97,37 @@ class PlanetFacts:
     on_ground: bool | None = None  # None when the game does not say, and False for a planet without a ground to land on
     planet: str | None = None
     star: bool = False
-    only_passing: bool = False  # from supercruise itself, for planets that the ship passes on the way to somewhere else
+    only_passing: bool = False  # the game gives no height above the ground, so the ship is not about to land
+    body: int | None = None  # the number of the star or planet, when the direction to it is known from the model
+
+
+@dataclass(frozen=True)
+class Body:
+    """A star, planet or moon around the ship."""
+
+    number: int
+    name: str | None
+    radius_m: float
+    distance_m: float  # to its centre
+    direction: Vec
+    star: bool = False
+
+
+def body_in_the_way(bodies: tuple[Body, ...], target: Vec, distance_m: float, leading: int | None = None) -> Body | None:
+    """The first body that a straight way to the destination would hit or pass too closely.
+
+    ``leading`` is the body that the beacon leads around already. It counts a little longer, so that two bodies do not take turns."""
+    found = []
+    for b in bodies:
+        if not b.radius_m < b.distance_m <= IN_THE_WAY_RADII * b.radius_m:
+            continue
+        along = b.distance_m * _dot(b.direction, target)
+        if not 0.0 < along < distance_m:
+            continue  # behind the ship, or behind the destination
+        passes_at = math.sqrt(max(0.0, b.distance_m ** 2 - along ** 2))
+        if passes_at < (STAR_ROOM if b.star else PLANET_ROOM).closest_pass * b.radius_m * (LEADING_MARGIN if b.number == leading else 1.0):
+            found.append((along, b))
+    return min(found, key=lambda f: f[0])[1] if found else None
 
 
 @dataclass(frozen=True)
@@ -110,6 +143,15 @@ class PlanetStep:
         return self.stage in KINDS
 
 
+def _same_body(a: PlanetFacts | None, b: PlanetFacts | None) -> bool:
+    """By number, or by size where one reading has no number. A name can be missing in one reading and known in the other."""
+    if a is None or b is None:
+        return a is b
+    if a.body is not None and b.body is not None:
+        return a.body == b.body
+    return math.isclose(a.radius_m, b.radius_m, rel_tol=0.01)
+
+
 def _dot(a: Vec, b: Vec) -> float:
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
@@ -123,10 +165,10 @@ def _unit(v: Vec) -> Vec | None:
     return (v[0] / size, v[1] / size, v[2] / size) if size > 1e-6 else None
 
 
-def _across(v: Vec, axis: Vec) -> Vec | None:
+def _across(v: Vec, axis: Vec, least: float = 0.1) -> Vec | None:
     """The part of ``v`` at a right angle to ``axis``, or None when there is hardly any."""
     rest = _mix(v, 1.0, axis, -_dot(v, axis))
-    return _unit(rest) if _dot(rest, rest) > 0.01 else None
+    return _unit(rest) if _dot(rest, rest) > least * least else None
 
 
 def horizon_distance_m(radius_m: float, height_m: float) -> float:
@@ -149,13 +191,16 @@ class PlanetGuide:
     def reset(self) -> None:
         self.stage: str | None = None
         self._name: str | None = None
+        self._changed = False
         self._hidden = self._leaving = self._far = False
         self._too_steep = False
         self._ground: bool | None = None
         self._ground_doubts = 0
         self._new_since: float | None = None
         self._said_stage: str | None = None
+        self._said_about: PlanetFacts | None = None
         self._was_hidden = False
+        self.body: int | None = None  # the number of the star or planet that the guide decides about
         self._facts: PlanetFacts | None = None
         self._facts_at = self._seen_at = -math.inf
 
@@ -173,8 +218,13 @@ class PlanetGuide:
         if facts is not None and facts.name != self._name:
             self.reset()
             self._name = facts.name
+        if facts is not None and self._facts is not None and not _same_body(facts, self._facts):
+            # another planet is in the way now, and nothing learned about the last one counts
+            self._hidden = self._leaving = False
+            self._ground, self._ground_doubts = None, 0
+            self._changed = True
         if facts is not None:
-            self._facts, self._facts_at = facts, now
+            self._facts, self._facts_at, self.body = facts, now, facts.body
         elif now - self._facts_at <= BRIDGE_GAP_S:
             facts = self._facts
         if facts is None or down is None or target is None:
@@ -190,8 +240,6 @@ class PlanetGuide:
         if above_ground < -3.0 * tolerance:  # deep underground: the scanner's sphere is another body
             return None
         far = above_ground > FAR_BEYOND_RATIO
-        if facts.only_passing and not far:
-            return None  # close to a planet to land on, the game gives exact numbers for it
         # Something in a low orbit can belong to the same planet as a port, so the game's word is only a hint.
         on_ground = not far and facts.on_ground is not False and self._settle_ground(
             abs(above_ground) <= tolerance * (1.5 if facts.on_ground else 1.0))
@@ -202,17 +250,19 @@ class PlanetGuide:
             planet_deg = math.degrees(math.asin(radius / centre))
             apart_deg = math.degrees(math.acos(max(-1.0, min(1.0, _dot(down, target)))))
             blocked_deg = planet_deg + min(STATION_MARGIN_DEG, STATION_MARGIN_SHARE * planet_deg)
-            if far:
+            if far or facts.only_passing or facts.star:
                 blocked_deg = max(blocked_deg, math.degrees(math.asin(min(1.0, room.closest_pass * radius / centre))) + 2.0)
             hidden = apart_deg < blocked_deg + (3.0 if self._hidden else 0.0)
         self._hidden, self._far = hidden, far
-        self._leaving = far and hidden and centre < radius * (room.away_exit if self._leaving else room.away_enter)
+        away_exit = room.away_exit if far or facts.star else NEAR_AWAY_EXIT_RATIO
+        self._leaving = (far or facts.star or (facts.only_passing and not on_ground)) and hidden and (
+            centre < radius * (away_exit if self._leaving else room.away_enter))
 
         if self._leaving:
             stage, vector = 'away', (-down[0], -down[1], -down[2])
         elif hidden:
-            stage, vector = 'around', self._around(radius, centre, down, target, room.wide_height if far else AROUND_HEIGHT_RATIO)
-        elif on_ground:
+            stage, vector = 'around', self._around(radius, centre, down, target, room.wide_height if far or facts.star else AROUND_HEIGHT_RATIO)
+        elif on_ground and not facts.only_passing:
             stage, vector = self._approach(facts, down, target, from_centre)
         else:
             stage, vector = 'direct', target
@@ -232,7 +282,7 @@ class PlanetGuide:
     @staticmethod
     def _around(radius: float, centre: float, down: Vec, target: Vec, height_ratio: float) -> Vec:
         """Along the planet towards the side where the destination comes into view first."""
-        side = _across(target, down) or _across((0.0, 1.0, 0.0), down) or _across((0.0, 0.0, 1.0), down) or (1.0, 0.0, 0.0)
+        side = _across(target, down, 0.025) or _across((0.0, 1.0, 0.0), down) or _across((0.0, 0.0, 1.0), down) or (1.0, 0.0, 0.0)
         safe = radius * (1.0 + height_ratio)
         if centre >= safe:
             from_down = math.asin(safe / centre)
@@ -265,17 +315,20 @@ class PlanetGuide:
 
     def _speak(self, stage: str, facts: PlanetFacts, on_ground: bool, now: float) -> tuple[str | None, bool]:
         """Say a new stage once it has lasted a moment, so that a short flicker stays silent."""
-        if stage != self.stage:
+        if stage != self.stage or self._changed:
             self._new_since = now
+        self._changed = False
         if self._new_since is None or now - self._new_since < SPEAK_AFTER_S:
             return None, False
         self._new_since = None
-        if stage == self._said_stage:
+        if stage == self._said_stage and (stage not in ('around', 'away') or _same_body(facts, self._said_about)):
             return None, False
         first, before = self._said_stage is None, self._said_stage
-        self._said_stage = stage
+        if first and stage == 'direct' and on_ground:
+            return None, False  # still far from the planet. Which side the port is on is said on the approach
+        self._said_stage, self._said_about = stage, facts
         name, to = facts.name or t('목적지', 'The destination'), facts.name or t('목적지', 'the destination')
-        if stage in ('around', 'away') and self._far:
+        if stage == 'away' or (stage == 'around' and (self._far or facts.star)):
             self._was_hidden = True
             planet = facts.planet or t('행성', 'The planet')
             if stage == 'away':

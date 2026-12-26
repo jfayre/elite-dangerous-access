@@ -15,7 +15,7 @@ from ..enhanced_beacon import (
     apply_planet_step,
     ship_angular_speed_deg_s,
 )
-from ..enhanced_beacon.planet_guide import AROUND, AWAY, GATE, STAR_ROOM
+from ..enhanced_beacon.planet_guide import AROUND, AWAY, GATE, IN_THE_WAY_RADII, STAR_ROOM, Body, body_in_the_way
 from ..flight_monitor import parse_distance_km
 from ..i18n import pick
 from ..scoop_target_filter import ScoopTargetFilter, fresh_scoop_reference, is_scoop_reading
@@ -26,13 +26,17 @@ SCANNER_PICTURE_S = 2.5  # how long the last picture of the scanner counts
 SAY_BLIND_S = 4.0  # our own choice, as for a tracked object
 # Our own choices for the planet that the game itself says is nearest in supercruise
 NEAR_BODY_S = 3.0  # how long a reading of it counts
-NEAR_BODY_RADII = 20.0  # farther away it is a small dot
+NEAR_BODY_RADII = IN_THE_WAY_RADII  # farther away it is a small dot
 NO_GROUND_RADIUS_M = 20_000_000.0  # no planet of this size has a ground to land on
 # KNOWN LIMIT: the game keeps ships much farther away from white dwarfs and neutron stars than their size says, and nobody has
 # measured how far. The older detour, which guesses from the scanner, still leads there. The limit is our own choice.
 SMALLEST_STAR_M = 20_000_000.0
+BODIES_HELD_S = 3.0  # one missed reading of the bodies must not hand the way to another one
+STAR_BESIDE = math.cos(math.radians(10.0))  # our own choice: a planet this close to a star's direction may be mistaken for it
 PLANET_LOST_S = 8.0  # how long the beacon waits for a new reading, for example after the pilot was in another window
 ENTRY_QUIET_S = 3.5  # at most this long after the ship entered supercruise, until the first reading of what is beside it
+BALL_MOVED = math.cos(math.radians(25.0))  # our own choice of how far a ball can move on the scanner between two readings
+BODY_NUMBER_SHIFT = 55  # below it is the number of the star system
 FAR_FROM_PLANET_KM = 100.0  # our own choice: no port to land at is this far away in normal space
 
 
@@ -401,7 +405,8 @@ class EnhancedBeaconSyncMixin:
             'dest_bid': getattr(self, '_status_dest_body_id', None),
             'verbosity': getattr(ctrl, 'verbosity', 'normal') if ctrl is not None else 'normal',
             'post_jump_active': bool(pja is not None and pja.active),
-            'planet': (self._read_star_facts(scooping_now) or self._read_planet_facts(body_name_now)) if supercruise_now else None,
+            'planet': self._read_body_facts(scooping_now, body_name_now) if supercruise_now else None,
+            'bodies_checked': supercruise_now and bool(getattr(self, '_bodies_checked', False)),
             'close_planet': supercruise_now and self._close_planet() is not None,
             # Low over a planet in normal space: is the destination somewhere else? None when nobody knows.
             'leaving_planet': self._destination_far_away() if (
@@ -422,6 +427,91 @@ class EnhancedBeaconSyncMixin:
             self._destination_far = (now, distance_km > FAR_FROM_PLANET_KM)
         seen_at, far = getattr(self, '_destination_far', (-1e9, None))
         return far if now - seen_at <= 30.0 else None
+
+    @staticmethod
+    def _bodies_seen(objects: Any) -> tuple[Body, ...]:
+        """The stars, planets and moons in the list of objects, with their real sizes."""
+        return tuple(
+            Body(o.key[1] >> BODY_NUMBER_SHIFT, o.name, o.radius_m, o.distance_m, (o.unit_ruf[0], o.unit_ruf[2], o.unit_ruf[1]), o.kind == 'star')
+            for o in objects or ()
+            if o.key[0] == 'body' and getattr(o, 'radius_m', None) is not None and o.unit_ruf is not None)
+
+    def _bodies_now(self, objects: Any, now: float, store: str) -> tuple[Body, ...]:
+        """The bodies, or those of a moment ago when this reading has none. Each thread has a ``store`` of its own."""
+        bodies = self._bodies_seen(objects)
+        if bodies:
+            setattr(self, store, (now, bodies))
+            return bodies
+        then, last = getattr(self, store, (-1e9, ()))
+        return last if now - then <= BODIES_HELD_S else ()
+
+    def _read_body_facts(self, scooping: bool, body_name: Any) -> PlanetFacts | None:
+        """The star, planet or moon that matters for the way to the destination. Only for the owner's thread.
+
+        The body nearest to the ship is not always the one in the way. On 2026-12-26 a moon was the nearest one for 40 seconds
+        while the ship flew towards the planet that hid Aldrich Station. So everything on the scanner is looked at first."""
+        self._bodies_checked = False
+        nearest = lambda: self._read_star_facts(scooping) or self._read_planet_facts(body_name)
+        around = getattr(self, '_objects_around', None)
+        objects = around() if callable(around) else None
+        bodies = self._bodies_now(objects, time.monotonic(), '_bodies_held_for_facts')
+        compass = getattr(self, '_latest_raw_compass_snap', None)
+        provider = getattr(self, 'provider', None)
+        latest = getattr(provider, 'latest_hud_snapshot', None)
+        hud = (latest(max_age_s=2.5, topic='summary') or latest(max_age_s=2.5, topic='distance')) if callable(latest) else None
+        distance_km = parse_distance_km(getattr(hud, 'cruise_distance', None))
+        if (not bodies or distance_km is None or not getattr(compass, 'active', False)
+                or getattr(compass, 'source', 'compass') != 'compass'):
+            return nearest()
+        recent_name = getattr(self, '_recent_destination_name', None)
+        name = getattr(hud, 'cruise_name', None) or (recent_name() if callable(recent_name) else None)
+        name = name.strip() if isinstance(name, str) and name.strip() else None
+        same = lambda a, b: isinstance(a, str) and isinstance(b, str) and a.strip().casefold() == b.strip().casefold()
+        dest, shown_m = getattr(self, '_status_dest_body_id', None), distance_km * 1000.0
+
+        def is_goal(b: Body) -> bool:
+            """By name, or by number and distance, because an unscanned planet can be shown under another name. A port has the number too."""
+            rounding = max(0.01 * b.distance_m, 1.6e6 if b.distance_m > 2.9e7 else 0.0)  # the display says 0.16Ls
+            return same(b.name, name) or (dest == b.number and abs(b.distance_m - shown_m) <= rounding)
+
+        # The destination itself is never in the way, and a star may be left to the older detour.
+        bodies = tuple(b for b in bodies if not is_goal(b) and (not b.star or self._star_is_ours(b, scooping)))
+        self._bodies_checked = True
+        last = getattr(getattr(self, 'planet_guide', None), 'body', None)
+        found = body_in_the_way(bodies, tuple(compass.vector), shown_m, last)
+        height = self._read_valid_state('position.altitude')
+        landable = next((b for b in bodies if same(b.name, body_name)), None) if (
+            getattr(self, '_status_planet_radius_m', None) is not None and isinstance(height, (int, float))) else None
+        if found is None and landable is None:  # stay with the last one until something else matters, so that "Path clear" is said
+            found = next((b for b in bodies if b.number == last and b.radius_m < b.distance_m <= NEAR_BODY_RADII * b.radius_m), None)
+        if found is None or (landable is not None and found.number == landable.number):
+            facts = nearest()  # close to a planet to land on, the game gives the height above its ground
+            same_one = next((b for b in bodies if facts is not None and facts.planet is not None and same(b.name, facts.planet)), None)
+            return facts if same_one is None else replace(facts, body=same_one.number, planet=self._shown_name(same_one))
+        return PlanetFacts(
+            found.radius_m, found.distance_m - found.radius_m, shown_m, name,
+            # A port on the ground has the number of its planet, and a station has one of its own.
+            False if found.star or found.radius_m >= NO_GROUND_RADIUS_M or (dest is not None and dest != found.number) else None,
+            planet=self._shown_name(found), star=found.star,
+            only_passing=not found.star, body=found.number)
+
+    def _shown_name(self, body: Body) -> str:
+        """Its name, or only its kind where the pilot can't know the name yet."""
+        known = getattr(self, '_name_is_known', None)
+        if body.name and (not callable(known) or known(body.name)):
+            return body.name
+        return pick('항성', 'The star') if body.star else pick('행성', 'The planet')
+
+    def _star_is_ours(self, star: Any, scooping: bool) -> bool:
+        """With room enough, scooping and the arrival after a jump are left to the older detour, and so is a way around that it has begun."""
+        if star.radius_m < SMALLEST_STAR_M:
+            return False
+        far = star.distance_m / star.radius_m
+        jumped = time.monotonic() - float(getattr(self, '_last_fsd_jump_arrival_mono', -1e9)) <= 35.0
+        leading = getattr(self, '_planet_stage', None)
+        close = far < STAR_ROOM.away_enter or leading == 'away'
+        older_leads = leading is None and bool(getattr(getattr(self, 'enhanced_router', None), 'leading_around_star', False))
+        return 1.0 < far <= NEAR_BODY_RADII and (close or not (scooping or jumped or older_leads))
 
     def _read_planet_facts(self, body_name: Any) -> PlanetFacts | None:
         """The planet nearby and the destination, as the game reports them. Only for the owner's thread."""
@@ -463,13 +553,7 @@ class EnhancedBeaconSyncMixin:
         star = self._near_body()
         if star is None or not star.is_star or not star.same_place or star.radius_m is None or star.radius_m < SMALLEST_STAR_M:
             return None
-        far = star.distance_m / star.radius_m
-        jumped = time.monotonic() - float(getattr(self, '_last_fsd_jump_arrival_mono', -1e9)) <= 35.0
-        leading = getattr(self, '_planet_stage', None)
-        close = far < STAR_ROOM.away_enter or leading == 'away'
-        router = getattr(self, 'enhanced_router', None)
-        older_leads = leading is None and bool(getattr(router, 'leading_around_star', False))
-        if not 1.0 < far <= NEAR_BODY_RADII or (not close and (scooping or jumped or older_leads)):
+        if not self._star_is_ours(star, scooping):
             return None
         provider = getattr(self, 'provider', None)
         latest = getattr(provider, 'latest_hud_snapshot', None)
@@ -498,7 +582,8 @@ class EnhancedBeaconSyncMixin:
 
     def _lost_the_planet(self, planet: Any, now: float) -> bool:
         """The beacon was leading past a planet and the reading of it is gone. The older way around could lead back to it."""
-        if planet is not None or getattr(self, '_planet_stage', None) not in ('around', 'away') or self._near_body() is not None:
+        numbered = getattr(getattr(self, 'planet_guide', None), 'body', None) is not None
+        if planet is not None or getattr(self, '_planet_stage', None) not in ('around', 'away') or (self._near_body() is not None and not numbered):
             self._planet_lost_since = None
             return False
         if getattr(self, '_planet_lost_since', None) is None:
@@ -525,17 +610,37 @@ class EnhancedBeaconSyncMixin:
         if guide is None:
             return None
         body = self._ball_of_the_planet(radar)
+        # The model of the star system has the exact direction, also when the scanner's largest ball is another body.
+        number = getattr(facts, 'body', None)
+        exact = next((b.direction for b in self._bodies_seen(getattr(radar, 'surroundings', None)) if b.number == number), None)
+        if number is not None and exact is None:  # the body is missing in this reading, so take the ball where it just was
+            held = getattr(self, '_direction_held', None)
+            if held is not None and held[0] == number and now - held[1] <= BODIES_HELD_S:
+                balls = [(b.x, b.z, b.y) for b in getattr(radar, 'spheres', ()) or ()]
+                near = [w for w in (tuple(v / (math.hypot(*ball) or 1.0) for v in ball) for ball in balls)
+                        if sum(p * q for p, q in zip(w, held[2])) >= BALL_MOVED]
+                exact = max(near, key=lambda w: sum(p * q for p, q in zip(w, held[2]))) if near else held[2]
+        if exact is not None:
+            self._direction_held = (number, now, exact)
         usable = (
-            body is not None and not getattr(body, 'is_hazard', False)
+            (exact is not None or (body is not None and not getattr(body, 'is_hazard', False)))
             and compass is not None and getattr(compass, 'active', False)
             and getattr(compass, 'source', 'compass') == 'compass'
         )
-        down = (body.x, body.z, body.y) if usable else None  # the scanner has up and forward the other way round
+        down = None if not usable else exact if exact is not None else (body.x, body.z, body.y)  # the scanner has up and forward the other way round
         guided_before, star = self._planet_stage is not None, bool(getattr(facts, 'star', False))
         step = guide.update(facts, down, tuple(compass.vector) if usable else None, now=now)
         if step is not None and not guided_before and not (star and step.stage == 'direct'):  # then the star stays with the older detour
             self.enhanced_router.release_planet(star)
         return step
+
+    def _checked_planets(self, radar: Any, now: float) -> tuple[tuple[float, float, float], ...]:
+        """Directions of the planets that the guide has checked. One beside a star is left out, because a ball there may be the star."""
+        bodies = self._bodies_now(getattr(radar, 'surroundings', None), now, '_bodies_held_for_router')
+        stars = [b.direction for b in bodies if b.star]
+        return tuple(
+            b.direction for b in bodies if not b.star and b.distance_m <= NEAR_BODY_RADII * b.radius_m
+            and not any(sum(p * q for p, q in zip(b.direction, s)) >= STAR_BESIDE for s in stars))
 
     def _ball_of_the_planet(self, radar: Any) -> Any:
         """The planet on the scanner. With a moon beside it, the game's own direction tells which one it is."""
@@ -733,6 +838,8 @@ class EnhancedBeaconSyncMixin:
                 obscured_armed=obscured_now,
                 planet_guided=self._ball_of_the_planet(rad_snap) if planet is not None else None,
                 guide_leads=planet is not None and planet.stage in ('around', 'away'),
+                known_planets=self._checked_planets(rad_snap, now_m)
+                if ctx.get('bodies_checked') and getattr(raw_cmp, 'source', 'compass') == 'compass' else (),
             )
             if planet is not None:
                 solution = apply_planet_step(solution, planet, raw_cmp)
