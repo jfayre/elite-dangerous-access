@@ -8,6 +8,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
+from native.scaleform.focus_format import format_ui_focus
+from native.scaleform.models import UIFocusSnapshot
 from native.scaleform.screens.codex_reading import codex_article, codex_topic, session_log, stats_lines
 from scaleform_tree import Tree
 
@@ -119,6 +121,15 @@ class _Pages(Tree):
 
     def read(self, short_cls, *texts, reader=codex_article):
         return reader(self, short_cls, ((self.screen, self.name),), texts, None)
+
+
+class CodexPlaceTests(unittest.TestCase):
+    def test_the_codex_says_no_place_in_a_list(self):
+        self.enterContext(use_language('en'))
+        snap = UIFocusSnapshot(
+            screen_kind='codex', root_class='CodexApp', screen_label='Codex', section_name=None, section_label=None,
+            popup_label=None, control_name=None, control_class='x::ArticleToggleButton', texts=('Balance',), focused_index=0)
+        self.assertEqual(format_ui_focus(snap), 'Codex, Balance')
 
 
 class CodexArticleTests(unittest.TestCase):

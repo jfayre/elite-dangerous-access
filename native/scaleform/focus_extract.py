@@ -643,8 +643,6 @@ def _extract_focused_node_hit(
 
     if focused_index is None and ancestors:
         focused_index = _resolve_scrolling_list_index(graph, node, short_cls, ancestors, cache)
-    if root_class == 'CodexApp' and short_cls in ('Button', 'TextArea'):
-        focused_index = None  # beside a list of topics, not in it
 
     if is_text_input or is_wait_state or texts or has_ctrl_fallback or short_cls not in ('Box', 'VBox', 'HBox', 'Canvas'):
         if short_cls == 'LocationRow':
