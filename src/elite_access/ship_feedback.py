@@ -1537,6 +1537,16 @@ class ShipOperationFeedback:
             mod = self._clean_item_name(data.get('BuyItem_Localised'), data.get('BuyItem'), pick('모듈', 'module'))
             price = data.get('BuyPrice')
             price_s = f', {format_credits(int(round(price)))}' if isinstance(price, (int, float)) and price > 0 else ''
+            # What happened to the module that was in the slot before.
+            old_stored, old_sold = (data.get(f'{key}_Localised') or data.get(key) for key in ('StoredItem', 'SellItem'))
+            if old_stored:
+                price_s += t(', {mod} 보관', ', {mod} stored', mod=self._clean_item_name(
+                    data.get('StoredItem_Localised'), data.get('StoredItem'), pick('모듈', 'module')))
+            elif old_sold:
+                got = data.get('SellPrice')
+                price_s += t(', {mod} 판매 {credits}', ', {mod} sold for {credits}', mod=self._clean_item_name(
+                    data.get('SellItem_Localised'), data.get('SellItem'), pick('모듈', 'module')),
+                    credits=format_credits(int(round(got)) if isinstance(got, (int, float)) else 0))
             messages.append(self.engine.make_message(
                 t('{mod} 구매 및 장착 완료{price}', 'Bought and fitted {mod}{price}', mod=mod, price=price_s),
                 FOCUS, 'ship:module_buy', scope='journal_event',
