@@ -184,6 +184,12 @@ def popup_reading(graph: Any, ancestors: Ancestors, cache: UISessionCache | None
     return f'{title}, {module}', tuple(line for line in lines if line)
 
 
+def switch_state(graph: Any, obj: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
+    """The name of a switch with 'on' or 'off' behind it, which the game only draws."""
+    is_on = _read_field_fast(graph, obj, '_switchedOn', 'boolean', cache)
+    return (*texts, _pick('켜짐', 'on') if is_on else _pick('꺼짐', 'off')) if texts and type(is_on) is bool else texts
+
+
 # Ship Specs
 
 

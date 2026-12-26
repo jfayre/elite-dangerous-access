@@ -11,6 +11,7 @@ from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
     _GENERIC_COST_LABELS,
     _MODULE_CLASS_RE,
+    _collect_named_texts,
     _find_ancestor,
     _merge_desc,
     _parse_int_amount,
@@ -310,10 +311,15 @@ def _peek_outfitting_popup_context(
                 dparts.append(wt)
         ssi_obj, ssi_node = _read_ref_or_child_node(graph, p_obj, p_node, 'selectedSlotInfo', cache, max_depth=3)
         if ssi_obj is not None or ssi_node is not None:
-            for sfld in ('warningLabel', 'replacingLabel', 'moduleClassLabel', 'moduleNameLabel', 'storeEquippedLabel', 'sellPriceLabel'):
+            for sfld in ('warningLabel', 'replacingLabel', 'moduleClassLabel', 'moduleNameLabel', 'storeEquippedLabel'):
                 st = _read_ref_or_child_text(graph, ssi_obj, ssi_node, sfld, cache, max_depth=2)
                 if st and st not in dparts:
                     dparts.append(st)
+            # The box is hidden as a whole while the module will be stored, with an old price inside.
+            _box, sold = _read_ref_or_child_node(graph, ssi_obj, ssi_node, 'sellEquippedBox', cache, max_depth=2)
+            sold_texts = [_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, sold)] if sold else []
+            if any(sold_texts):
+                dparts.append(' '.join(text for text in sold_texts if text))
         return tuple(merged), _merge_desc(description, dparts)
 
     eip = _find_ancestor(ancestors, classes=('EquippedItemPopup',))

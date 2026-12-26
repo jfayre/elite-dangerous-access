@@ -219,6 +219,26 @@ class WindowTests(unittest.TestCase):
         with use_language('en'):
             self.assertEqual(screen.hit(buy, window).popup_label, 'Buy module, 1G Pulse Laser (Loaned)')
 
+    def test_the_switch_and_the_fate_of_the_old_module(self):
+        """The mod said 'will be stored, 0 Cr' and nothing about the switch. The price was in a hidden box."""
+        with use_language('en'):
+            for stored in (True, False):
+                screen, window = self._window('ShopItemPopup', title='Buy module')
+                kept = screen.part(None, [screen.text('textField', 'Replaced module will be stored')], 'c::Label', visible=stored)
+                price = screen.label('1,200 Cr')
+                sold = screen.part('sellEquippedBox', [screen.label('Replaced module will be sold for'), price], 'c::VBox',
+                                   visible=not stored)
+                info = screen.part('selectedSlotInfo', [kept, sold], 'c::PopupSelectedSlotInfo', storeEquippedLabel=kept,
+                                   sellEquippedBox=sold, sellPriceLabel=price)
+                self_values = screen.objects[window['address']]['values']
+                self_values['selectedSlotInfo'] = info
+                switch = screen.part('storeReplacedModulesSwitch', [screen.text('labelField', 'Store current module')],
+                                     'core.components::SwitchButton', _isFocused=True, _switchedOn=stored)
+                hit = screen.hit(switch, window)
+                self.assertEqual(hit.texts, ('Store current module', 'on' if stored else 'off'))
+                self.assertEqual(hit.description, 'Replaced module will be stored' if stored
+                                 else 'Replaced module will be sold for 1,200 Cr')
+
     def test_an_icon_waits_until_the_shared_label_names_it(self):
         settle = TransitionsMixin._needs_outfitting_group_settle
         icon = lambda name, text: UIFocusSnapshot('station_service', 'Outfitting3App', 'Outfitting', None, None, 'Window',
