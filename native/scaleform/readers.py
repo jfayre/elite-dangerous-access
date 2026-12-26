@@ -2,12 +2,14 @@
 
 A reading goes through these lists from top to bottom. ``FIRST_TEXTS`` collects the texts of the item by its kind. ``ROWS`` and
 ``SCREENS`` know the item or its screen, and ``SHARED`` in ``screens/fallbacks.py`` fills what is still missing on any screen.
-``LAST`` words the result. ``STATES`` corrects the states, once the item's own fields have been read.
+``LAST`` words the result, or reads the page around the item by its blocks (``blocks.py``). ``STATES`` corrects the states, once the item's own fields have been read.
 
-To read a new screen, write a reader (see ``reading.py``) for what is special about it and add it here.
+To read a new screen, add its page to ``blocks.py``. If something about it is special, write a reader for that (see ``reading.py``)
+and add it here.
 """
 from __future__ import annotations
 
+from native.scaleform.blocks import page_around
 from native.scaleform.dom import _TABULAR_CONTAINER_CLASSES, _collect_named_texts, _collect_structured_texts
 from native.scaleform.focus_format import _order_and_clean_texts
 from native.scaleform.labels import _STEPPER_CLASSES
@@ -87,7 +89,10 @@ SCREENS: dict[str | None, tuple[Reader, ...]] = {
     'StationMenu2App': (station_contacts_window, station_menu),
     'TradeCargoMenu2App': (market,),
 }
-LAST: dict[str | None, tuple[Reader, ...]] = {'Outfitting3App': (outfitting_wording,)}
+LAST: dict[str | None, tuple[Reader, ...]] = {
+    **dict.fromkeys(('CockpitInternalPanelApp', 'CodexApp'), (page_around,)),
+    'Outfitting3App': (outfitting_wording,),
+}
 LAST_ROWS: dict[str, Reader] = {'LocationRow': navigation_row}
 STATES: dict[str | None, tuple[Reader, ...]] = {'MapUIApp': (map_drawer,), 'StationMenu2App': (station_unavailable,)}
 

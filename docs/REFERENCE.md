@@ -133,6 +133,8 @@ Opening an entry in the Navigation list reads its facts and description in full.
 
 The same keys work wherever a line ends with "and 5 more", for example on the cards of the Galaxy Map. The spoken line names the first few facts, and these keys read all of them from the top.
 
+On the **Home** tab of the Internal Panel these keys read your name, your ranks, your balance, the rebuy cost, your notoriety and your ship, from any button. "Trade rank: Peddler, 97%" means that you are a Peddler and 97 percent of the way to the next rank. On the **Status** tab they read the page of **Finance**, **Permits** or **Reputation** while you are on its button. In the Codex, the first page of **Commander** has the ranks again and an overview of your career.
+
 In the Shipyard they read what the screen shows about the ship you are on. You hear the size of landing pad it needs, its stats and its description, one line at a time. "More than your ship" compares a value with the ship you fly now. You do not have to open the details page of the game for this. A ship that you can't buy at this station has "unavailable" after its price, and the first line says why, such as "The vendor does not currently stock this ship."
 
 In the Codex, **Commander** and then **Stats** has 14 groups, such as **Balance** and **Combat**. The same keys read the numbers of the group you are on. **Session Log** is a list of what you did. `Space` opens an entry, and the mod says "open" on it. The same keys then read its details, which are also one step to the right. They stay on that entry until you open another one.
