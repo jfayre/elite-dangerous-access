@@ -9,7 +9,7 @@ and add it here.
 """
 from __future__ import annotations
 
-from native.scaleform.blocks import page_around, system_faction
+from native.scaleform.blocks import module_row, page_around, system_faction
 from native.scaleform.dom import _TABULAR_CONTAINER_CLASSES, _collect_named_texts, _collect_structured_texts
 from native.scaleform.focus_format import _order_and_clean_texts
 from native.scaleform.labels import _STEPPER_CLASSES
@@ -21,6 +21,7 @@ from native.scaleform.screens.cockpit_panels import help_popup, internal_panel, 
 from native.scaleform.screens.codex_discoveries import discoveries
 from native.scaleform.screens.codex_reading import codex_open, codex_page
 from native.scaleform.screens.death_rebuy import death_insurance
+from native.scaleform.screens.engineers import engineers
 from native.scaleform.screens.fallbacks import SHARED
 from native.scaleform.screens.map_card import map_card
 from native.scaleform.screens.map_ui import map_drawer, map_screen
@@ -76,6 +77,7 @@ SCREENS: dict[str | None, tuple[Reader, ...]] = {
     **dict.fromkeys(_AVATAR_EDITOR_ROOTS, (avatar_editor,)),
     'CockpitInternalPanelApp': (internal_panel, synthesis),
     'CodexApp': (codex_sections, codex_page, discoveries),
+    'CommanderLogApp': (engineers,),
     'DeathInsuranceMenu2App': (death_insurance,),
     'HelpPopupApp': (help_popup,),
     'LandingPopupApp': (landing_popup,),
@@ -93,7 +95,7 @@ LAST: dict[str | None, tuple[Reader, ...]] = {
     **dict.fromkeys(('CockpitInternalPanelApp', 'CodexApp'), (page_around,)),
     'Outfitting3App': (outfitting_wording,),
 }
-LAST_ROWS: dict[str, Reader] = {'LocationRow': navigation_row}
+LAST_ROWS: dict[str, Reader] = {'LocationRow': navigation_row, **dict.fromkeys(('PowerListRow', 'PowerListPriority'), module_row)}
 STATES: dict[str | None, tuple[Reader, ...]] = {'MapUIApp': (map_drawer,), 'StationMenu2App': (station_unavailable,)}
 
 

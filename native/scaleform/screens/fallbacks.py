@@ -4,7 +4,7 @@ They run in the order of ``SHARED``, after the readers of the screen. Most of th
 """
 from __future__ import annotations
 
-from native.scaleform._i18n import _pick, _t
+from native.scaleform._i18n import _pick
 from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import (
     _collect_named_texts, _collect_structured_texts, _find_icon_labels, _label_from_slot_metadata,
@@ -191,8 +191,8 @@ def section_summary(focus: Focus, reading: Reading) -> None:
 
 
 def row_around(focus: Focus, reading: Reading) -> None:
-    """The name of the row for a control inside it, such as the priority of a module."""
-    if focus.name not in ('priority', 'active', 'toggle', 'checkbox'):
+    """The name of the row for a control inside it."""
+    if focus.name not in ('active', 'toggle', 'checkbox'):
         return
     row = next((node for node, cls in reversed(focus.ancestors[-3:])
                 if any(hint in _short_class_name(cls) for hint in _ROW_CLASS_HINTS)), None)
@@ -200,10 +200,7 @@ def row_around(focus: Focus, reading: Reading) -> None:
         return
     texts, _body = _order_and_clean_texts(_collect_named_texts(focus.graph, row, max_nodes=32))
     merged = list(dict.fromkeys(text for text in texts if text not in reading.texts))
-    if focus.name == 'priority' and reading.texts:
-        merged.append(_t('우선순위 {}', 'Priority {}', reading.texts[0]))
-    else:
-        merged += [text for text in reading.texts if text not in merged]
+    merged += [text for text in reading.texts if text not in merged]
     if merged:
         reading.texts = tuple(merged)
 

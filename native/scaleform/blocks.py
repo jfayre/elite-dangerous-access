@@ -32,12 +32,14 @@ from native.scaleform.screens._batch import (
 )
 from native.scaleform.screens.outfitting_reading import panel_details
 
-PAGES = ('HomePanel', 'StatusPanel', 'CommanderScreen')
+PAGES = ('HomePanel', 'StatusPanel', 'CargoPanel', 'CommanderScreen')
 LABELS = frozenset({'Label', 'TextArea'})
 ROWS = frozenset({'StaticInfo', 'TableRow', 'TableRowLarge', 'TableRowText', 'Heading', 'FactionInfoBlock', 'Statistic', 'StatLine',
                   'MultiStatLine'})
-GROUPS = frozenset({'FactionInfo'})
+GROUPS = frozenset({'FactionInfo', 'CargoDefaultSubPanel', 'RefineryPanel', 'CargoMaterialsPanel', 'CargoEncodedDataPanel', 'CargoCabinPanel'})
 EMPTY = frozenset({'Asset', 'Image', 'HRule', 'Spacer'})  # pictures, lines and gaps
+LISTS = frozenset({'VerticleScrollingList'})  # the player reaches their rows with the focus
+_HEADS = ('columnHeaders', 'header')  # captions of the columns of such a list
 _ROW_LABELS = ('label', 'title', 'labelField')
 _MAX_PARTS = 1500  # Home has about 170
 
@@ -165,7 +167,36 @@ def system_faction(focus: Focus, reading: Reading) -> None:
         reading.texts, reading.lines, reading.description = texts, texts, None
 
 
-KINDS = {**dict.fromkeys(ROWS, row_line), 'RankIndicator': _rank, 'SystemFaction': _faction}
+def _footer(graph: Any, node: dict, *_more: Any) -> list[str]:
+    """'Cargo capacity: 0/4' and what is written beside it."""
+    drawn = texts_by_name(graph, node)
+    total = ': '.join(drawn.pop(name) for name in ('totalsLabel', 'totalsText') if name in drawn)
+    return [total, *drawn.values()]
+
+
+def module_row(focus: Focus, reading: Reading) -> None:
+    """'Thrusters, 2E, Eng, Health: 100%, Power: 28%, Priority 1', and the use of power of the whole ship for the arrows."""
+    graph = focus.graph
+    around = _find_ancestor(focus.ancestors, classes=('PowerListRow',))
+    row = _shown(graph, focus.node if focus.short_cls == 'PowerListRow' else around[0] if around else None)
+
+    def text(name: str) -> str:
+        return ' '.join(texts_below(graph, row.get(name)))
+
+    if not text('label'):
+        return
+    named = ((_pick('내구도 {}', 'Health: {}'), text('healthField')), (_pick('전력 {}', 'Power: {}'), text('powerField')),
+             (_pick('우선순위 {}', 'Priority {}'), text('priority')))
+    reading.texts = tuple(part for part in (
+        text('label'), text('classRatingIcon'), text('typeField'), *(words.format(value) for words, value in named if value)) if part)
+    panel = _find_ancestor(focus.ancestors, classes=('ModuleManagementPanel',))
+    drawn = texts_by_name(graph, _shown(graph, panel[0] if panel else None).get('powerUsageIndicator'))
+    reading.lines = tuple(f'{drawn[label]}: {drawn[value]}' for label, value in (
+        ('usageField', 'usageValueField'), ('outputField', 'outputValueField')) if label in drawn and value in drawn)
+
+
+KINDS = {**dict.fromkeys(ROWS, row_line), 'RankIndicator': _rank, 'SystemFaction': _faction,
+         'CargoListFooter': _footer, 'RefineryFooter': _footer}
 
 
 def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, page: _Page) -> list[str]:
@@ -187,13 +218,14 @@ def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, page:
                 if page.strict:
                     raise _NotKnown
                 continue
-            own.append(text or '')
+            if kid.get('name'):  # without a name it is the title of the page, which the button of the page has said
+                own.append(text or '')
         if kid['address'] not in objects:
             continue
         obj = objects[kid['address']]
         kind = _class_of(graph, obj, cache)
         read = page.kinds.get(kind)
-        if read is None and (kind in EMPTY or 'Button' in kind or (kind in LABELS and not page.labels)):
+        if read is None and (kind in EMPTY or kind in LISTS or 'Button' in kind or (not kind and kid.get('name') in _HEADS) or (kind in LABELS and not page.labels)):
             continue
         if read is None and kind in LABELS:
             text, name = ' '.join(texts_below(graph, kid)), kid.get('name') or ''
