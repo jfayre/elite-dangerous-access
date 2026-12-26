@@ -31,6 +31,8 @@ class UIFocusSnapshot:
     slot_id: int | None = None
     is_wait_state: bool = False
     reader_lines: tuple[str, ...] = ()  # read with Left Alt and the arrows, not part of the signature
+    grid_columns: int | None = None  # for tiles in rows, so the place is said as row and column
+    aside: str | None = None  # something beside the focus that the player changed, such as a page of Ship Specs
 
     @property
     def signature(self) -> tuple[Any, ...]:
@@ -53,6 +55,7 @@ class UIFocusSnapshot:
             self.is_editing,
             self.slot_id,
             self.is_wait_state,
+            self.aside,
         )
 
     def to_record(self) -> dict[str, Any]:
@@ -80,6 +83,8 @@ class UIFocusSnapshot:
             'is_editing': self.is_editing,
             'slot_id': self.slot_id,
             'is_wait_state': self.is_wait_state,
+            'grid_columns': self.grid_columns,
+            'aside': self.aside,
         }
 
 
@@ -138,6 +143,9 @@ class UISessionCache:
         self.market_details: tuple | None = None
         self.market_popup: tuple | None = None
         self.market_categories: dict[str, str] = {}
+        # Outfitting (screens/outfitting_reading.py): the stats read first for a module, and the page of Ship Specs.
+        self.outfitting_stats: tuple | None = None
+        self.ship_specs: tuple | None = None
         self.market_careful: str | None = None  # the last focused goods, when a mission needs them and they are on board
         # Scoped trait-ownership tracking: root_display -> holder, traits -> {holders}, pending traits -> root.
         self._root_to_holder: dict[int, int] = {}
@@ -294,6 +302,7 @@ class UISessionCache:
         self.market_headings = self.market_details = self.market_popup = None
         self.market_categories = {}
         self.market_careful = None
+        self.outfitting_stats = self.ship_specs = None
         self.invalidate_traits()
         for col in (self.resource_classes, self.resource_roots, self.resource_holders, self._root_to_holder):
             col.clear()

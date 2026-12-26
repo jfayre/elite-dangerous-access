@@ -402,7 +402,8 @@ class TransitionsMixin:
                 return False
             text = base_text
             used_ui_root = None
-            if self._ui_root_usable_locked(getattr(snapshot, 'root_class', None), completed_ns):
+            if (text != getattr(snapshot, 'aside', None)
+                    and self._ui_root_usable_locked(getattr(snapshot, 'root_class', None), completed_ns)):
                 try:
                     cur_outf_hdr: str | None = None
                     prev_for_enrich = self._prev_announced

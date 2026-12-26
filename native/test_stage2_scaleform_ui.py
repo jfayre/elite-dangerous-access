@@ -838,12 +838,12 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
         )
         with use_language('ko'):
             hit = _walk_focus_tree(g, nodes[0x10], root_class='Outfitting3App')
-            self.assertEqual(hit['texts'], ('HARDPOINTS',))
+            self.assertEqual(hit['texts'], ('HARDPOINTS', '닫힘'))
             # When tooltip is hidden, groupName still wins over ICON_CLASS_LABELS
             nodes[0x11]['own_visible'] = False
             objs[0x11]['own_visible'] = False
             hit2 = _walk_focus_tree(g, nodes[0x10], root_class='Outfitting3App')
-            self.assertEqual(hit2['texts'], ('OPTIONAL INTERNAL',))
+            self.assertEqual(hit2['texts'], ('OPTIONAL INTERNAL', '열림'))
 
     def test_internal_subpanel_active_viewstack_title_and_active_panel_tab_win(self):
         nodes = {
@@ -3252,7 +3252,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
                 hit = _walk_focus_tree(g, nodes[0x01], root_class='Outfitting3App')
                 # Real slot name, class size, and incompatible reason are surfaced; stale Power Plant stats rejected.
                 self.assertEqual(hit['texts'][0], 'Power Plant')
-                self.assertIn('Class 2', hit['texts'])
+                self.assertIn('클래스 2 슬롯' if lang == 'ko' else 'class 2 slot', hit['texts'])
                 self.assertIn('Incompatible slot', hit['texts'])
                 self.assertIsNone(hit['description'])
 
@@ -3560,10 +3560,13 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         texts[0x12] = '2'
         texts[0x13] = 'empty Internal compartment'
         texts[0x14] = 'Browse'
-        for lang, sec_expected in (('ko', 'Optional Internal 슬롯'), ('en', 'Optional Internal slots')):
+        for lang, sec_expected, texts_expected in (
+            ('ko', 'Optional Internal 슬롯', ('비어 있음', '클래스 2 슬롯')),
+            ('en', 'Optional Internal slots', ('Empty', 'class 2 slot')),
+        ):
             with self.subTest(case='normal_empty', lang=lang), use_language(lang):
                 hit = _walk_focus_tree(g, nodes[0x01], root_class='Outfitting3App')
-                self.assertEqual(hit['texts'], ('Class 2', 'empty Internal compartment'))
+                self.assertEqual(hit['texts'], texts_expected)
                 self.assertEqual(hit['section_label'], sec_expected)
                 self.assertIsNone(hit['description'])
 

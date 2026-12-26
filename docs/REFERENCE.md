@@ -15,18 +15,19 @@ This page describes every key and feature of the mod in full. If you are new to 
 9. [Navigation details line by line](#navigation-details-line-by-line)
 10. [Reading a mission](#reading-a-mission)
 11. [Buying and selling goods](#buying-and-selling-goods)
-12. [Galaxy map and system map](#galaxy-map-and-system-map)
-13. [Arrival at a star](#arrival-at-a-star)
-14. [Supercruise by hand](#supercruise-by-hand)
-15. [A planet or star in the way](#a-planet-or-star-in-the-way)
-16. [Around a planet](#around-a-planet)
-17. [Docking](#docking)
-18. [Obstacles](#obstacles)
-19. [Interdictions](#interdictions)
-20. [Fire groups](#fire-groups)
-21. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-22. [Combat](#combat)
-23. [Full Spectrum Scanner](#full-spectrum-scanner)
+12. [Fitting modules to the ship](#fitting-modules-to-the-ship)
+13. [Galaxy map and system map](#galaxy-map-and-system-map)
+14. [Arrival at a star](#arrival-at-a-star)
+15. [Supercruise by hand](#supercruise-by-hand)
+16. [A planet or star in the way](#a-planet-or-star-in-the-way)
+17. [Around a planet](#around-a-planet)
+18. [Docking](#docking)
+19. [Obstacles](#obstacles)
+20. [Interdictions](#interdictions)
+21. [Fire groups](#fire-groups)
+22. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+23. [Combat](#combat)
+24. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -121,7 +122,7 @@ Opening an entry in the Navigation list reads its facts and description in full.
 1. `Left Alt + Down Arrow`: Next line. A line is one fact, such as "Has Rings: Yes", or one sentence.
 2. `Left Alt + Up Arrow`: Previous line.
 
-At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
+At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
 
 ## Reading a mission
 
@@ -143,6 +144,25 @@ Press `Space` on an item to open the window for buying or selling it.
 1. The focus starts on the amount. `Right Arrow` and `Left Arrow` change it, and you hear the amount and the total, such as "1 of 2, 1,744 credits". When you sell, it also says what you make compared with the price you paid, such as "862 credits Profit".
 2. `Down Arrow` moves to **Buy** or **Sell**, and `Space` confirms.
 3. The right side of the window lists stations. "Stations that buy it" says what each one pays, and "Stations that sell it" says what each one charges. `Space` on a station shows it on the galaxy map. You don't need this side to buy or sell.
+
+## Fitting modules to the ship
+
+Outfitting is where you change the parts of your ship, which the game calls modules. The ship has a fixed number of slots, and each slot has a class, which is its size. A module fits into a slot of its own class or a larger one. In "2E" the number is the class of the module and the letter is its grade, from E for the basic one to A for the best. On weapons the letter can also be the mount, such as G for gimballed.
+
+**The slots of your ship:** The groups are on the left, such as **Hardpoints** for weapons and **Core Internal** for the parts every ship needs.
+
+1. Move to a group with `Up Arrow` and `Down Arrow`. You hear "open" on the group whose slots are listed and "closed" on the others.
+2. Press `Space` to open the group. The focus moves to its first slot. `Right Arrow` goes to the slots of the group that is already open.
+3. A slot says its module first, such as "Power Plant (Loaned), 2E, class 2 slot, item 2". A free one says "Empty, class 1 slot, item 3". "Loaned" is on the free modules of the starter ship.
+4. Press `Space` on an empty slot to open the shop for it.
+
+**The shop:** You hear "Shop", the open group and the class of the slot you are filling. The kinds of modules are tiles in rows, so each one says its row and column. `Left Arrow` and `Right Arrow` move along a row, and `Up Arrow` and `Down Arrow` jump to another row. `Left Arrow` in the first column leaves the tiles for the groups of the shop, and `Right Arrow` goes back. "3 for credits" is the number of modules of that kind you can buy with credits.
+
+Press `Space` on a tile for its modules. Each says its class and grade, name, price, and whether it fits. `Space` on a module opens a window with **Buy and equip**, and nothing is bought until you press `Space` there.
+
+`Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the stats of the module one at a time, both on your ship and in the shop. "Power draw" is what the module takes from the power plant.
+
+**Ship Specs:** `C` and `Z` turn the pages of a panel about the whole ship, and the mod reads each page. The first page has speed, jump range and power. "Retracted" is the power in use with the weapons in, and "Deployed" with the weapons out. Keep both below the total power.
 
 ## Galaxy map and system map
 

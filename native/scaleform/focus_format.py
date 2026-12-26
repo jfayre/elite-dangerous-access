@@ -232,6 +232,21 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
     ):
         return ', '.join(obs.texts[-2:] if prev_obs.texts[-2] != obs.texts[-2] else obs.texts[-1:])
 
+    same_control = (
+        not full and same_root and same_section and same_popup
+        and all(getattr(prev_obs, name, None) == getattr(obs, name)
+                for name in ('control_name', 'control_class', 'focused_index', 'slot_id'))
+    )
+    # A page of Ship Specs was turned while the focus stayed where it was.
+    if same_control and obs.aside and obs.aside != getattr(prev_obs, 'aside', None) and prev_obs.texts == obs.texts:
+        return obs.aside
+    # An Outfitting group was opened: name, 'open' or 'closed', and the counts of the shop.
+    if (same_control and _short_class_name(obs.control_class) in ('ItemSlotGroupButton', 'ShopGroupButton')
+            and len(obs.texts) > 1 and len(prev_obs.texts) == len(obs.texts)
+            and prev_obs.texts[1] != obs.texts[1]
+            and (prev_obs.texts[0], *prev_obs.texts[2:]) == (obs.texts[0], *obs.texts[2:])):
+        return obs.texts[1]
+
     if full or not same_root:
         if obs.screen_label:
             parts.append(obs.screen_label)
@@ -308,7 +323,11 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
     if obs.enabled is False:
         parts.append(_pick('사용할 수 없음', 'unavailable'))
     if type(obs.focused_index) is int and obs.focused_index >= 0 and not is_fire_group:
-        parts.append(_ordinal_text(obs.focused_index + 1))
+        if obs.grid_columns:
+            row, column = divmod(obs.focused_index, obs.grid_columns)
+            parts.append(_t('{}행 {}열', 'row {}, column {}', row + 1, column + 1))
+        else:
+            parts.append(_ordinal_text(obs.focused_index + 1))
 
     # TradeCargoMenu2App BuySellPopup stockStepper: while stepping quantity (0 -> 1 -> ... -> N),
     # omit the unchanged commodity title on subsequent ticks so counting stays responsive.

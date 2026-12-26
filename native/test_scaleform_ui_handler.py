@@ -2059,7 +2059,7 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
         texts[0x13] = '2'
         hit_slot = _walk_focus_tree(graph, nodes[0x01], root_class='Outfitting3App')
         self.assertIsNotNone(hit_slot)
-        self.assertEqual(hit_slot['texts'], ('Class 2',))
+        self.assertEqual(hit_slot['texts'], ('클래스 2 슬롯',))
         self.assertEqual(hit_slot['description'], '스펙: Mass: 2.0 T, Optimal Mass: 90 T')
 
     def test_station_menu2_unavailable_services_use_selectable_and_status_panel_notification(self):

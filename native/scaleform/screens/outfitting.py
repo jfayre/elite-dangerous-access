@@ -208,7 +208,8 @@ def _resolve_outfitting_section_context(
         sbs_obj = _safe_from_display(graph, sbs_node)
         sbs_title: str | None = None
         try:
-            sbs_title = _read_ref_or_child_text(graph, sbs_obj, sbs_node, 'titleLabel', cache, max_depth=3)
+            sbs_title = (_read_ref_or_child_text(graph, sbs_obj, sbs_node, 'titleLabel', cache, max_depth=3)
+                         or _read_ref_or_child_text(graph, sbs_obj, None, 'categoryName', cache))
         except (NativeReadError, UIReadAborted, PacketAnchorChanged):
             raise
         except Exception:

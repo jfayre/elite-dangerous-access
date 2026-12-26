@@ -54,6 +54,9 @@ from native.scaleform.screens.missions_and_codex import (
 )
 from native.scaleform.screens.options_controls import _peek_options_context
 from native.scaleform.screens.outfitting import _resolve_outfitting_section_context
+from native.scaleform.screens.outfitting_reading import (
+    grid_columns, group_state, ship_specs, shop_section, slot_texts, stat_lines,
+)
 from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
     _read_outfitting_group_or_category_texts,
@@ -115,6 +118,8 @@ def _extract_focused_node_hit(
     extra_toggled: bool | None = None
     extra_expanded: bool | None = None
     reader_lines: tuple[str, ...] = ()
+    columns: int | None = None
+    aside: str | None = None
 
     if is_text_input:
         texts, description, input_value, is_editing = _extract_text_input_context(
@@ -178,9 +183,11 @@ def _extract_focused_node_hit(
     outfitting_slot_in_equip_mode = False
     outfitting_slot_known_normal_mode = False
     if short_cls == 'ShopItem' and texts:
-        texts, description = _extract_outfitting_shop_item(
+        texts, description, item_details = _extract_outfitting_shop_item(
             graph, obj, texts, description, ancestors, cache,
         )
+        if root_class == 'Outfitting3App':
+            reader_lines = stat_lines(texts[:2], item_details, cache)
     elif short_cls == 'ButtonWithDescription' and len(texts) == 2:
         sub_txt, title_txt = texts[0], texts[1]
         if len(sub_txt) > 24 and not description:
@@ -210,6 +217,9 @@ def _extract_focused_node_hit(
             outfitting_slots_state = slot_res['slots_state']
             outfitting_slot_in_equip_mode = slot_res['in_equip_mode']
             outfitting_slot_known_normal_mode = slot_res['known_normal_mode']
+            reader_lines = stat_lines(texts, slot_res['details'], cache)
+            if not outfitting_slot_in_equip_mode:
+                texts = slot_texts(texts)
 
     if root_class == 'Outfitting3App':
         texts, description = _peek_outfitting_popup_context(
@@ -230,8 +240,13 @@ def _extract_focused_node_hit(
                 force_equip_mode=outfitting_slot_in_equip_mode,
                 known_normal_mode=outfitting_slot_known_normal_mode,
             )
+            if not o_sec_name:
+                o_sec_name, o_sec_label = shop_section(graph, short_cls, ancestors, cache)
             if o_sec_name and o_sec_label:
                 section_name, section_label = o_sec_name, o_sec_label
+        if short_cls in ('ShopItem', 'ShopCategoryItem'):
+            columns = grid_columns(graph, ancestors, cache)
+        aside = ship_specs(graph, ancestors, cache)
 
     # Fix 1a-map: MapUIApp (Galaxy Map / System Map / Orrery) icon buttons, search controls, drawers, sliders, and popups.
     if root_class == 'MapUIApp':
@@ -592,6 +607,9 @@ def _extract_focused_node_hit(
                     texts = tuple(merged)
                 break
 
+    if root_class == 'Outfitting3App' and short_cls in ('ItemSlotGroupButton', 'ShopGroupButton'):
+        texts = group_state(graph, short_cls, texts, ancestors, cache)
+
     if focused_index is None and ancestors:
         focused_index = _resolve_scrolling_list_index(graph, node, short_cls, ancestors, cache)
 
@@ -658,5 +676,7 @@ def _extract_focused_node_hit(
             'slot_id': outfitting_slot_id,
             'is_wait_state': is_wait_state,
             'reader_lines': reader_lines,
+            'grid_columns': columns,
+            'aside': aside,
         }
     return None

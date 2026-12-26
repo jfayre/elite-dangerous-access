@@ -1,0 +1,207 @@
+"""Outfitting: which group is open, where the shop's tiles are, module stats line by line, and Ship Specs.
+
+Build b1e9c86c, recorded on 2026-12-26. Moving through the groups on the left changes nothing. Space opens
+the focused group, and ``groupName`` holds the open one, in the slot list as well as in the shop. The panel
+beside a list changes its title before its stats, so the first reading of a new module still has the stats
+of the one before. ``LoadoutStats`` is the panel for the whole ship, with pages that the game turns with its
+own keys (C and Z in the preset), wherever the focus is.
+"""
+from __future__ import annotations
+
+import re
+import time
+from typing import Any
+
+from native.scaleform._i18n import _pick, _t
+from native.scaleform.dom import (
+    _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _read_ref_or_child_text, _safe_from_display,
+)
+from native.scaleform.focus_format import _clean_text_token
+from native.scaleform.memory import _read_field_fast
+from native.scaleform.models import UISessionCache
+from native.scaleform.screens._batch import _LIVE_ERRORS
+
+# How long stats that equal those of the module before are taken for old ones. Our own choice.
+_OLD_STATS_SECONDS = 1.0
+_CLASS_RE = re.compile(r'^Class\s+(\d+)$', re.IGNORECASE)
+_PAGE_RE = re.compile(r'^(\d+)\s*/\s*(\d+)$')
+_EMPTY_COMPARTMENT = 'empty internal compartment'
+_GROUP_SCREENS = {'ItemSlotGroupButton': 'SlotsScreen', 'ShopGroupButton': 'ShopCategoriesScreen'}
+
+Ancestors = tuple[tuple[dict, str | None], ...]
+
+
+def slot_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
+    """'Class 2', 'Power Plant', '2E' as the module first and the size of its slot last."""
+    size = next((found[1] for found in map(_CLASS_RE.match, texts) if found), None)
+    out = [_pick('비어 있음', 'Empty') if text.lower() == _EMPTY_COMPARTMENT else text
+           for text in texts if not _CLASS_RE.match(text)]
+    if size:
+        out.append(_t('클래스 {} 슬롯', 'class {} slot', size))
+    return tuple(out)
+
+
+def group_state(graph: Any, short_cls: str, texts: tuple[str, ...], ancestors: Ancestors,
+                cache: UISessionCache | None) -> tuple[str, ...]:
+    """The name of a group with 'open' or 'closed' behind it. Unknown stays unsaid."""
+    screen = _find_ancestor(ancestors, classes=(_GROUP_SCREENS[short_cls],)) if texts else None
+    if screen is None:
+        return texts
+    shown = _read_ref_or_child_text(graph, _safe_from_display(graph, screen[0]), screen[0], 'groupName', cache)
+    if not shown:
+        return texts
+    is_open = shown.casefold() == texts[0].casefold()
+    return (texts[0], _pick('열림', 'open') if is_open else _pick('닫힘', 'closed'), *texts[1:])
+
+
+def shop_section(graph: Any, short_cls: str, ancestors: Ancestors,
+                 cache: UISessionCache | None) -> tuple[str | None, str | None]:
+    """Name the side of the shop the focus is on, with the open group and the slot that is being filled."""
+    if short_cls not in ('ShopGroupButton', 'ShopCategoryItem'):
+        return None, None
+    screen = _find_ancestor(ancestors, classes=('ShopCategoriesScreen',))
+    if screen is None:
+        return None, None
+    if short_cls == 'ShopGroupButton':
+        return 'outfitting_shop_groups', _pick('상점 그룹', 'Shop groups')
+    obj = _safe_from_display(graph, screen[0])
+    parts = [_pick('상점', 'Shop'), _read_ref_or_child_text(graph, obj, screen[0], 'groupName', cache)]
+    slot, node = _read_ref_or_child_node(graph, obj, screen[0], 'selectedSlotInfo', cache)
+    size = _read_ref_or_child_text(graph, slot, node, 'slotSizeLabel', cache) if slot or node else None
+    if size and size.isdigit():
+        parts.append(_t('클래스 {} 슬롯용', 'for class {} slot', size))
+    label = ', '.join(part for part in parts if part)
+    return f'outfitting_shop_types:{label}', label
+
+
+def grid_columns(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -> int | None:
+    """The game's own number of columns, for tiles where Up and Down jump a whole row."""
+    grid = _find_ancestor(ancestors, classes=('GridMenuSkin',))
+    obj = _safe_from_display(graph, grid[0]) if grid is not None else None
+    if obj is None:
+        return None
+    for kind in ('int32', 'uint32'):
+        columns = _read_field_fast(graph, obj, 'COLUMNS', kind, cache)
+        if type(columns) is int:
+            return columns if 1 < columns <= 12 else None
+    return None
+
+
+def stat_lines(name: tuple[str, ...], details: dict[str, Any] | None, cache: UISessionCache | None) -> tuple[str, ...]:
+    """The stats and the description of the focused module, one a line, once they belong to it."""
+    if not details:
+        return ()
+    stats = tuple(details.get('stats') or ())
+    lines = stats + tuple(text for text in (details.get('extra'), details.get('item_desc')) if text)
+    if cache is None:
+        return lines
+    kept, now = cache.outfitting_stats, time.monotonic()
+    if kept is None or kept[0] != name:
+        cache.outfitting_stats = (name, now, stats)
+        return ()
+    if stats and stats == kept[2] and 0 <= now - kept[1] < _OLD_STATS_SECONDS:
+        return ()
+    return lines
+
+
+# Ship Specs
+
+
+def _named_values(label: str, value: str) -> str:
+    """'Speed (top | boost)' and '221 | 322m/s' as 'Speed: top 221, boost 322m/s'."""
+    values = [part.strip() for part in value.split('|')]
+    if len(values) < 2:
+        return f'{label}: {value}'
+    title, names = '', []
+    found = re.match(r'^(.*?)\s*\((.+)\)$', label)
+    if found:
+        title, names = found[1], [part.strip() for part in found[2].split('|')]
+    elif '/' in label:
+        title, _space, first = label.split('/')[0].rpartition(' ')
+        names = [first, *(part.strip() for part in label.split('/')[1:])]
+    if len(names) == len(values):
+        pairs = ', '.join(f'{name} {part}' for name, part in zip(names, values))
+        return f'{title}: {pairs}' if title else pairs
+    if len(values) == 2:  # Total Mass has the mass now and the most that the thrusters can move
+        return f'{label}: ' + _t('{1} 중 {0}', '{} of {}', *values)
+    return f'{label}: {", ".join(values)}'
+
+
+def _specs_lines(texts: list[tuple[str, str]]) -> list[str]:
+    fields = {name: text for name, text in texts}
+    if 'retractedLabel' in fields:  # the box for the power, whose title and maximum have no names of their own
+        rest = [text for name, text in texts if not name.startswith(('retracted', 'deployed'))]
+        lines = [' '.join(sorted(rest, key=lambda text: text[:1].isdigit()))]
+        for state in ('retracted', 'deployed'):
+            value = fields.get(f'{state}OverdrawnValueField') or fields.get(f'{state}ValueField')
+            if value and fields.get(f'{state}Label'):
+                lines.append(f'{fields[f"{state}Label"]} {value}')
+        return [line for line in lines if line]
+    lines, value = [], None
+    for name, text in texts:
+        if name == 'valueField':
+            value = text
+        elif name == 'labelField' and value is not None:
+            lines.append(_named_values(text, value))
+            value = None
+    return lines
+
+
+def _stat_nodes(graph: Any, column: dict) -> list[dict]:
+    """The stats of one column. They lie in the content of the only part in the column's content."""
+    level = column
+    for depth in range(4):
+        filled = [kid for kid in graph.menu.children(level)
+                  if kid.get('own_visible') is not False and kid.get('kind') == 'container'
+                  and _collect_named_texts(graph, kid, max_nodes=64)]
+        if depth == 3 or len(filled) != 1:
+            return filled
+        level = filled[0]
+    return []
+
+
+def _specs_text(graph: Any, specs: dict, node: dict | None, cache: UISessionCache | None) -> str | None:
+    title = _read_ref_or_child_text(graph, specs, node, 'pageTitle', cache)
+    _obj, indicator = _read_ref_or_child_node(graph, specs, node, 'pageIndicator', cache)
+    drawn = [_clean_text_token(text) for _name, text in _collect_named_texts(graph, indicator)] if indicator else []
+    page = next((found for found in map(_PAGE_RE.match, filter(None, drawn)) if found), None)
+    head = ', '.join(part for part in (
+        title, _t('{1}쪽 중 {0}쪽', 'page {} of {}', page[1], page[2]) if page else None) if part)
+    lines = []
+    for side in ('statsLeft', 'statsRight'):
+        _obj, column = _read_ref_or_child_node(graph, specs, node, side, cache)
+        for stat in _stat_nodes(graph, column) if column is not None else ():
+            texts = [(name, _clean_text_token(text)) for name, text in _collect_named_texts(graph, stat, max_nodes=64)]
+            lines += _specs_lines([(name, text) for name, text in texts if text])
+    return '. '.join([head, *lines]) if head and lines else None
+
+
+def ship_specs(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -> str | None:
+    """The page of Ship Specs the player turned to last, or None while they have not turned one.
+
+    A page counts only after two equal readings, because a reading in the middle of the change mixes two pages.
+    """
+    content = _find_ancestor(ancestors, classes=('Content',)) if cache is not None else None
+    if content is None:
+        return None
+    specs, node = _read_ref_or_child_node(graph, _safe_from_display(graph, content[0]), content[0], 'loadoutStats', cache)
+    if specs is None:
+        return None
+    page = _read_field_fast(graph, specs, '_currentPage', 'int32', cache)
+    kept = cache.ship_specs
+    if kept is None or kept[0] != specs['as3']:
+        cache.ship_specs = (specs['as3'], page, None, None) if type(page) is int else None
+        return None
+    if type(page) is not int or page == kept[1]:
+        return kept[2]
+    try:
+        text = _specs_text(graph, specs, node, cache)
+    except _LIVE_ERRORS:
+        raise
+    except Exception:
+        text = None  # the focused line is still spoken
+    if text and text == kept[3]:
+        cache.ship_specs = (kept[0], page, text, None)
+        return text
+    cache.ship_specs = (*kept[:3], text)
+    return kept[2]

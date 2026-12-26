@@ -85,7 +85,7 @@ def _extract_outfitting_shop_item(
     description: str | None,
     ancestors: tuple[tuple[dict, str | None], ...],
     cache: UISessionCache | None,
-) -> tuple[tuple[str, ...], str | None]:
+) -> tuple[tuple[str, ...], str | None, dict[str, Any]]:
     """Enrich Outfitting3App ShopItem with compatibility, pricing, transfer, and module stats."""
     if len(texts) >= 2 and re.fullmatch(r'\d+[A-Za-z]', texts[-1]):
         texts = (texts[-1],) + texts[:-1]
@@ -148,7 +148,7 @@ def _extract_outfitting_shop_item(
         desc_chunks.append(description)
     if desc_chunks:
         description = '. '.join(desc_chunks)
-    return texts, description
+    return texts, description, details
 
 
 def _extract_outfitting_item_slot(
@@ -197,6 +197,7 @@ def _extract_outfitting_item_slot(
 
     outfitting_slot_enabled: bool | None = None
     outfitting_slots_state: dict[str, Any] | None = None
+    slot_details: dict[str, Any] | None = None
     if in_equip_mode:
         slot_is_empty = type(slot_item_id) is int and slot_item_id < 0
         outfitting_slots_state = _peek_slots_screen_state(
@@ -296,6 +297,7 @@ def _extract_outfitting_item_slot(
     return {
         'texts': texts,
         'description': description,
+        'details': slot_details,
         'slot_enabled': outfitting_slot_enabled,
         'slot_id': outfitting_slot_id,
         'slots_state': outfitting_slots_state,

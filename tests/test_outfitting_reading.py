@@ -1,0 +1,196 @@
+"""Outfitting: open groups, slots, the shop's tiles, module stats and Ship Specs, as recorded on 2026-12-26."""
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from elite_access.i18n import use_language
+from native.scaleform.focus_extract import _extract_focused_node_hit
+from native.scaleform.focus_format import format_ui_focus
+from native.scaleform.models import UIFocusSnapshot, UISessionCache
+from native.scaleform.screens import outfitting_reading as reading
+from scaleform_tree import Tree
+
+GENERAL = ('General', '1/4', (('221 | 322m/s', 'Speed (top | boost)'), ('43.21 | 110.54 | 17.08°/s', 'Pitch/Roll/Yaw'),
+                              ('7.25 | 8.01 | 8.15Ly', 'Jump Min/Current/Max')))
+CAPACITY = ('Capacity', '2/4', (('44.3 | 72.0t', 'Total Mass'), ('4.0t', 'Cargo capacity')))
+
+
+class _Outfitting(Tree):
+    def __init__(self, open_group='Hardpoints'):
+        super().__init__()
+        self.open_group = self.label(open_group)
+        size = self.label('1')
+        slot = self.part(None, [size], 'components::SelectedSlotInfo', slotSizeLabel=size)
+        self.slots = self.part('slotsScreen', [self.open_group], 'screens::SlotsScreen', groupName=self.open_group)
+        self.shop = self.part('shopCategoriesScreen', [self.open_group, slot], 'screens::ShopCategoriesScreen',
+                              groupName=self.open_group, selectedSlotInfo=slot)
+        self.grid = self.part(None, [], 'elite.skins::GridMenuSkin', COLUMNS=4)
+        self.left, self.right = self.part('statsLeft', [], 'x::VDataPane'), self.part('statsRight', [], 'x::VDataPane')
+        self.title, self.indicator = self.label(''), self.part('pageIndicator', [self.text('textField', '')], 'x::Pages')
+        self.specs = self.part('loadoutStats', [], 'components::LoadoutStats', pageTitle=self.title, statsLeft=self.left,
+                               pageIndicator=self.indicator, statsRight=self.right, _currentPage=0)
+        self.content = self.part(None, [], 'components::Content', loadoutStats=self.specs)
+        self.turn(0, GENERAL, power=True)
+
+    def reference(self, obj, name, **_kwargs):
+        node = obj['values'].get(name)
+        if not isinstance(node, dict) or 'address' not in node:
+            raise ValueError('missing_ref')
+        found = self.objects.get(node['address'])
+        return {**found, 'own_visible': node['own_visible']} if found else super().reference(obj, name)
+
+    def label(self, text):
+        return self.part(None, [self.text('textField', text)], 'core.components::Label')
+
+    def column(self, node, stats):
+        inner = self.part(None, stats)
+        self.kids[node['address']] = [self.part(None), self.part(None, [self.part(None, [inner])])]
+
+    def turn(self, number, page, power=False):
+        """Show a page of Ship Specs, with the power on the right or one plain stat."""
+        title, indicator, stats = page
+        self.texts[self.kids[self.title['address']][0]['address']] = title
+        self.texts[self.kids[self.indicator['address']][0]['address']] = indicator
+        lines = [self.part(None, [self.part(None, [self.text('valueField', v), self.text('labelField', n)])])
+                 for v, n in stats]
+        self.column(self.left, lines)
+        if power:
+            names = {'retractedLabel': 'Retracted', 'deployedLabel': 'Deployed', 'deployedValueField': '5.99MW',
+                     'retractedValueField': '5.21MW'}
+            hidden = self.text('deployedOverdrawnValueField', '9.4')
+            hidden['own_visible'] = False
+            readout = self.part('readout', [*(self.text(k, v) for k, v in names.items()), hidden])
+            box = self.part('statsBox', [readout, self.part(None, [self.label('Total Power'), self.label('6.40MW')])])
+            self.column(self.right, [self.part(None, [box])])
+        else:
+            self.column(self.right, [self.part(None, [self.part(None, [
+                self.text('valueField', '0'), self.text('labelField', 'Cabin capacity')])])])
+        self.objects[self.specs['address']]['values']['_currentPage'] = number
+
+    def hit(self, node, *chain, cache=None, index=None):
+        obj = self.objects[node['address']]
+        found = _extract_focused_node_hit(
+            self, node, obj, obj['class'], cache=cache, root_class='Outfitting3App', focused_index=index,
+            ancestors=tuple((n, self.objects[n['address']]['class']) for n in (self.content, *chain)))
+        fields = {k: v for k, v in found.items() if k in UIFocusSnapshot.__dataclass_fields__}
+        return UIFocusSnapshot(screen_kind='station_service', root_class='Outfitting3App', screen_label='Outfitting', **fields)
+
+    def group(self, name, cls='ItemSlotGroupButton'):
+        return self.part(None, [self.text('labelField', name)], f'itemRenderers::{cls}', _isFocused=True)
+
+    def slot(self, *texts, **fields):
+        return self.part(None, [self.text('textField', text) for text in texts], 'itemRenderers::ItemSlot',
+                         _isFocused=True, _slotSize=1, **fields)
+
+    def tile(self, name):
+        return self.part(None, [self.text('textField', name)], 'itemRenderers::ShopCategoryItem',
+                         _isFocused=True, _itemName=name, _balanceCountValue='3')
+
+
+class GroupTests(unittest.TestCase):
+    def test_the_open_group_is_named_and_the_others_are_closed(self):
+        screen = _Outfitting()
+        with use_language('en'):
+            guns = screen.hit(screen.group('Hardpoints'), screen.slots, index=0)
+            core = screen.hit(screen.group('Core Internal'), screen.slots, index=2)
+            self.assertEqual(format_ui_focus(core, prev_obs=guns), 'Core Internal, closed, item 3')
+            self.assertEqual(guns.texts, ('Hardpoints', 'open'))
+
+    def test_opening_the_focused_group_says_only_that(self):
+        screen, opened = _Outfitting(), _Outfitting('Vehicle bays')
+        with use_language('en'):
+            before, after = (s.hit(s.group('Vehicle bays'), s.slots, index=4) for s in (screen, opened))
+            self.assertEqual(format_ui_focus(after, prev_obs=before), 'open')
+
+
+class SlotTests(unittest.TestCase):
+    def test_the_module_comes_before_the_size_of_its_slot(self):
+        self.assertEqual(self._texts('Class 2', 'Power Plant (Loaned)', '2E'),
+                         ('Power Plant (Loaned)', '2E', 'class 2 slot'))
+        self.assertEqual(self._texts('Class 1', 'empty Internal compartment'), ('Empty', 'class 1 slot'))
+        # Other compartments take only some modules, so their name stays.
+        self.assertEqual(self._texts('Class 4', 'empty Military compartment'), ('empty Military compartment', 'class 4 slot'))
+
+    def _texts(self, *texts):
+        with use_language('en'):
+            return reading.slot_texts(texts)
+
+    def test_an_empty_slot_on_the_screen(self):
+        screen = _Outfitting('Optional Internal')
+        with use_language('en'):
+            slot = screen.hit(screen.slot('empty Internal compartment', 'Browse', _itemID=-1), screen.slots, index=2)
+            self.assertEqual(format_ui_focus(slot, full=True),
+                             'Outfitting, Optional Internal slots, Empty, class 1 slot, item 3')
+
+
+class ShopTests(unittest.TestCase):
+    def test_tiles_say_row_and_column_and_the_shop_says_where_it_is(self):
+        screen = _Outfitting('Optional Internal')
+        with use_language('en'):
+            slot = screen.hit(screen.slot('empty Internal compartment', _itemID=-1), screen.slots, index=2)
+            racks = screen.hit(screen.tile('Cargo Racks'), screen.shop, screen.grid, index=0)
+            hangars = screen.hit(screen.tile('Planetary Vehicle Hangars'), screen.shop, screen.grid, index=4)
+            group = screen.hit(screen.group('Optional Internal', 'ShopGroupButton'), screen.shop, index=4)
+        with use_language('en'):
+            self.assertEqual(format_ui_focus(racks, prev_obs=slot),
+                             'Shop, Optional Internal, for class 1 slot, Cargo Racks, 3 for credits, row 1, column 1')
+            self.assertEqual(format_ui_focus(hangars, prev_obs=racks),
+                             'Planetary Vehicle Hangars, 3 for credits, row 2, column 1')
+            # Leaving the tiles on the left must not sound like the list of slots.
+            self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open, item 5')
+
+
+class StatTests(unittest.TestCase):
+    PLANT, THRUSTERS = ('Mass: 2.50 t', 'Power capacity: 6.40MW'), ('Mass: 2.50 t', 'Power draw: 2.00MW')
+
+    def _read(self, name, stats, at, cache, **more):
+        with mock.patch.object(reading.time, 'monotonic', return_value=at):
+            return reading.stat_lines((name,), {'stats': stats, **more}, cache)
+
+    def test_stats_of_the_module_before_are_never_given_to_the_next(self):
+        cache = UISessionCache()
+        self._read('Power Plant', self.PLANT, 10.0, cache)
+        self.assertEqual(self._read('Thrusters', self.PLANT, 12.0, cache), ())
+        self.assertEqual(self._read('Thrusters', self.PLANT, 12.2, cache), ())
+        self.assertEqual(self._read('Thrusters', self.THRUSTERS, 12.4, cache, item_desc='Moves the ship.'),
+                         (*self.THRUSTERS, 'Moves the ship.'))
+
+    def test_a_module_with_the_same_stats_gets_them_after_a_moment(self):
+        cache = UISessionCache()
+        self._read('Docking Computer', self.PLANT, 10.0, cache)
+        self.assertEqual(self._read('Docking Computer', self.PLANT, 11.5, cache), self.PLANT)
+
+
+class SpecsTests(unittest.TestCase):
+    def test_a_turned_page_is_read_once_and_the_focus_is_not_repeated(self):
+        screen, cache = _Outfitting(), UISessionCache()
+        group = screen.group('Hardpoints')
+        with use_language('en'):
+            first = screen.hit(group, screen.slots, cache=cache, index=0)
+            self.assertIsNone(first.aside)
+            screen.turn(1, CAPACITY)
+            # One reading can mix two pages, so the first is not spoken.
+            self.assertIsNone(screen.hit(group, screen.slots, cache=cache, index=0).aside)
+            second = screen.hit(group, screen.slots, cache=cache, index=0)
+            self.assertEqual(format_ui_focus(second, prev_obs=first),
+                             'Capacity, page 2 of 4. Total Mass: 44.3 of 72.0t. Cargo capacity: 4.0t. Cabin capacity: 0')
+            self.assertNotEqual(first.signature, second.signature)
+            again = screen.hit(group, screen.slots, cache=cache, index=0)
+            self.assertEqual(again.signature, second.signature)
+            other = screen.hit(screen.group('Core Internal'), screen.slots, cache=cache, index=2)
+            self.assertEqual(format_ui_focus(other, prev_obs=second), 'Core Internal, closed, item 3')
+            screen.turn(0, GENERAL, power=True)
+            for _reading in range(2):
+                back = screen.hit(group, screen.slots, cache=cache, index=0)
+            self.assertEqual(back.aside, (
+                'General, page 1 of 4. Speed: top 221, boost 322m/s. Pitch 43.21, Roll 110.54, Yaw 17.08°/s. '
+                'Jump: Min 7.25, Current 8.01, Max 8.15Ly. Total Power 6.40MW. Retracted 5.21MW. Deployed 5.99MW'))
+
+
+if __name__ == '__main__':
+    unittest.main()
