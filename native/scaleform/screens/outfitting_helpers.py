@@ -304,12 +304,6 @@ def _peek_outfitting_popup_context(
         dparts: list[str] = []
         if tip and tip not in merged:
             dparts.append(tip)
-        mcls = _read_ref_or_child_text(graph, p_obj, p_node, 'moduleClass', cache)
-        mname = _read_ref_or_child_text(graph, p_obj, p_node, 'itemName', cache)
-        if mcls and mname:
-            dparts.append(f'{mcls} {mname}')
-        elif mname:
-            dparts.append(mname)
         for wfld in ('warning', 'sellModuleWarning'):
             wt = _read_ref_or_child_text(graph, p_obj, p_node, wfld, cache)
             if wt and wt not in dparts:
@@ -333,13 +327,7 @@ def _peek_outfitting_popup_context(
         dparts = []
         if tip and tip not in merged:
             dparts.append(tip)
-        mcls = _read_ref_or_child_text(graph, p_obj, p_node, 'moduleClass', cache)
-        mname = _read_ref_or_child_text(graph, p_obj, p_node, 'itemName', cache)
-        if mcls and mname:
-            dparts.append(f'{mcls} {mname}')
-        elif mname:
-            dparts.append(mname)
-        for wfld in ('warning1', 'warning2', 'itemDescription'):
+        for wfld in ('warning1', 'warning2'):
             wt = _read_ref_or_child_text(graph, p_obj, p_node, wfld, cache)
             if wt and wt not in dparts:
                 dparts.append(wt)

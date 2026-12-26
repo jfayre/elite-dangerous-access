@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
+from elite_access.ui.transitions import TransitionsMixin
 from native.scaleform.focus_extract import _extract_focused_node_hit
 from native.scaleform.focus_format import format_ui_focus
 from native.scaleform.models import UIFocusSnapshot, UISessionCache
@@ -143,6 +144,59 @@ class ShopTests(unittest.TestCase):
                              'Planetary Vehicle Hangars, 3 available for credits, row 2, column 1')
             # Leaving the tiles on the left must not sound like the list of slots.
             self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open, item 5')
+
+
+class WindowTests(unittest.TestCase):
+    """The window of a fitted laser, as recorded on 2026-12-26."""
+
+    def _window(self, cls='EquippedItemPopup', **more):
+        screen = _Outfitting()
+        fields = {'moduleClass': '1G', 'itemName': 'Pulse Laser (Loaned)', 'itemDescription': 'Single-pulse laser weapon.',
+                  'moduleIconDetails': 'Gimballed', **more}
+        labels = {name: screen.label(text) for name, text in fields.items()}
+        credits = screen.label('923,153 Cr')
+        labels['balance'] = screen.part(None, [credits], 'components::Balance', creditsLabel=credits)
+        window = screen.part(None, list(labels.values()), f'popups::{cls}', **labels)
+        return screen, window
+
+    def test_the_module_is_named_once_and_the_buttons_stay_short(self):
+        screen, window = self._window()
+        replace = screen.part('shopButton', [screen.text('labelField', 'Browse through available and stored modules'),
+                                             screen.text('labelField', 'Replace module')],
+                              'components::ButtonWithDescription', _isFocused=True)
+        back = screen.part('backButton', [screen.text('labelField', 'Back')], 'core.components::Button', _isFocused=True)
+        with use_language('en'):
+            slot = screen.hit(screen.slot('Pulse Laser (Loaned)', '1G', _itemID=1), screen.slots, index=0)
+            first, second = screen.hit(replace, window), screen.hit(back, window)
+            self.assertEqual(format_ui_focus(first, prev_obs=slot),
+                             'Equipped Module, 1G Pulse Laser (Loaned), Replace module, '
+                             'Description: Browse through available and stored modules')
+            self.assertEqual(format_ui_focus(second, prev_obs=first), 'Back')
+            self.assertEqual(format_ui_focus(first, prev_obs=second), 'Replace module')
+        self.assertEqual(second.reader_lines, ('1G Pulse Laser (Loaned)', 'Gimballed', 'Single-pulse laser weapon.',
+                                               'Balance: 923,153 Cr'))
+
+    def test_a_warning_is_still_spoken_when_it_appears(self):
+        screen, window = self._window(warning1='Engineered modifications will be lost')
+        sell = screen.part('sellButton', [screen.text('labelField', 'Sell module - 0 Cr')], 'core.components::Button', _isFocused=True)
+        with use_language('en'):
+            self.assertIn('Engineered modifications will be lost', format_ui_focus(screen.hit(sell, window), prev_obs=None))
+
+    def test_the_window_for_buying_uses_the_title_of_the_game(self):
+        screen, window = self._window('ShopItemPopup', title='Buy module')
+        buy = screen.part('buyButton', [screen.text('labelField', '6,600 Cr'), screen.text('labelField', 'Buy and equip')],
+                          'components::ButtonWithDescription', _isFocused=True)
+        with use_language('en'):
+            self.assertEqual(screen.hit(buy, window).popup_label, 'Buy module, 1G Pulse Laser (Loaned)')
+
+    def test_an_icon_waits_until_the_shared_label_names_it(self):
+        settle = TransitionsMixin._needs_outfitting_group_settle
+        icon = lambda name, text: UIFocusSnapshot('station_service', 'Outfitting3App', 'Outfitting', None, None, 'Window',
+                                                  name, 'core.components::Button', (text,))
+        sell = icon('sellButton', 'Sell module - 0 Cr')
+        self.assertTrue(settle(sell, icon('storeButton', 'Sell module - 0 Cr')))
+        self.assertFalse(settle(sell, icon('storeButton', 'Store module')))
+        self.assertFalse(settle(sell, sell))
 
 
 class StatTests(unittest.TestCase):

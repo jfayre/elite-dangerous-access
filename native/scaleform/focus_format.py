@@ -381,7 +381,9 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
             and same_root
             and same_popup
             and prev_obs is not None
-            and prev_obs.description == obs.description
+            # What the button for replacing a module does is said once, when the window opens.
+            and (prev_obs.description == obs.description
+                 or (obs.root_class == 'Outfitting3App' and obs.control_name == 'shopButton'))
             # Landing on the Details text area reads it; only its buttons stay short.
             and not (
                 obs.root_class == 'CockpitExternalPanelApp'

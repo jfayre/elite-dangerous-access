@@ -18,6 +18,9 @@ _NAV_DISTANCE_TOKEN_RE = re.compile(
 )
 
 
+_MODULE_ICONS = frozenset({'sellButton', 'storeButton', 'swapButton', 'cleanButton', 'removeModificationButton'})
+
+
 class TransitionsMixin:
     @staticmethod
     def _needs_submenu_transition_confirm(prev_obs, snapshot) -> bool:
@@ -202,7 +205,7 @@ class TransitionsMixin:
 
     @staticmethod
     def _needs_outfitting_group_settle(prev_obs, snapshot) -> bool:
-        """True when Outfitting3App ItemSlotGroupButton changed index before sibling tooltip caught up."""
+        """True when the focus moved to another icon in Outfitting before the label that names it caught up."""
         if prev_obs is None or snapshot is None:
             return False
         if (getattr(prev_obs, 'root_class', None) != 'Outfitting3App'
@@ -210,12 +213,16 @@ class TransitionsMixin:
             return False
         prev_cls = (getattr(prev_obs, 'control_class', None) or '').rsplit('::', 1)[-1]
         cur_cls = (getattr(snapshot, 'control_class', None) or '').rsplit('::', 1)[-1]
-        if prev_cls != 'ItemSlotGroupButton' or cur_cls != 'ItemSlotGroupButton':
-            return False
-        prev_idx = getattr(prev_obs, 'focused_index', None)
-        cur_idx = getattr(snapshot, 'focused_index', None)
-        if type(prev_idx) is not int or type(cur_idx) is not int or prev_idx == cur_idx:
-            return False
+        prev_name, cur_name = (getattr(obs, 'control_name', None) for obs in (prev_obs, snapshot))
+        # Sell, store and swap share one label in the window of a fitted module.
+        moved_icon = prev_name != cur_name and prev_name in _MODULE_ICONS and cur_name in _MODULE_ICONS
+        if not moved_icon:
+            if prev_cls != 'ItemSlotGroupButton' or cur_cls != 'ItemSlotGroupButton':
+                return False
+            prev_idx = getattr(prev_obs, 'focused_index', None)
+            cur_idx = getattr(snapshot, 'focused_index', None)
+            if type(prev_idx) is not int or type(cur_idx) is not int or prev_idx == cur_idx:
+                return False
         prev_texts = tuple(
             t.strip().casefold() for t in (getattr(prev_obs, 'texts', ()) or ())
             if isinstance(t, str) and t.strip()

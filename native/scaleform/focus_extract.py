@@ -55,7 +55,7 @@ from native.scaleform.screens.missions_and_codex import (
 from native.scaleform.screens.options_controls import _peek_options_context
 from native.scaleform.screens.outfitting import _resolve_outfitting_section_context
 from native.scaleform.screens.outfitting_reading import (
-    grid_columns, group_state, ship_specs, shop_section, slot_texts, stat_lines,
+    grid_columns, group_state, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
 )
 from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
@@ -229,6 +229,9 @@ def _extract_focused_node_hit(
             'required module' in t.lower() for t in texts
         ):
             outfitting_slot_enabled = False
+        module_window, window_lines = popup_reading(graph, ancestors, cache)
+        if module_window:
+            popup_label, reader_lines = module_window, window_lines
         if not texts:
             og_texts = _peek_outfitting_group_label(graph, ancestors, cache)
             if og_texts:

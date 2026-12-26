@@ -17,6 +17,7 @@ from native.scaleform.dom import (
     _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _read_ref_or_child_text, _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
+from native.scaleform.labels import POPUP_LABELS, _short_class_name
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens._batch import _LIVE_ERRORS
@@ -102,6 +103,37 @@ def stat_lines(name: tuple[str, ...], details: dict[str, Any] | None, cache: UIS
     if stats and stats == kept[2] and 0 <= now - kept[1] < _OLD_STATS_SECONDS:
         return ()
     return lines
+
+
+def popup_reading(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -> tuple[str | None, tuple[str, ...]]:
+    """The name of the window for one module, with the module in it, and what the window shows about it.
+
+    The name is spoken once when the window opens. The rest is for Left Alt and the arrows.
+    """
+    found = _find_ancestor(ancestors, classes=('ShopItemPopup', 'EquippedItemPopup'))
+    if found is None:
+        return None, ()
+    node = found[0]
+    popup = _safe_from_display(graph, node)
+
+    def text(field: str) -> str | None:
+        return _read_ref_or_child_text(graph, popup, node, field, cache)
+
+    module = ' '.join(part for part in (text('moduleClass'), text('itemName')) if part)
+    if not module:
+        return None, ()
+    bought = _short_class_name(found[1]) == 'ShopItemPopup'
+    title = (text('title') if bought else None) or POPUP_LABELS[_short_class_name(found[1])]
+    _obj, icons = _read_ref_or_child_node(graph, popup, node, 'moduleIconDetails', cache)
+    marks = _collect_named_texts(graph, icons) if icons else []  # such as the mount of a weapon
+    lines = [module, *(_clean_text_token(mark) for _name, mark in marks), text('itemDescription')]
+    for box, label, value in (('itemCost', 'descriptionLabel', 'costLabel'), ('balance', None, 'creditsLabel')):
+        obj, part = _read_ref_or_child_node(graph, popup, node, box, cache)
+        amount = _read_ref_or_child_text(graph, obj, part, value, cache) if obj or part else None
+        if amount:
+            what = _read_ref_or_child_text(graph, obj, part, label, cache) if label else _pick('잔액', 'Balance')
+            lines.append(f'{what}: {amount}' if what else amount)
+    return f'{title}, {module}', tuple(line for line in lines if line)
 
 
 # Ship Specs
