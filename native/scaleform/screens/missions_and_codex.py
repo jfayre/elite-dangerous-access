@@ -4,6 +4,7 @@ from __future__ import annotations
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
+from native.scaleform.cuts import note_limit, spoken_desc, spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
@@ -135,14 +136,15 @@ def _collect_mission_details_texts(
             continue
         if cur.get('kind') == 'container':
             try:
-                children = graph.menu.children(cur)[:32]
-                for ch in reversed(children):
+                for ch in reversed(graph.menu.children(cur)):
                     if ch['address'] not in visited:
                         stack.append(ch)
             except (NativeReadError, UIReadAborted, PacketAnchorChanged):
                 raise
             except Exception:
                 pass
+    if stack:
+        note_limit('mission_details', details_node, 260)
     if not raw_texts:
         return (), None
     # Keep concise key facts in primary tuple and put long sentences in description if any.
@@ -155,7 +157,7 @@ def _collect_mission_details_texts(
             primary.append(t)
     if not primary and desc_parts:
         return tuple(desc_parts[:4]), ' '.join(desc_parts[4:]) or None
-    return tuple(primary[:16]), (' '.join(desc_parts[:4]) if desc_parts else None)
+    return tuple(primary), ' '.join(desc_parts) or None
 
 
 def _peek_livery_context(
@@ -310,7 +312,7 @@ def _peek_codex_context(
         c_obj = _safe_from_display(graph, c_node)
         bc_texts, _ = _read_ref_or_child_all_texts(graph, c_obj, c_node, 'breadCrumbs', cache, max_depth=3, max_nodes=24)
         if bc_texts:
-            section_label = ' > '.join(bc_texts[:4])
+            section_label = ' > '.join(bc_texts)
 
     # 2. CollectionPopup
     coll = _find_ancestor(ancestors, classes=('CollectionPopup',), names=('collectionPopup',))
@@ -358,9 +360,9 @@ def _peek_codex_context(
     # 4. StatisticsGrid fallback when focusing an inner container with empty texts
     sg = _find_ancestor(ancestors, classes=('StatisticsGrid',))
     if sg is not None and not texts:
-        sg_texts, sg_desc = _collect_structured_texts(graph, sg[0], max_nodes=160)
+        sg_texts, sg_desc = _collect_structured_texts(graph, sg[0], max_nodes=480)
         if sg_texts:
-            texts = sg_texts[:16]
+            texts = spoken_part(graph, sg_texts, 16)
             if not description and sg_desc:
                 description = sg_desc
             return section_label, texts, description
@@ -373,17 +375,17 @@ def _peek_codex_context(
         in_main = _find_ancestor(ancestors, names=('mainContent',)) is not None or (node.get('name') or '') == 'mainContent'
         if (in_main and not texts) or (not description and (in_main or short_cls in ('ArticleToggleButton', 'SubCategoryButton'))):
             mc_texts, mc_desc = _read_ref_or_child_all_texts(
-                graph, sec_obj, sec_node, 'mainContent', cache, max_depth=3, max_nodes=140, structured=True,
+                graph, sec_obj, sec_node, 'mainContent', cache, max_depth=3, max_nodes=480, structured=True,
             )
-            para_parts = [p for p in mc_texts if p not in texts][:8]
+            para_parts = [p for p in mc_texts if p not in texts]
             if mc_desc and mc_desc not in para_parts:
                 para_parts.append(mc_desc)
             if in_main and not texts and para_parts:
                 texts = tuple(para_parts[:4])
                 if len(para_parts) > 4:
-                    description = _merge_desc(description, para_parts[4:], sep=' ')
+                    description = _merge_desc(description, spoken_desc(graph, para_parts[4:], 5), sep=' ')
             elif para_parts:
-                description = _merge_desc(description, para_parts[:4], sep=' ')
+                description = _merge_desc(description, spoken_desc(graph, para_parts, 4), sep=' ')
     return section_label, texts, description
 
 
@@ -523,7 +525,7 @@ def _peek_mission_board_context(
             if val and val not in texts and val not in pparts:
                 pparts.append(val)
         traits_txts, _ = _read_ref_or_child_all_texts(graph, pp_obj, pp_node, 'traitsList', cache, max_depth=2, max_nodes=32)
-        for tr in traits_txts[:6]:
+        for tr in traits_txts:
             if tr not in pparts:
                 pparts.append(tr)
         if not texts and pparts:
@@ -553,8 +555,8 @@ def _peek_mission_board_context(
     if mrp is not None and not texts:
         mrp_node, _ = mrp
         mrp_obj = _safe_from_display(graph, mrp_node)
-        rtexts, rdesc = _read_ref_or_child_all_texts(graph, mrp_obj, mrp_node, 'reportFolder', cache, max_depth=2, max_nodes=48, structured=True)
+        rtexts, rdesc = _read_ref_or_child_all_texts(graph, mrp_obj, mrp_node, 'reportFolder', cache, max_depth=2, max_nodes=160, structured=True)
         if rtexts:
-            return rtexts[:8], _merge_desc(description, [rdesc] if rdesc else [])
+            return spoken_part(graph, rtexts, 8), _merge_desc(description, [rdesc] if rdesc else [])
 
     return texts, description

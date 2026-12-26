@@ -121,7 +121,7 @@ class UIRootViewBuildersMixin:
             obj_blk = raw_info.get('Objectives') if isinstance(raw_info.get('Objectives'), dict) else {}
             d_title = tr(obj_blk.get('missionTitle') or raw_info.get('missionTitle') or raw_info.get('title'))
             d_type = tr(obj_blk.get('missionType') or raw_info.get('missionType'))
-            objectives_list = self._flatten_translated_values(session, game, obj_blk.get('objectives'), max_items=6)
+            objectives_list = self._flatten_translated_values(session, game, obj_blk.get('objectives'), max_items=32)
             rewards_out: list[MissionRewardView] = []
             raw_rews = raw_info.get('Rewards')
             if isinstance(raw_rews, dict):
@@ -334,7 +334,7 @@ class UIRootViewBuildersMixin:
                             raw_en = d.get('available')
                         en = True if raw_en is None else bool(raw_en)
                         target = avail if en else unavail
-                        if lbl not in target and len(target) < 16:
+                        if lbl not in target:
                             target.append(lbl)
                         return
                 for v in d.values():
@@ -379,9 +379,9 @@ class UIRootViewBuildersMixin:
             mdet = {}
         sel_title = tr(mdet.get('missionTitle') or mdet.get('title'))
         sel_objs = tuple(self._flatten_translated_values(
-            session, game, mdet.get('Objective') or mdet.get('Objectives') or mdet.get('Details'), max_items=4,
+            session, game, mdet.get('Objective') or mdet.get('Objectives') or mdet.get('Details'), max_items=32,
         ))
-        sel_rews = tuple(self._flatten_translated_values(session, game, mdet.get('Rewards'), max_items=4))
+        sel_rews = tuple(self._flatten_translated_values(session, game, mdet.get('Rewards'), max_items=32))
         sel_depot = ', '.join(self._flatten_translated_values(session, game, mdet.get('DepotData'), max_items=3))
         voucher_txt = ', '.join(self._flatten_translated_values(
             session, game, tx.get('VoucherDetails') or raw_ep.get('VoucherDetails'), max_items=4,

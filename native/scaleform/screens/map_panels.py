@@ -6,6 +6,7 @@ import re
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
+from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
@@ -405,5 +406,5 @@ def _peek_map_rhs_summary(
             break
     if target_node is None:
         return (), None
-    texts, desc = _collect_structured_texts(graph, target_node, max_nodes=180)
-    return texts[:10], desc
+    texts, desc = _collect_structured_texts(graph, target_node, max_nodes=480)
+    return spoken_part(graph, texts, 10), desc

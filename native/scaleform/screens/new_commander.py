@@ -12,6 +12,7 @@ from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform._i18n import _position_text, _t
+from native.scaleform.cuts import note_limit
 from native.scaleform.dom import (
     _display_node_for_ref,
     _find_ancestor,
@@ -131,6 +132,8 @@ def _collect_labelled_texts(
         elif cur.get('kind') == 'container':
             for ch in reversed(_visible_children(graph, cur)):
                 stack.append((ch, owner))
+    if stack:
+        note_limit('wizard_texts', root, max_nodes)
     out: list[str] = []
     i = 0
     while i < len(tokens):

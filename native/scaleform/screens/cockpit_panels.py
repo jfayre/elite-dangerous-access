@@ -108,7 +108,7 @@ def _peek_dialog_panel_shim(
                         pass
             break
     ordered_parts = body_parts + footer_parts
-    desc = ' '.join(ordered_parts[:8]) if ordered_parts else None
+    desc = ' '.join(ordered_parts) if ordered_parts else None
     return btn_label, desc
 
 
@@ -227,7 +227,7 @@ def _peek_internal_panel_context(
             ft = _read_ref_or_child_text(graph, c_obj, c_node, fld, cache, max_depth=2)
             if ft and ft not in merged and ft not in cparts:
                 cparts.append(ft)
-        return popup_label, tuple(merged), _merge_desc(description, cparts[:4])
+        return popup_label, tuple(merged), _merge_desc(description, cparts)
 
     # 4. Perks (Synthesis) popup: moduleLabel + recipeInfo
     perks = _find_ancestor(ancestors, classes=('Perks',))
@@ -237,8 +237,8 @@ def _peek_internal_panel_context(
         mlbl = _read_ref_or_child_text(graph, pk_obj, pk_node, 'moduleLabel', cache, max_depth=2)
         if mlbl:
             popup_label = mlbl
-        rtexts, rdesc = _read_ref_or_child_all_texts(graph, pk_obj, pk_node, 'recipeInfo', cache, max_depth=2, max_nodes=64, structured=True)
-        rparts = [t0 for t0 in rtexts if t0 not in texts][:6]
+        rtexts, rdesc = _read_ref_or_child_all_texts(graph, pk_obj, pk_node, 'recipeInfo', cache, max_depth=2, max_nodes=160, structured=True)
+        rparts = [t0 for t0 in rtexts if t0 not in texts]
         if rdesc:
             rparts.append(rdesc)
         return popup_label, texts, _merge_desc(description, rparts)

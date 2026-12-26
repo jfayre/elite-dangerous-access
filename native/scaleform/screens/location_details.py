@@ -5,6 +5,7 @@ from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform._i18n import _pick
+from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor, _safe_from_display
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _safe_short_class_name
@@ -50,7 +51,10 @@ def _peek_location_details(
         return _clean_text_token(graph.menu.text(node))
 
     def walk(node: dict, depth: int, fact: dict[str, str] | None) -> None:
-        if node['address'] in seen or len(seen) >= _MAX_NODES or depth > _MAX_DEPTH or node.get('own_visible') is False:
+        if node['address'] in seen or depth > _MAX_DEPTH or node.get('own_visible') is False:
+            return
+        if len(seen) >= _MAX_NODES:
+            note_limit('location_details', popup[0], _MAX_NODES)
             return
         seen.add(node['address'])
         if node.get('kind') == 'text':

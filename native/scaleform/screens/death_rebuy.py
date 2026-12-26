@@ -428,25 +428,25 @@ def _peek_death_insurance_context(
         bb_obj, bb_node = rep_nodes['blackBox']
         if bb_node is not None:
             bb_txts, bb_desc = _collect_structured_texts(graph, bb_node, max_nodes=48)
-            for tok in bb_txts[:6]:
+            for tok in bb_txts:
                 _add_desc(tok)
             if bb_desc:
                 _add_desc(bb_desc)
         elif bb_obj is not None:
             bb_txts, bb_desc = _read_ref_or_child_all_texts(graph, rep_obj, rep_node, 'blackBox', cache, max_depth=4, max_nodes=48, structured=True)
-            for tok in bb_txts[:6]:
+            for tok in bb_txts:
                 _add_desc(tok)
             if bb_desc:
                 _add_desc(bb_desc)
         it_obj, it_node = rep_nodes['infoTable']
         if it_node is not None:
-            it_txts, it_desc = _collect_structured_texts(graph, it_node, max_nodes=32)
+            it_txts, it_desc = _collect_structured_texts(graph, it_node, max_nodes=96)
         elif it_obj is not None and isinstance(it_obj.get('text'), str):
             tok = _clean_text_token(it_obj['text'])
             it_txts, it_desc = ((tok,), None) if tok else ((), None)
         else:
             it_txts, it_desc = (), None
-        for tok in it_txts[:6]:
+        for tok in it_txts:
             _add_desc(tok)
         if it_desc:
             _add_desc(it_desc)
@@ -472,8 +472,8 @@ def _peek_death_insurance_context(
     if cp_anc is not None:
         cp_node, _ = cp_anc
         cp_obj = _safe_from_display(graph, cp_node)
-        dp_txts, dp_desc = _read_ref_or_child_all_texts(graph, cp_obj, cp_node, 'datapane', cache, max_depth=3, max_nodes=32, structured=True)
-        for tok in dp_txts[:6]:
+        dp_txts, dp_desc = _read_ref_or_child_all_texts(graph, cp_obj, cp_node, 'datapane', cache, max_depth=3, max_nodes=96, structured=True)
+        for tok in dp_txts:
             _add_desc(tok)
         if dp_desc:
             _add_desc(dp_desc)
@@ -492,4 +492,4 @@ def _peek_death_insurance_context(
         if loss_warning not in merged:
             merged.insert(0, loss_warning)
 
-    return section_label, popup_label, tuple(merged), _merge_desc(description, dparts[:12])
+    return section_label, popup_label, tuple(merged), _merge_desc(description, dparts)

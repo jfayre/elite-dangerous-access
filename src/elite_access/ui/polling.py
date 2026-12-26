@@ -68,6 +68,7 @@ class PollingMixin:
         last_ui_root_fail_mono = 0.0
         error_streak = 0
         last_error_recorded: str | None = None
+        from native.scaleform.cuts import take_limit_notes
         from native.scaleform.models import UIReadAborted as ui_read_aborted
         winmm_timer = None
         if os.name == 'nt':
@@ -213,6 +214,8 @@ class PollingMixin:
                         continue
                     error_streak = 0
                     last_error_recorded = None
+                    for note in take_limit_notes():
+                        self._record('ui_read_limit', **note)
                     self._host()
                     keys_held_ui = (
                         active_ui_mode

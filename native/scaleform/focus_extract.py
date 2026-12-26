@@ -7,6 +7,7 @@ from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform._i18n import _pick, _t
+from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import (
     _TABULAR_CONTAINER_CLASSES, _collect_named_texts,
     _collect_structured_texts, _find_ancestor, _find_icon_labels,
@@ -504,7 +505,7 @@ def _extract_focused_node_hit(
             if _short_class_name(anc_cls) in _MISSION_DETAILS_CLASSES:
                 md_texts, md_desc = _collect_mission_details_texts(graph, anc_node, cache)
                 if not texts and md_texts:
-                    texts = md_texts
+                    texts = spoken_part(graph, md_texts, 16)
                     if not description and md_desc:
                         description = md_desc
                 elif texts and (md_texts or md_desc):
@@ -583,9 +584,9 @@ def _extract_focused_node_hit(
                 continue
             sec_lbl, _ = _resolve_section_or_popup(anc_node.get('name'), anc_cls, root_class=root_class)
             if sec_lbl is not None and _short_class_name(anc_cls) not in _MISSION_DETAILS_CLASSES:
-                sec_texts, sec_desc = _collect_structured_texts(graph, anc_node, max_nodes=120)
+                sec_texts, sec_desc = _collect_structured_texts(graph, anc_node, max_nodes=240)
                 if sec_texts:
-                    texts = sec_texts[:12]
+                    texts = spoken_part(graph, sec_texts, 12)
                     if not description and sec_desc:
                         description = sec_desc
                 else:

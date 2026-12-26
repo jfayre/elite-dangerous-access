@@ -4,6 +4,7 @@ from __future__ import annotations
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
+from native.scaleform.cuts import spoken_desc, spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
@@ -333,7 +334,7 @@ def _peek_station_contact_context(
         st_obj, st_node = rf_nodes['stats']
         if st_node is not None:
             st_texts, _ = _collect_structured_texts(graph, st_node, max_nodes=32)
-            rf_parts.extend(st_texts[:6])
+            rf_parts.extend(st_texts)
         elif st_obj is not None and isinstance(st_obj.get('text'), str):
             tok = _clean_text_token(st_obj['text'])
             if tok:
@@ -390,13 +391,13 @@ def _peek_station_contact_context(
     if ca is not None:
         ca_node, _ = ca
         ca_obj = _safe_from_display(graph, ca_node)
-        ptexts, pdesc = _read_ref_or_child_all_texts(graph, ca_obj, ca_node, 'panel', cache, max_depth=2, max_nodes=120, structured=True)
+        ptexts, pdesc = _read_ref_or_child_all_texts(graph, ca_obj, ca_node, 'panel', cache, max_depth=2, max_nodes=480, structured=True)
         if not texts and ptexts:
-            texts = ptexts[:10]
+            texts = spoken_part(graph, ptexts, 10)
             if not description and pdesc:
                 description = pdesc
         elif ptexts:
-            description = _merge_desc(description, list(ptexts[:8]))
+            description = _merge_desc(description, spoken_desc(graph, ptexts, 8))
         return section_label, texts, description
 
     cs = _find_ancestor(ancestors, classes=('CartographicsSystemLayout',))
@@ -526,11 +527,11 @@ def _peek_trade_cargo_context(
                         mt = (tok,) if tok else ()
                     else:
                         mt = ()
-                    for tok in mt[:3]:
+                    for tok in mt:
                         if tok not in texts and tok not in mparts:
                             mparts.append(tok)
                 if mparts:
-                    return texts, _merge_desc(description, mparts[:6])
+                    return texts, _merge_desc(description, mparts)
     return texts, description
 
 
@@ -565,13 +566,13 @@ def _peek_ship_shop_context(
                     tparts.append(tok)
         tl_obj, tl_node = tx_nodes['transactionLines']
         if tl_node is not None:
-            lines_t, _ = _collect_structured_texts(graph, tl_node, max_nodes=32)
+            lines_t, _ = _collect_structured_texts(graph, tl_node, max_nodes=96)
         elif tl_obj is not None and isinstance(tl_obj.get('text'), str):
             tok = _clean_text_token(tl_obj['text'])
             lines_t = (tok,) if tok else ()
         else:
             lines_t = ()
-        for tok in lines_t[:4]:
+        for tok in lines_t:
             if tok not in tparts:
                 tparts.append(tok)
         return tparts
@@ -632,16 +633,16 @@ def _peek_ship_shop_context(
         # ShipStats
         ss_obj, ss_node = sbs_panels['shipStats']
         if ss_node is not None:
-            st_texts, _ = _collect_structured_texts(graph, ss_node, max_nodes=80)
+            st_texts, _ = _collect_structured_texts(graph, ss_node, max_nodes=320)
         elif ss_obj is not None and isinstance(ss_obj.get('text'), str):
             tok = _clean_text_token(ss_obj['text'])
             st_texts = (tok,) if tok else ()
         else:
             st_texts = ()
-        for tok in st_texts[:6]:
-            if tok not in dparts:
-                dparts.append(tok)
-        return tuple(merged), _merge_desc(description, dparts[:10])
+        # What the ship costs is said in full. Its stats are many, and the first six are spoken.
+        before = len(dparts)
+        dparts.extend(tok for tok in st_texts if tok not in dparts)
+        return tuple(merged), _merge_desc(description, spoken_desc(graph, dparts, before + 6))
     return texts, description
 
 
@@ -666,7 +667,7 @@ def _peek_station_menu_context(
 
     nb = _find_ancestor(ancestors, classes=('NewsBoardLayout',))
     if nb is not None and not texts:
-        ntexts, ndesc = _collect_structured_texts(graph, nb[0], max_nodes=120)
+        ntexts, ndesc = _collect_structured_texts(graph, nb[0], max_nodes=240)
         if ntexts:
-            return popup_label, ntexts[:8], _merge_desc(description, [ndesc] if ndesc else [])
+            return popup_label, spoken_part(graph, ntexts, 8), _merge_desc(description, [ndesc] if ndesc else [])
     return popup_label, texts, description

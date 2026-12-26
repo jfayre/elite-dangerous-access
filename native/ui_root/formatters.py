@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from elite_access.i18n import current_language
+from elite_access.i18n import current_language, join_names
 from .views import (
     ExternalPanelRootView,
     MapUIRootView,
@@ -192,12 +192,12 @@ def format_mission_board_summary(
     if avail_cats:
         cat_bits = [
             f'{title} {c.current_available}'
-            for c in avail_cats[:4]
+            for c in avail_cats
             if (title := _clean_ui_text(c.title))
         ]
         if cat_bits:
             prefix = '수락 가능' if is_ko else 'Available'
-            parts.append(f"{prefix}: {', '.join(cat_bits)}")
+            parts.append(f'{prefix}: {join_names(cat_bits, 4, lang=lang)}')
     return ', '.join(parts)
 
 
@@ -205,17 +205,18 @@ def format_mission_detail_summary(detail: MissionDetailView, *, lang: str | None
     """Format Depth 3-5 MissionInformation objectives & rewards concisely in KO or EN."""
     is_ko = (lang or current_language()) == 'ko'
     parts: list[str] = []
-    objectives = [o for raw_o in detail.objectives[:2] if (o := _clean_ui_text(raw_o))]
+    objectives = [o for raw_o in detail.objectives if (o := _clean_ui_text(raw_o))]
     if objectives:
-        obj_txt = ' / '.join(objectives)
+        obj_txt = join_names(objectives, 2, sep=' / ', lang=lang)
         parts.append(f'목표: {obj_txt}' if is_ko else f'Objectives: {obj_txt}')
     if detail.rewards:
         rew_bits = [
-            txt for r in detail.rewards[:3]
+            txt for r in detail.rewards
             if (txt := _clean_ui_text(r.label or r.amount_text))
         ]
         if rew_bits:
-            parts.append((f"보상: {', '.join(rew_bits)}") if is_ko else (f"Rewards: {', '.join(rew_bits)}"))
+            rew_txt = join_names(rew_bits, 3, lang=lang)
+            parts.append(f'보상: {rew_txt}' if is_ko else f'Rewards: {rew_txt}')
     req_txt = _clean_ui_text(detail.requirements_text)
     if req_txt:
         parts.append(f'요구 조건: {req_txt}' if is_ko else f'Requirements: {req_txt}')
@@ -244,13 +245,14 @@ def format_external_panel_summary(view: ExternalPanelRootView, *, lang: str | No
         parts.append(
             f'진행 임무 {view.active_mission_count}건' if is_ko else f'{view.active_mission_count} active missions'
         )
-    objs = [o for raw_o in view.selected_objectives[:2] if (o := _clean_ui_text(raw_o))]
+    objs = [o for raw_o in view.selected_objectives if (o := _clean_ui_text(raw_o))]
     if objs:
-        obj_txt = ' / '.join(objs)
+        obj_txt = join_names(objs, 2, sep=' / ', lang=lang)
         parts.append(f'목표: {obj_txt}' if is_ko else f'Objective: {obj_txt}')
-    rews = [r for raw_r in view.selected_rewards[:2] if (r := _clean_ui_text(raw_r))]
+    rews = [r for raw_r in view.selected_rewards if (r := _clean_ui_text(raw_r))]
     if rews:
-        parts.append((f"보상: {', '.join(rews)}") if is_ko else (f"Rewards: {', '.join(rews)}"))
+        rew_txt = join_names(rews, 2, lang=lang)
+        parts.append(f'보상: {rew_txt}' if is_ko else f'Rewards: {rew_txt}')
     voucher = _clean_ui_text(view.voucher_summary)
     if voucher:
         parts.append(voucher)

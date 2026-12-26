@@ -10,6 +10,7 @@ from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.module_watch import ModuleWatchReads
 from native.scaleform._i18n import _pick
+from native.scaleform.cuts import more_and_lines, spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
@@ -335,15 +336,15 @@ def _read_active_ui_focus_once(
                 sec_node, sec_name, sec_label = section_seen[-1]
                 sec_texts, _ = _order_and_clean_texts(_collect_named_texts(graph, sec_node, max_nodes=36))
                 empty_section_fallback = (
-                    sec_name, sec_label, sec_texts[:4] if sec_texts else (_pick('항목 없음', 'No items'),),
+                    sec_name, sec_label, spoken_part(graph, sec_texts, 4) if sec_texts else (_pick('항목 없음', 'No items'),),
                 )
             elif (hit is None
                   and screen_kind in ('commander_creation', 'dialog_overlay', 'menu', 'main_menu')
                   and start_node is not None):
                 st_texts, st_desc = _collect_structured_texts(graph, start_node, max_nodes=96)
-                clean_st = tuple(
-                    t for t in st_texts if t and not _NUMERIC_PROGRESS_RE.match(t)
-                )[:6]
+                clean_st = spoken_part(
+                    graph, (t for t in st_texts if t and not _NUMERIC_PROGRESS_RE.match(t)), 6,
+                )
                 if clean_st:
                     screen_text_fallback = (clean_st, st_desc)
             if screen_kind == 'dialog' and not dialog_structured and start_node is not None:
@@ -377,6 +378,7 @@ def _read_active_ui_focus_once(
     if hit is None:
         if map_selection_fallback is not None:
             m_sec_name, m_sec_label, m_texts, m_desc = map_selection_fallback
+            more, lines = more_and_lines(graph, m_texts, m_desc)
             return UIFocusSnapshot(
                 screen_kind=screen_kind,
                 root_class=cls,
@@ -388,6 +390,8 @@ def _read_active_ui_focus_once(
                 control_class=cls,
                 texts=m_texts,
                 description=m_desc,
+                more=more,
+                reader_lines=lines,
                 gui_focus=gui_focus,
                 validated=True,
                 elapsed_ms=packet_end.get('elapsed_ms', 0),
@@ -437,6 +441,7 @@ def _read_active_ui_focus_once(
             ), False
         if empty_section_fallback is not None:
             sec_name, sec_label, fb_texts = empty_section_fallback
+            more, lines = more_and_lines(graph, fb_texts, None)
             return UIFocusSnapshot(
                 screen_kind=screen_kind,
                 root_class=cls,
@@ -447,6 +452,8 @@ def _read_active_ui_focus_once(
                 control_name=None,
                 control_class=cls,
                 texts=fb_texts,
+                more=more,
+                reader_lines=lines,
                 gui_focus=gui_focus,
                 validated=True,
                 elapsed_ms=packet_end.get('elapsed_ms', 0),
@@ -454,6 +461,7 @@ def _read_active_ui_focus_once(
             ), False
         if screen_text_fallback is not None:
             fb_texts, fb_desc = screen_text_fallback
+            more, lines = more_and_lines(graph, fb_texts, fb_desc)
             return UIFocusSnapshot(
                 screen_kind=screen_kind,
                 root_class=cls,
@@ -465,6 +473,8 @@ def _read_active_ui_focus_once(
                 control_class=cls,
                 texts=fb_texts,
                 description=fb_desc,
+                more=more,
+                reader_lines=lines,
                 gui_focus=None,
                 validated=True,
                 elapsed_ms=packet_end.get('elapsed_ms', 0),
@@ -486,6 +496,7 @@ def _read_active_ui_focus_once(
         hit.get('control_name'), root_class=cls, section_name=hit.get('section_name'),
     ) is None:
         return None, False
+    more, lines = more_and_lines(graph, texts, hit['description'])
 
     return UIFocusSnapshot(
         screen_kind=screen_kind,
@@ -511,7 +522,8 @@ def _read_active_ui_focus_once(
         is_editing=bool(hit.get('is_editing', False)),
         slot_id=hit.get('slot_id'),
         is_wait_state=bool(hit.get('is_wait_state', False)),
-        reader_lines=tuple(hit.get('reader_lines') or ()),
+        more=more,
+        reader_lines=tuple(hit.get('reader_lines') or lines),
         aside=hit.get('aside'),
     ), False
 

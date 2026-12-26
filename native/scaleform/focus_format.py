@@ -7,6 +7,7 @@ from typing import Any
 
 from native.frontier_tokens import clean_frontier_text
 from native.scaleform._i18n import _ordinal_text, _pick, _t
+from native.scaleform.cuts import fit_line, more_text
 from native.scaleform.labels import (
     POPUP_LABELS,
     SECTION_LABELS,
@@ -315,6 +316,8 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
         )
         if fb_lbl:
             parts.append(fb_lbl)
+    if obs.more and shown_texts:
+        parts.append(more_text(obs.more))
 
     if obs.expanded is not None:
         parts.append(_pick('펼쳐짐', 'expanded') if obs.expanded else _pick('접힘', 'collapsed'))
@@ -417,4 +420,4 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
             if desc:
                 parts.append(_t('설명: {}', 'Description: {}', desc))
 
-    return ', '.join(part for part in parts if part)
+    return fit_line(', '.join(part for part in parts if part))

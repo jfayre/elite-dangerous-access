@@ -31,6 +31,7 @@ class UIFocusSnapshot:
     slot_id: int | None = None
     is_wait_state: bool = False
     reader_lines: tuple[str, ...] = ()  # read with Left Alt and the arrows, not part of the signature
+    more: int = 0  # how many texts the spoken line leaves out, not part of the signature
     aside: str | None = None  # something beside the focus that the player changed, such as a page of Ship Specs
 
     @property
@@ -83,6 +84,7 @@ class UIFocusSnapshot:
             'slot_id': self.slot_id,
             'is_wait_state': self.is_wait_state,
             'aside': self.aside,
+            'more': self.more,
         }
 
 

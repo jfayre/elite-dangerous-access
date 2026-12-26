@@ -10,6 +10,7 @@ from native.current_menu_probe import BUILD_ID, number
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform._i18n import _pick, _t
+from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
@@ -156,7 +157,7 @@ def _peek_map_ui_context(
             for ifld in ('title', 'pageLabel', 'noCommandersLabel'):
                 _add_desc(_read_ref_or_child_text(graph, p_obj, p_node, ifld, cache, max_depth=2))
 
-        return section_label, popup_label, tuple(merged), _merge_desc(description, desc_parts[:6])
+        return section_label, popup_label, tuple(merged), _merge_desc(description, desc_parts)
 
     # 2. Search results vs search field inside GMNameSearchComponent.
     if short_cls == 'SearchResultButton' or node_name == 'bonusResultButton':
@@ -205,7 +206,7 @@ def _peek_map_ui_context(
             if jr_node is not None and jr_node.get('own_visible') is not False:
                 jr_texts, _ = _order_and_clean_texts(_collect_named_texts(graph, jr_node, max_nodes=16))
                 if jr_texts:
-                    _add_desc(' '.join(jr_texts[:4]))
+                    _add_desc(' '.join(jr_texts))
         elif node_name == 'localButton':
             loc_lbl = (
                 _read_ref_or_child_text(graph, rs_obj, rs_node, 'localLabel', cache, max_depth=2)
@@ -227,7 +228,7 @@ def _peek_map_ui_context(
         if not merged or merged[0].casefold() != mm_lbl.casefold():
             merged.insert(0, mm_lbl)
 
-    return section_label, popup_label, tuple(merged), _merge_desc(description, desc_parts[:6])
+    return section_label, popup_label, tuple(merged), _merge_desc(description, desc_parts)
 
 
 _BOOKMARK_CONTAINER_CLASSES = frozenset({'BookmarkListPanelComponent', 'ViewStack'})
@@ -461,7 +462,7 @@ def _read_map_route_summary(
                 continue
             if txt not in out:
                 out.append(txt)
-    return tuple(out[:4])
+    return tuple(out)
 
 
 def _read_galaxy_map_item_details(
@@ -682,7 +683,7 @@ def _read_map_selection_fallback(
             raise
         except Exception:
             pass
-        return 'map_cursor', _pick('지도 커서', 'Map cursor'), tuple(parts[:6]), None
+        return 'map_cursor', _pick('지도 커서', 'Map cursor'), tuple(parts), None
 
     # 1. If a star/system/body is selected, rightHandPanel._currentDisplayedPanel holds its summary.
     try:
@@ -691,9 +692,9 @@ def _read_map_selection_fallback(
             cur_p = _read_reference_fast(graph, rhp, '_currentDisplayedPanel', cache)
             if cur_p is not None and cur_p.get('own_visible') is not False and cur_p.get('display') in graph.nodes:
                 cnode = _display_node_with_name(graph, cur_p['display'], path=[])
-                stexts, sdesc = _collect_structured_texts(graph, cnode, max_nodes=180)
+                stexts, sdesc = _collect_structured_texts(graph, cnode, max_nodes=480)
                 if stexts:
-                    merged = list(stexts[:8])
+                    merged = list(spoken_part(graph, stexts, 8))
                     if isinstance(selected_lbl, dict) and selected_lbl.get('label'):
                         sel_name = selected_lbl['label']
                         if not any(sel_name.casefold() in m.casefold() for m in merged):
@@ -727,7 +728,7 @@ def _read_map_selection_fallback(
             raise
         except Exception:
             pass
-        return 'map_selected', _pick('선택된 위치', 'Selected'), tuple(parts[:6]), None
+        return 'map_selected', _pick('선택된 위치', 'Selected'), tuple(parts), None
 
     # 2. Otherwise announce overlay header + current system / active route.
     summary: list[str] = []
@@ -758,4 +759,4 @@ def _read_map_selection_fallback(
 
     if not summary:
         return None
-    return ov_field, None, tuple(summary[:6]), None
+    return ov_field, None, spoken_part(graph, summary, 6), None

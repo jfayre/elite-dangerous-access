@@ -5,6 +5,7 @@ from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform._i18n import _pick
+from native.scaleform.cuts import note_limit
 from native.scaleform.dom import (
     _find_ancestor,
     _merge_desc,
@@ -109,7 +110,7 @@ def _collect_texts_excluding(
                 out.append(tok)
         elif cur.get('kind') == 'container':
             try:
-                kids = graph.menu.children(cur)[:32]
+                kids = graph.menu.children(cur)
             except (NativeReadError, UIReadAborted, PacketAnchorChanged):
                 raise
             except Exception:
@@ -117,6 +118,8 @@ def _collect_texts_excluding(
             for ch in reversed(kids):
                 if ch['address'] not in visited:
                     stack.append(ch)
+    if stack:
+        note_limit('commander_texts', root_node, max_nodes)
     return out
 
 
@@ -253,8 +256,6 @@ def _peek_commander_creation_context(
             st = sum_txts[sfld]
             if st and st not in merged_texts and st not in extra_desc:
                 extra_desc.append(st)
-            if len(extra_desc) >= 4:
-                break
 
     return popup_label, tuple(merged_texts), _merge_desc(description, extra_desc)
 
@@ -341,7 +342,7 @@ def _peek_avatar_editor_context(
                     if ft not in merged_texts and ft != popup_label and ft not in p_parts:
                         p_parts.append(ft)
             if p_parts:
-                description = _merge_desc(description, p_parts[:4])
+                description = _merge_desc(description, p_parts)
         else:
             popup_label = popup_label or POPUP_LABELS['WarningPopup']
             w_txts = _collect_texts_excluding(
@@ -349,7 +350,7 @@ def _peek_avatar_editor_context(
             )
             w_parts = [t for t in w_txts if t not in merged_texts]
             if w_parts:
-                description = _merge_desc(description, w_parts[:4])
+                description = _merge_desc(description, w_parts)
         return section_name, section_label, popup_label, tuple(merged_texts), description, None, None
 
     # 3. Locate components::Content for NameEntry and active TabBar detection.

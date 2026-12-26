@@ -122,6 +122,8 @@ Opening an entry in the Navigation list reads its facts and description in full.
 1. `Left Alt + Down Arrow`: Next line. A line is one fact, such as "Has Rings: Yes", or one sentence.
 2. `Left Alt + Up Arrow`: Previous line.
 
+The same keys work wherever a line ends with "and 5 more", for example on the cards of the Galaxy Map, in the statistics of the Codex and in the ship shop. The spoken line names the first few facts, and these keys read all of them from the top.
+
 At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
 
 ## Reading a mission
