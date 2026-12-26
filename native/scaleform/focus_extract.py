@@ -63,7 +63,7 @@ from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
     _read_outfitting_group_or_category_texts,
 )
-from native.scaleform.screens.ship_shop import ship_shop_lines
+from native.scaleform.screens.ship_shop import ship_row_texts, ship_shop_lines
 from native.scaleform.screens.station_services import (
     _STATION_CONTACT_POPUP_CLASSES, _peek_ship_services_status, _peek_ship_shop_context,
     _peek_station_contact_context, _peek_station_menu_context, _peek_trade_cargo_context,
@@ -358,6 +358,8 @@ def _extract_focused_node_hit(
             graph, node, short_cls, ancestors, texts, description, cache,
         )
         reader_lines = ship_shop_lines(graph, short_cls, ancestors, texts, description, cache)
+        if short_cls == 'ShipMenuItem':
+            texts = ship_row_texts(graph, obj, texts, cache)
     elif root_class == 'OptionScreen2App':
         popup_label, texts, description = _peek_options_context(
             graph, node, short_cls, ancestors, popup_label, texts, description, cache,

@@ -16,7 +16,7 @@ from native.scaleform.dom import (
     _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node, _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
-from native.scaleform.memory import _read_fields_fast
+from native.scaleform.memory import _read_dynamic_object_strings, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class
 from native.scaleform.screens.outfitting_reading import panel_details
@@ -95,6 +95,14 @@ def _labelled_texts(graph: Any, node: dict | None) -> list[tuple[str, str]]:
             if label.get('name') in ('shipModelName', 'shipDescription') and label.get('own_visible') is not False:
                 found.extend((label['name'], raw) for _name, raw in _collect_named_texts(graph, label, max_nodes=8))
     return found
+
+
+def ship_row_texts(graph: Any, obj: dict | None, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
+    """Say with the price that a ship can't be bought here. The first line for the arrows says why."""
+    row = _read_dynamic_object_strings(graph, obj, '_data', ('shipAvailable',), cache, scalars=True)
+    if texts and row.get('shipAvailable') is False:
+        return (*texts, _pick('구매 불가', 'unavailable'))
+    return texts
 
 
 def ship_shop_lines(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],

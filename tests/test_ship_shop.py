@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
-from native.scaleform.screens.ship_shop import ship_shop_lines
+from native.scaleform.screens.ship_shop import ship_row_texts, ship_shop_lines
 from scaleform_tree import Tree
 
 
@@ -66,6 +66,11 @@ class ShipShopTests(unittest.TestCase):
 
     def test_a_ship_that_can_not_be_bought_says_so_first(self):
         self.assertEqual(_Shipyard(status_visible=True).lines()[0], 'Unavailable')
+
+    def test_the_row_says_that_a_ship_can_not_be_bought(self):
+        shop, row = _Shipyard(), ('Imperial Eagle', '110,825 Cr')
+        for data, spoken in (({'shipAvailable': False}, (*row, 'unavailable')), ({'shipAvailable': True}, row), (None, row)):
+            self.assertEqual(ship_row_texts(shop, {'values': {'_data': data}}, row, None), spoken)
 
     def test_the_panels_of_the_ship_before_are_not_read(self):
         self.assertEqual(_Shipyard(ship='Eagle').lines(), ('No details shown yet',))
