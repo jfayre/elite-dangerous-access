@@ -32,6 +32,15 @@ _GROUP_SCREENS = {'ItemSlotGroupButton': 'SlotsScreen', 'ShopGroupButton': 'Shop
 Ancestors = tuple[tuple[dict, str | None], ...]
 
 
+def without_icons(text: str | None) -> str | None:
+    """Say the game's icon for engineering, which its texts hold as '[mod]', as a word where it adds something."""
+    if not text or '[mod]' not in text:
+        return text
+    text = re.sub(r'\s*(\(Pre-Engineered\))\s*\[mod\]', r' \1', text)
+    text = re.sub(r'^\[mod\]\s*', '', text)
+    return re.sub(r'\s*\[mod\]', _pick(', 개조됨', ', modified'), text)
+
+
 def slot_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
     """'Class 2', 'Power Plant', '2E' as the module first and the size of its slot last."""
     size = next((found[1] for found in map(_CLASS_RE.match, texts) if found), None)

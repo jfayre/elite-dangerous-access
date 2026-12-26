@@ -146,6 +146,16 @@ class ShopTests(unittest.TestCase):
             self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open, item 5')
 
 
+class IconTests(unittest.TestCase):
+    def test_the_icon_for_engineering_is_a_word_and_not_said_twice(self):
+        with use_language('en'):
+            for drawn, spoken in (('Beam Laser(Pre-Engineered) [mod]', 'Beam Laser (Pre-Engineered)'),
+                                  ('Mass [mod]: 24.00 t', 'Mass, modified: 24.00 t'),
+                                  ('Pulse Laser [mod]', 'Pulse Laser, modified'),
+                                  ('[mod] modifications', 'modifications'), ('Integrity: 80', 'Integrity: 80'), (None, None)):
+                self.assertEqual(reading.without_icons(drawn), spoken)
+
+
 class WindowTests(unittest.TestCase):
     """The window of a fitted laser, as recorded on 2026-12-26."""
 
