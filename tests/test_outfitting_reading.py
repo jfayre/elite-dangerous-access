@@ -132,7 +132,7 @@ class SlotTests(unittest.TestCase):
 
 
 class ShopTests(unittest.TestCase):
-    def test_tiles_say_row_and_column_and_the_shop_says_where_it_is(self):
+    def test_the_shop_says_where_it_is_and_tiles_have_no_number(self):
         screen = _Outfitting('Optional Internal')
         with use_language('en'):
             slot = screen.hit(screen.slot('empty Internal compartment', _itemID=-1), screen.slots, index=2)
@@ -141,9 +141,9 @@ class ShopTests(unittest.TestCase):
             group = screen.hit(screen.group('Optional Internal', 'ShopGroupButton'), screen.shop, index=4)
         with use_language('en'):
             self.assertEqual(format_ui_focus(racks, prev_obs=slot),
-                             'Shop, Optional Internal, for class 1 slot, Cargo Racks, 3 available for credits, row 1, column 1')
+                             'Shop, Optional Internal, for class 1 slot, Cargo Racks, 3 available for credits')
             self.assertEqual(format_ui_focus(hangars, prev_obs=racks),
-                             'Planetary Vehicle Hangars, 3 available for credits, row 2, column 1')
+                             'Planetary Vehicle Hangars, 3 available for credits')
             # Leaving the tiles on the left must not sound like the list of slots.
             self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open, item 5')
 

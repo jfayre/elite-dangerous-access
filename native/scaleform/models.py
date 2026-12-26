@@ -31,7 +31,7 @@ class UIFocusSnapshot:
     slot_id: int | None = None
     is_wait_state: bool = False
     reader_lines: tuple[str, ...] = ()  # read with Left Alt and the arrows, not part of the signature
-    grid_columns: int | None = None  # for tiles in rows, so the place is said as row and column
+    grid_columns: int | None = None  # for tiles in rows, which say no place
     aside: str | None = None  # something beside the focus that the player changed, such as a page of Ship Specs
 
     @property

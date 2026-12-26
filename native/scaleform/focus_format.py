@@ -322,12 +322,9 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
         parts.append(_pick('선택됨', 'selected'))
     if obs.enabled is False:
         parts.append(_pick('사용할 수 없음', 'unavailable'))
-    if type(obs.focused_index) is int and obs.focused_index >= 0 and not is_fire_group:
-        if obs.grid_columns:
-            row, column = divmod(obs.focused_index, obs.grid_columns)
-            parts.append(_t('{}행 {}열', 'row {}, column {}', row + 1, column + 1))
-        else:
-            parts.append(_ordinal_text(obs.focused_index + 1))
+    # Tiles in rows say no place. Next to the prices and counts of the shop, more numbers only confuse.
+    if type(obs.focused_index) is int and obs.focused_index >= 0 and not is_fire_group and not obs.grid_columns:
+        parts.append(_ordinal_text(obs.focused_index + 1))
 
     # TradeCargoMenu2App BuySellPopup stockStepper: while stepping quantity (0 -> 1 -> ... -> N),
     # omit the unchanged commodity title on subsequent ticks so counting stays responsive.
