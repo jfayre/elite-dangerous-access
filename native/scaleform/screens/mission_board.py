@@ -11,11 +11,10 @@ import time
 from typing import Any
 
 from native.scaleform._i18n import _pick
-from native.scaleform.dom import _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _safe_from_display
-from native.scaleform.focus_format import _clean_text_token
+from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node, _safe_from_display
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _find_class
+from native.scaleform.screens._batch import _find_class, texts_below
 from native.scaleform.screens.missions_and_codex import _MISSION_DETAILS_CLASSES
 
 _DETAILS_FIELDS = ('missionDetails', 'passengerMissionDetails')
@@ -27,10 +26,7 @@ _PERCENT_RE = re.compile(r'^(?:(\d+%): (.+)|(.+): (\d+%))$')
 
 def _texts(graph: Any, node: dict | None, *, max_nodes: int = 32) -> list[str]:
     """Texts below a part in the order they are drawn, without sorting."""
-    if node is None:
-        return []
-    cleaned = (_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, node, max_nodes=max_nodes))
-    return [t for t in cleaned if t and t != '+']
+    return [text for text in texts_below(graph, node, max_nodes=max_nodes) if text != '+']
 
 
 def _field_text(graph: Any, obj: dict, node: dict, field: str, cache: UISessionCache | None) -> str:

@@ -19,17 +19,10 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class
+from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, named_texts, texts_below
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'NoBackgroundScrollPaneSkin', 'TextAreaSkin')
-
-
-def _texts(graph: Any, node: dict | None) -> list[str]:
-    if node is None:
-        return []
-    cleaned = (_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, node))
-    return [text for text in cleaned if text]
 
 
 def _stats_page(graph: Any, screen: dict, group: str, cache: UISessionCache | None) -> dict[str, Any]:
@@ -37,12 +30,12 @@ def _stats_page(graph: Any, screen: dict, group: str, cache: UISessionCache | No
     lines: list[str] = []
     headings: list[str] = []
     for grid, _obj in _find_class(graph, page, 'StatisticsGrid', cache, skip=_SKINS, depth=6) if page is not None else ():
-        heading = ' '.join(_texts(graph, _find_visible_child(graph, grid, ('headingLeft',), max_depth=4)))
+        heading = ' '.join(texts_below(graph, _find_visible_child(graph, grid, ('headingLeft',), max_depth=4)))
         headings.append(heading.casefold())
         if heading and heading.casefold() != group.casefold():
             lines.append(heading)
         for stat, _stat_obj in _find_class(graph, grid, 'Statistic', cache, skip=_SKINS, depth=6):
-            lines.append(': '.join(_texts(graph, stat)))
+            lines.append(': '.join(texts_below(graph, stat)))
     # The page names its group, so numbers of the group before are noticed.
     return {'lines': tuple(line for line in lines if line)} if group.casefold() in headings else {}
 
@@ -85,14 +78,14 @@ def _log_details(graph: Any, screen: dict, cache: UISessionCache | None) -> tupl
     last, lines = '', []
     if 'breakdownList' in parts:
         for event, _obj in _find_class(graph, parts['breakdownList'], 'SessionLogBreakdownEntry', cache, skip=_SKINS):
-            texts = [(name, _clean_text_token(raw)) for name, raw in _collect_named_texts(graph, event)]
-            last = next((text for name, text in texts if name == 'timeLabel' and text), last)
+            texts = named_texts(graph, event)
+            last = next((text for name, text in texts if name == 'timeLabel'), last)
             order = ('timeLabel', 'activityLabel', 'subActivityLabel')
-            lines.append(', '.join(text for wanted in order for name, text in texts if name == wanted and text))
+            lines.append(', '.join(text for wanted in order for name, text in texts if name == wanted))
     if 'statisticContainer' in parts:
-        lines += [': '.join(_texts(graph, stat))
+        lines += [': '.join(texts_below(graph, stat))
                   for stat, _obj in _find_class(graph, parts['statisticContainer'], 'Statistic', cache, skip=_SKINS)]
-    return ' '.join(_texts(graph, parts.get('actionLabel'))), last, tuple(line for line in lines if line)
+    return ' '.join(texts_below(graph, parts.get('actionLabel'))), last, tuple(line for line in lines if line)
 
 
 def session_log(focus: Focus, reading: Reading) -> bool:
@@ -141,16 +134,16 @@ def _article(graph: Any, screen: dict, cache: UISessionCache | None) -> tuple[st
         for row, obj in zip(rows, _batch_from_display(graph, rows) if rows else ()):
             cls = _class_of(graph, obj, cache)
             if cls == 'TitleInfoItem' and not title:
-                title = ' '.join(_texts(graph, row))
+                title = ' '.join(texts_below(graph, row))
             elif cls == 'ImageSectionItemRenderer':
-                captions = _texts(graph, row)
+                captions = texts_below(graph, row)
                 if captions:
                     lines.append(f"{_pick('그림', 'Picture')}: {', '.join(captions)}")
             else:
                 lines.extend(_paragraphs(graph, row))
-    lines += _texts(graph, parts.get('missingDataWarning'))
+    lines += texts_below(graph, parts.get('missingDataWarning'))
     if 'pageLabel' in parts:  # the lines are those of one page
-        lines.append(f"{_pick('쪽', 'Page')} {' '.join(_texts(graph, parts['pageLabel']))}")
+        lines.append(f"{_pick('쪽', 'Page')} {' '.join(texts_below(graph, parts['pageLabel']))}")
     return title, tuple(lines)
 
 
@@ -192,7 +185,7 @@ def codex_topic(focus: Focus, reading: Reading) -> bool:
 
     def about() -> dict[str, Any]:
         parts = _named_parts(graph, screen[0], ('sectionLabel', 'subSectionDescription'), ('grid',))
-        shown = ' '.join(_texts(graph, parts.get('sectionLabel')))
+        shown = ' '.join(texts_below(graph, parts.get('sectionLabel')))
         same = shown.casefold() == texts[0].casefold()
         return {'lines': tuple(_paragraphs(graph, parts['subSectionDescription'])) if same and len(parts) == 2 else ()}
 

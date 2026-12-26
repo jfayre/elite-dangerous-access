@@ -14,9 +14,8 @@ from typing import Any
 
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
-    _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _safe_from_display,
+    _find_ancestor, _read_ref_or_child_node, _safe_from_display,
 )
-from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import _STEPPER_CLASSES
 from native.scaleform.memory import (
     _AS3_ARRAY_VTABLE_RVA, _AS3_DYNAMIC_OBJECT_VTABLE_RVA, _AS3_USER_LIMIT, _read_dynamic_object_strings,
@@ -24,7 +23,7 @@ from native.scaleform.memory import (
 )
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _LIVE_ERRORS, _find_class
+from native.scaleform.screens._batch import _LIVE_ERRORS, _find_class, named_texts
 from native.scaleform.screens.fire_groups import _renderer_order
 from native.scaleform.screens.navigation import (
     _AS3_ARRAY_DENSE_COUNT_OFFSET, _AS3_ARRAY_LENGTH_OFFSET, _AS3_ARRAY_SPAN, _AS3_ARRAY_VALUES_OFFSET,
@@ -63,16 +62,9 @@ def _credits(text: str) -> str:
     return _CREDITS_RE.sub(words, text)
 
 
-def _texts(graph: Any, node: dict | None, *, max_nodes: int = 16) -> list[tuple[str, str]]:
-    if node is None:
-        return []
-    named = ((name, _clean_text_token(raw)) for name, raw in _collect_named_texts(graph, node, max_nodes=max_nodes))
-    return [(name, text) for name, text in named if text]
-
-
 def _part_text(graph: Any, obj: dict | None, node: dict | None, field: str, cache: UISessionCache | None) -> str:
     _obj, part = _read_ref_or_child_node(graph, obj, node, field, cache, max_depth=8)
-    return ' '.join(text for _name, text in _texts(graph, part))
+    return ' '.join(text for _name, text in named_texts(graph, part, max_nodes=16))
 
 
 # The goods list
@@ -121,7 +113,7 @@ def _mission_text(graph: Any, obj: dict, cache: UISessionCache | None) -> str:
 def market_row_texts(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> tuple[str, ...]:
     """One row of the goods list with the meaning of each number, or nothing if the row is not as expected."""
     selling = _read_field_fast(graph, obj, '_isSelling', 'boolean', cache)
-    drawn = dict(_texts(graph, node, max_nodes=48))
+    drawn = dict(named_texts(graph, node, max_nodes=48))
     name, price = drawn.get('labelField'), drawn.get('buySellField')
     if selling is None or not name:
         return ()
@@ -253,7 +245,7 @@ def market_row_place(
 
 
 def _place_line(graph: Any, node: dict, obj: dict, sells: bool, cache: UISessionCache | None) -> str:
-    drawn = dict(_texts(graph, node, max_nodes=48))
+    drawn = dict(named_texts(graph, node, max_nodes=48))
     place = drawn.get('labelField')
     if not place:
         return ''
@@ -297,7 +289,7 @@ def _mission_line(graph: Any, owner: dict, node: dict | None, cache: UISessionCa
     needed = _part_text(graph, note, part, 'neededLabel', cache)
     held = _part_text(graph, note, part, 'inCargoLabel', cache)
     out = []
-    for text in (text for _name, text in _texts(graph, part, max_nodes=32)):
+    for text in (text for _name, text in named_texts(graph, part, max_nodes=32)):
         if text not in (needed, held):
             out.append(f'{text} {needed}' if needed and text.endswith(':') else text)
     if held:
@@ -317,8 +309,8 @@ def _details_lines(graph: Any, info: dict, node: dict, cache: UISessionCache | N
     lines += _place_lines(graph, general, part, 'consumedLabel', 'consumedList', False, cache)
     lines += [_part_text(graph, general, part, field, cache) for field in ('demandInfo', 'warningInfo', 'rareInfo')]
     _obj, average = _read_ref_or_child_node(graph, general, part, 'profitItem', cache, max_depth=8)
-    pair = dict(_texts(graph, average))
-    texts = [text for _name, text in _texts(graph, average)]
+    pair = dict(named_texts(graph, average, max_nodes=16))
+    texts = [text for _name, text in named_texts(graph, average, max_nodes=16)]
     if len(pair) == 1 and len(texts) == 2:  # both parts are called textField
         amount = next((t for t in texts if _CREDITS_RE.match(t)), None)
         if amount:
@@ -401,7 +393,7 @@ def _popup_lines(
     if data[0] is not None or data[1] is not None:
         lines.append(_mission_line(graph, *data, cache))
     _cargo, cargo = _read_ref_or_child_node(graph, popup, node, 'cargoInfo', cache, max_depth=8)
-    texts = [text for _name, text in _texts(graph, cargo, max_nodes=48)]
+    texts = [text for _name, text in named_texts(graph, cargo, max_nodes=48)]
     # The labels are drawn before their values, so the shape of the value says which is which.
     for wanted in (_CREDITS_RE, _AMOUNT_RE):
         value = next((t for t in texts if wanted.match(t)), None)

@@ -19,7 +19,7 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_dynamic_object_strings, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class
+from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, texts_below
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'TextAreaSkin')
@@ -33,13 +33,6 @@ def _named_part(graph: Any, area: dict, name: str) -> dict | None:
             if part.get('name') == name:
                 return part
     return None
-
-
-def _texts(graph: Any, node: dict | None) -> list[str]:
-    if node is None:
-        return []
-    cleaned = (_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, node))
-    return [text for text in cleaned if text]
 
 
 def _value(text: str) -> str:
@@ -61,7 +54,7 @@ def _fact_lines(graph: Any, panel: dict | None, cache: UISessionCache | None) ->
         rows = [row for holder in _children(graph, box) for row in _children(graph, holder)
                 if row.get('kind') == 'container' and row.get('own_visible') is not False]
         for row, obj in zip(rows, _batch_from_display(graph, rows)):
-            texts = _texts(graph, row)
+            texts = texts_below(graph, row)
             if len(texts) >= 2:
                 lines.append(f'{texts[0]}: {_value(" ".join(texts[1:]))}')
             elif texts and _class_of(graph, obj, cache) == 'ShipSliderStat':
@@ -79,7 +72,7 @@ def _ship_facts(graph: Any, area: dict, ship: str, cache: UISessionCache | None)
         return {}  # the panels still belong to the ship before
     details = _find_visible_child(graph, area, ('shipDetails',), max_depth=7, max_nodes=64)
     return {'lines': (
-        *_texts(graph, _named_part(graph, area, 'shipStatus')),
+        *texts_below(graph, _named_part(graph, area, 'shipStatus')),
         *_fact_lines(graph, details, cache),
         *_fact_lines(graph, _named_part(graph, area, 'shipStats'), cache),
         *split_lines(shown.get('shipDescription')),

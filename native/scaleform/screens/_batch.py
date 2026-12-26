@@ -17,6 +17,7 @@ from native.scaleform.dom import (
     _read_ref_or_child_text,
     _safe_from_display,
 )
+from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import (
     _AS3_DISPLAY_INSTANCE_VTABLES,
@@ -449,6 +450,26 @@ def _children(graph: Any, node: dict) -> list[dict]:
         raise
     except Exception:
         return []
+
+
+def named_texts(graph: Any, node: dict | None, *, max_nodes: int = 48) -> list[tuple[str, str]]:
+    """The visible texts below a part, cleaned, each with its own name. Nothing is sorted or left out."""
+    if node is None:
+        return []
+    cleaned = ((name, _clean_text_token(raw)) for name, raw in _collect_named_texts(graph, node, max_nodes=max_nodes))
+    return [(name, text) for name, text in cleaned if text]
+
+
+def texts_below(graph: Any, node: dict | None, *, max_nodes: int = 48) -> list[str]:
+    return [text for _name, text in named_texts(graph, node, max_nodes=max_nodes)]
+
+
+def texts_by_name(graph: Any, node: dict | None) -> dict[str, str]:
+    """The same, by name. The first text of each name counts."""
+    out: dict[str, str] = {}
+    for name, text in named_texts(graph, node):
+        out.setdefault(name, text)
+    return out
 
 
 def _class_of(graph: Any, obj: dict | None, cache: UISessionCache | None) -> str:

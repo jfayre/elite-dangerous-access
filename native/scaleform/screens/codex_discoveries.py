@@ -12,12 +12,12 @@ from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick
-from native.scaleform.dom import _collect_named_texts, _find_ancestor
+from native.scaleform.dom import _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of
+from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, texts_below, texts_by_name
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _COUNTS = (('confirmedLabel', '확인됨', 'confirmed'), ('rumouredLabel', '소문', 'rumoured'), ('reportedLabel', '보고됨', 'reported'))
@@ -26,18 +26,8 @@ _LISTS = ('menu', 'mainContent', 'collectionMenu', 'regionMap', 'datapane', '_sk
 _COUNT_CLASSES = ('GalacticRegionsCategoryButton', 'CollectionButton')
 
 
-def _named(graph: Any, node: dict | None) -> dict[str, str]:
-    """The visible texts below a part by their names, the first of each name."""
-    out: dict[str, str] = {}
-    for name, raw in _collect_named_texts(graph, node) if node is not None else ():
-        text = _clean_text_token(raw)
-        if text:
-            out.setdefault(name, text)
-    return out
-
-
 def _text(graph: Any, node: dict | None) -> str:
-    return ' '.join(_named(graph, node).values())
+    return ' '.join(texts_by_name(graph, node).values())
 
 
 def _any_part(graph: Any, node: dict, name: str, depth: int) -> dict | None:
@@ -53,7 +43,7 @@ def _any_part(graph: Any, node: dict, name: str, depth: int) -> dict | None:
 
 def _count_texts(graph: Any, node: dict) -> tuple[str, ...]:
     """'Astronomical Bodies', '2 confirmed', '87 reported'. No rumours is not worth a number."""
-    drawn = _named(graph, node)
+    drawn = texts_by_name(graph, node)
     if 'labelField' not in drawn:
         return ()
     counts = [f'{drawn[field]} {_pick(ko, en)}' for field, ko, en in _COUNTS
@@ -82,8 +72,7 @@ def _page_lines(graph: Any, screen: dict) -> tuple[str, ...]:
     if region:
         lines.append(f"{_pick('선택한 지역', 'Selected region')}: {region}")
     if 'regionStat' in parts:
-        texts = [_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, parts['regionStat'])]
-        lines.append(': '.join(text for text in texts if text))
+        lines.append(': '.join(texts_below(graph, parts['regionStat'])))
     lines += [f'{_pick(ko, en)}: {value}' for field, ko, en in _SUMS if (value := _text(graph, parts.get(field)))]
     return tuple(line for line in lines if line)
 
@@ -109,7 +98,7 @@ def _fact_lines(graph: Any, node: dict, cache: UISessionCache | None, depth: int
     for kid, obj in zip(kids, _batch_from_display(graph, kids) if kids else ()):
         cls = _class_of(graph, obj, cache)
         if cls == 'InfoValueButton':
-            drawn = _named(graph, kid)
+            drawn = texts_by_name(graph, kid)
             lines.append(': '.join(drawn[name] for name in ('labelField', 'valueField') if name in drawn))
         elif cls == 'TextSectionItemRenderer':
             lines.extend(split_lines(_text(graph, kid)))
@@ -125,7 +114,7 @@ def _window(focus: Focus, reading: Reading, popup: dict) -> None:
     title, varieties = _text(graph, parts.get('title')), _text(graph, parts.get('varietiesValue'))
     label = ', '.join(part for part in (title, f"{_pick('종류', 'Varieties')}: {varieties}" if varieties else '') if part)
     if focus.short_cls == 'InfoValueButton':
-        drawn = _named(graph, focus.node)
+        drawn = texts_by_name(graph, focus.node)
         fact = ': '.join(drawn[name] for name in ('labelField', 'valueField') if name in drawn)
         reading.texts = (fact,) if fact else reading.texts
     elif focus.short_cls == 'DropDownButton' and reading.texts:

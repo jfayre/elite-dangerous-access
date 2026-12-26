@@ -10,24 +10,15 @@ from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick, _t
-from native.scaleform.dom import _collect_named_texts, _find_ancestor, _find_visible_child, _safe_from_display
+from native.scaleform.dom import _find_ancestor, _find_visible_child, _safe_from_display
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_dynamic_object_strings
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Ancestors, Focus, Reading
-from native.scaleform.screens._batch import _children, _find_class
+from native.scaleform.screens._batch import _children, _find_class, texts_by_name
 
 # The names on the tabs of the window. The rows of the list show the grades only as lights.
 _GRADES = (('grade0Available', '기본', 'Basic'), ('grade1Available', '표준', 'Standard'), ('grade2Available', '프리미엄', 'Premium'))
-
-
-def _named(graph: Any, node: dict | None) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for name, raw in _collect_named_texts(graph, node) if node is not None else ():
-        text = _clean_text_token(raw)
-        if text:
-            out.setdefault(name, text)
-    return out
 
 
 def recipe_row_texts(graph: Any, obj: dict | None, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
@@ -72,7 +63,7 @@ def _grade(graph: Any, node: dict, recipe: dict, cache: UISessionCache | None) -
     chosen = number(_safe_from_display(graph, recipe))
     if chosen is None:
         return ''
-    return next((_named(graph, tab).get('labelField', '') for tab, obj in _find_class(graph, node, 'PerksTab', cache)
+    return next((texts_by_name(graph, tab).get('labelField', '') for tab, obj in _find_class(graph, node, 'PerksTab', cache)
                  if number(obj) == chosen), '')
 
 
@@ -86,7 +77,7 @@ def recipe_texts(graph: Any, node: dict, cache: UISessionCache | None) -> tuple[
               if kid.get('kind') == 'text' and kid.get('own_visible') is not False}
     out += [labels.get(name) or '' for name in ('buttonLabel', 'availabilityLabel', 'bonusLabel')]
     for row, _obj in _find_class(graph, recipe, 'RecipeInfoItemRenderer', cache):
-        drawn = _named(graph, row)
+        drawn = texts_by_name(graph, row)
         if 'label' in drawn:
             out.append(_t('{0}: {2}개 중 {1}개 보유', '{}: {} of {}', drawn['label'], drawn.get('current', '0'), drawn.get('required', '0')))
     return tuple(text for text in out if text)
