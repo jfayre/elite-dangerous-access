@@ -32,7 +32,7 @@ class _Outfitting(Tree):
         self.slots = self.part('slotsScreen', [self.open_group], 'screens::SlotsScreen', groupName=self.open_group)
         self.shop = self.part('shopCategoriesScreen', [self.open_group, slot], 'screens::ShopCategoriesScreen',
                               groupName=self.open_group, selectedSlotInfo=slot)
-        self.grid = self.part(None, [], 'elite.skins::GridMenuSkin', COLUMNS=4)
+        self.grid = self.part(None, [], 'elite.skins::GridMenuSkin')
         self.left, self.right = self.part('statsLeft', [], 'x::VDataPane'), self.part('statsRight', [], 'x::VDataPane')
         self.title, self.indicator = self.label(''), self.part('pageIndicator', [self.text('textField', '')], 'x::Pages')
         self.specs = self.part('loadoutStats', [], 'components::LoadoutStats', pageTitle=self.title, statsLeft=self.left,
@@ -101,7 +101,7 @@ class GroupTests(unittest.TestCase):
         with use_language('en'):
             guns = screen.hit(screen.group('Hardpoints'), screen.slots, index=0)
             core = screen.hit(screen.group('Core Internal'), screen.slots, index=2)
-            self.assertEqual(format_ui_focus(core, prev_obs=guns), 'Core Internal, closed, item 3')
+            self.assertEqual(format_ui_focus(core, prev_obs=guns), 'Core Internal, closed')
             self.assertEqual(guns.texts, ('Hardpoints', 'open'))
 
     def test_opening_the_focused_group_says_only_that(self):
@@ -128,7 +128,7 @@ class SlotTests(unittest.TestCase):
         with use_language('en'):
             slot = screen.hit(screen.slot('empty Internal compartment', 'Browse', _itemID=-1), screen.slots, index=2)
             self.assertEqual(format_ui_focus(slot, full=True),
-                             'Outfitting, Optional Internal slots, Empty, class 1 slot, item 3')
+                             'Outfitting, Optional Internal slots, Empty, class 1 slot')
 
 
 class ShopTests(unittest.TestCase):
@@ -145,7 +145,7 @@ class ShopTests(unittest.TestCase):
             self.assertEqual(format_ui_focus(hangars, prev_obs=racks),
                              'Planetary Vehicle Hangars, 3 available for credits')
             # Leaving the tiles on the left must not sound like the list of slots.
-            self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open, item 5')
+            self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open')
 
 
 class IconTests(unittest.TestCase):
@@ -328,7 +328,7 @@ class SpecsTests(unittest.TestCase):
             again = screen.hit(group, screen.slots, cache=cache, index=0)
             self.assertEqual(again.signature, second.signature)
             other = screen.hit(screen.group('Core Internal'), screen.slots, cache=cache, index=2)
-            self.assertEqual(format_ui_focus(other, prev_obs=second), 'Core Internal, closed, item 3')
+            self.assertEqual(format_ui_focus(other, prev_obs=second), 'Core Internal, closed')
             screen.turn(0, GENERAL, power=True)
             for _reading in range(2):
                 back = screen.hit(group, screen.slots, cache=cache, index=0)

@@ -1,4 +1,4 @@
-"""Outfitting: which group is open, where the shop's tiles are, module stats line by line, and Ship Specs.
+"""Outfitting: which group is open, what the shop is filling, module stats line by line, and Ship Specs.
 
 Build b1e9c86c, recorded on 2026-12-26. Moving through the groups on the left changes nothing. Space opens
 the focused group, and ``groupName`` holds the open one, in the slot list as well as in the shop. The panel
@@ -106,19 +106,6 @@ def shop_section(graph: Any, short_cls: str, ancestors: Ancestors,
         parts.append(_t('클래스 {} 슬롯용', 'for class {} slot', size))
     label = ', '.join(part for part in parts if part)
     return f'outfitting_shop_types:{label}', label
-
-
-def grid_columns(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -> int | None:
-    """The game's own number of columns, for tiles where Up and Down jump a whole row."""
-    grid = _find_ancestor(ancestors, classes=('GridMenuSkin',))
-    obj = _safe_from_display(graph, grid[0]) if grid is not None else None
-    if obj is None:
-        return None
-    for kind in ('int32', 'uint32'):
-        columns = _read_field_fast(graph, obj, 'COLUMNS', kind, cache)
-        if type(columns) is int:
-            return columns if 1 < columns <= 12 else None
-    return None
 
 
 def panel_details(cache: UISessionCache | None, item: tuple, *, quick: Callable[[], dict[str, Any]],

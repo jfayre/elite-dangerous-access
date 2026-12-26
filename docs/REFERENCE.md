@@ -155,7 +155,7 @@ Weapons also say how they are mounted. A gimballed gun turns a little towards th
 
 1. Move to a group with `Up Arrow` and `Down Arrow`. You hear "open" on the group whose slots are listed and "closed" on the others.
 2. Press `Space` to open the group. The focus moves to its first slot. `Right Arrow` goes to the slots of the group that is already open.
-3. A slot says its module first, such as "Power Plant (Loaned), 2E, class 2 slot, item 2". A free one says "Empty, class 1 slot, item 3". "Loaned" is on the free modules of the starter ship.
+3. A slot says its module first, such as "Power Plant (Loaned), 2E, class 2 slot". A free one says "Empty, class 1 slot". "Loaned" is on the free modules of the starter ship.
 4. Press `Space` on an empty slot to open the shop for it.
 5. Press `Space` on a slot with a module to open the window for that module. You hear its name once, and then only the buttons. **Replace module** opens the shop for this slot. Above it is a row of three buttons for selling, storing and swapping the module. `Up Arrow` goes there, and `Left Arrow` and `Right Arrow` move along the row. `Left Alt + Down Arrow` reads what the window says about the module.
 
