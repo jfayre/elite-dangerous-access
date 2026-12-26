@@ -586,7 +586,7 @@ def _peek_shop_item_details(
                 clean_stats = tuple(
                     s for s in stat_rows
                     if s and s.lower() not in ('statistics', 'stats', 'module stats', 'no stats', '-')
-                )[:40]
+                )
                 result['stats'] = clean_stats
             except (NativeReadError, UIReadAborted, PacketAnchorChanged):
                 raise

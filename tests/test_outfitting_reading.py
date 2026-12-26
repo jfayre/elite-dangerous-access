@@ -253,7 +253,7 @@ class StatTests(unittest.TestCase):
 class PanelTests(unittest.TestCase):
     """The shop's panel for a burst laser, which has more than 12 stats and a hidden box for an effect."""
 
-    def _shop(self, stats=16):
+    def _shop(self, stats=45):
         screen = _Outfitting()
         rows = [screen.part(None, [screen.text('valueField', f'{n} t'), screen.text('labelField', f'Stat {n}')])
                 for n in range(stats)]
@@ -282,7 +282,7 @@ class PanelTests(unittest.TestCase):
             for self.now in (10.3, 11.5):
                 later = screen.hit(tile, browser, cache=cache, index=0)
             self.assertEqual(later.texts, first.texts)
-            self.assertEqual(len(later.reader_lines), 17)
+            self.assertEqual(len(later.reader_lines), 46)
             self.assertEqual(later.reader_lines[-1], 'Multiple-pulse laser weapon on a fixed mount.')
 
     def test_an_effect_the_module_does_not_have_is_not_read(self):
