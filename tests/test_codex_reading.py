@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
-from native.scaleform.screens.codex_reading import session_log, stats_lines
+from native.scaleform.screens.codex_reading import empty_archive, session_log, stats_lines
 from scaleform_tree import Tree
 
 
@@ -93,6 +93,28 @@ class SessionLogTests(unittest.TestCase):
 
     def test_other_screens_are_left_alone(self):
         self.assertIsNone(session_log(self.log, None, 'VBox', (), ('Text',), None))
+
+
+class ArchiveTests(unittest.TestCase):
+    NOTE = 'There are no entries to display.'
+
+    def setUp(self):
+        self.tree = Tree()
+
+    def read(self, short_cls, *texts, empty=True):
+        warning = self.tree.part('missingDataWarning', [self.tree.part(None, [self.tree.text('textField', self.NOTE)])], visible=empty)
+        page = self.tree.part('contentContainer', [self.tree.part(None, [warning])])
+        menu = self.tree.part('menu', [self.tree.text('labelField', 'Thargoid')])
+        screen = self.tree.part(None, [self.tree.part(None, [self.tree.part(None, [self.tree.part(None, [menu, page])])])], 'screens::ArchiveScreen')
+        return empty_archive(self.tree, short_cls, ((screen, 'screens::ArchiveScreen'),), texts, None)
+
+    def test_an_empty_group(self):
+        self.assertEqual(self.read('ArticleToggleButton', 'Thargoid'), (('Thargoid',), (self.NOTE,)))
+        self.assertEqual(self.read('Box'), ((self.NOTE,), (self.NOTE,)))
+
+    def test_a_group_with_entries_is_left_alone(self):
+        self.assertEqual(self.read('ArticleToggleButton', 'Thargoid', empty=False), (('Thargoid',), ()))
+        self.assertIsNone(self.read('Box', empty=False))
 
 
 if __name__ == '__main__':

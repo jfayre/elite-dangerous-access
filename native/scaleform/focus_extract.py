@@ -36,7 +36,7 @@ from native.scaleform.screens.cockpit_panels import (
     _peek_dialog_panel_shim, _peek_help_popup_context, _peek_internal_panel_context,
     _peek_landing_popup_context, _peek_role_panel_screen_title,
 )
-from native.scaleform.screens.codex_reading import session_log, stats_lines
+from native.scaleform.screens.codex_reading import empty_archive, session_log, stats_lines
 from native.scaleform.screens.death_rebuy import _peek_death_insurance_context
 from native.scaleform.screens.location_details import _peek_location_details_focus
 from native.scaleform.screens.map_panels import _peek_map_button_details, _peek_map_rhs_summary
@@ -300,8 +300,9 @@ def _extract_focused_node_hit(
         section_label, texts, description = _peek_codex_context(
             graph, node, short_cls, ancestors, section_label, texts, description, cache,
         )
-        log = session_log(graph, obj, short_cls, ancestors, texts, cache)
-        texts, reader_lines = log or (texts, stats_lines(graph, short_cls, ancestors, texts, cache))
+        found = (session_log(graph, obj, short_cls, ancestors, texts, cache)
+                 or empty_archive(graph, short_cls, ancestors, texts, cache))
+        texts, reader_lines = found or (texts, stats_lines(graph, short_cls, ancestors, texts, cache))
     elif root_class == 'StationContactApp':
         section_label, texts, description = _peek_station_contact_context(
             graph, node, short_cls, ancestors, section_label, texts, description, cache,
@@ -667,8 +668,8 @@ def _extract_focused_node_hit(
         if extra_toggled is not None:
             toggled = extra_toggled
         if short_cls == 'SessionLogMainEntry' or (
-                short_cls == 'ArticleToggleButton' and _find_ancestor(ancestors, classes=('StatsScreen',))):
-            toggled = None  # the log says 'open' instead, and every group of the stats would be called selected
+                short_cls == 'ArticleToggleButton' and _find_ancestor(ancestors, classes=('StatsScreen', 'ArchiveScreen'))):
+            toggled = None  # the log says 'open' instead, and every group of the others would be called selected
         expanded = states.get('_expanded') if can_open else None
         if extra_expanded is not None:
             expanded = extra_expanded

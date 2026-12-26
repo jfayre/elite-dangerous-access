@@ -4,6 +4,7 @@ Build b1e9c86c, recorded on 2026-12-26. ``contentContainer`` holds the page of t
 On the stats screen it is made of ``StatisticsGrid`` parts, each with a heading and a grid of ``Statistic``.
 The Session Log shows the details of the entry that Space opened, wherever the focus is. The game marks that entry
 as toggled, but not the one that is open from the start. Its title and its last time are those of the details.
+The Archive shows ``missingDataWarning`` while a group is empty. A page with entries has not been seen yet.
 """
 from __future__ import annotations
 
@@ -111,3 +112,23 @@ def session_log(graph: Any, obj: dict | None, short_cls: str, ancestors: Ancesto
     page = panel_details(cache, ('codex_log', texts, marked), quick=dict, full=details)
     return ((*texts, _pick('열림', 'open')) if marked else texts,
             tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),))
+
+
+def empty_archive(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
+                  cache: UISessionCache | None) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+    """The game's note that a group of the Archive is empty, for the arrows and for the page itself."""
+    screen = _find_ancestor(ancestors, classes=('ArchiveScreen',))
+    if screen is None:
+        return None
+
+    def note() -> dict[str, Any]:
+        part = _find_visible_child(graph, screen[0], ('missingDataWarning',), max_depth=7, max_nodes=64,
+                                   skip_names=frozenset({'menu', 'sidePanelContainer'}))
+        return {'lines': tuple(_texts(graph, part))}
+
+    if short_cls == 'ArticleToggleButton' and texts:
+        return texts, tuple(panel_details(cache, ('codex_archive', texts), quick=dict, full=note).get('lines') or ())
+    if short_cls in ('Box', 'VBox'):
+        lines = note()['lines']
+        return (lines, lines) if lines else None
+    return None
