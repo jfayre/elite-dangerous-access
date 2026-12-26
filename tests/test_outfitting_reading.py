@@ -261,6 +261,30 @@ class StoredTests(unittest.TestCase):
         self.assertTrue(tile.section_label.startswith('Stored modules, All modules'))
 
 
+class StoreMultipleTests(unittest.TestCase):
+    """The window with a tick box for every module, as recorded on 2026-12-26."""
+
+    def _said(self, name, cls='StorageTreeItemRenderer', **fields):
+        screen = _Outfitting()
+        window = screen.part(None, [], 'popups::StoreMultiplePopup')
+        names = name if isinstance(name, tuple) else (name,)
+        row = screen.part(None, [screen.text('labelField', text) for text in names], f'c::{cls}', _isFocused=True, **fields)
+        with use_language('en'):
+            return format_ui_focus(screen.hit(row, window), prev_obs=screen.hit(row, window))
+
+    def test_a_group_can_be_opened_and_a_module_can_not(self):
+        group = {'_hasChildren': True, '_numChildNodes': 2, '_toggled': False}
+        self.assertEqual(self._said('Hardpoints', _expanded=False, **group), 'Hardpoints, 2 modules, not selected, collapsed')
+        laser = {'_hasChildren': False, '_numChildNodes': 0, '_expanded': False}
+        self.assertEqual(self._said('1G Pulse Laser', _toggled=False, **laser), '1G Pulse Laser, not selected')
+        self.assertEqual(self._said('1G Pulse Laser', _toggled=True, **laser), '1G Pulse Laser, selected')
+
+    def test_the_button_says_its_name_first(self):
+        self.assertEqual(reading.store_button(('0 modules selected', 'Store', '2/600'))[:2], ('Store', '0 modules selected'))
+        with use_language('en'):
+            self.assertEqual(reading.store_button(('1 module selected', 'Store', '2/600'))[2], 'storage 2 of 600')
+
+
 class StatTests(unittest.TestCase):
     PLANT, THRUSTERS = ('Mass: 2.50 t', 'Power capacity: 6.40MW'), ('Mass: 2.50 t', 'Power draw: 2.00MW')
 

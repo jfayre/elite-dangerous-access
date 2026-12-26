@@ -56,7 +56,7 @@ from native.scaleform.screens.options_controls import _peek_options_context
 from native.scaleform.screens.outfitting import _resolve_outfitting_section_context
 from native.scaleform.screens.outfitting_reading import (
     group_state, lines_or_note, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
-    stored_only, switch_state, with_mount, without_icons,
+    store_button, store_row, stored_only, switch_state, with_mount, without_icons,
 )
 from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
@@ -120,6 +120,7 @@ def _extract_focused_node_hit(
     extra_expanded: bool | None = None
     reader_lines: tuple[str, ...] = ()
     aside: str | None = None
+    can_open = True
 
     if is_text_input:
         texts, description, input_value, is_editing = _extract_text_input_context(
@@ -614,6 +615,10 @@ def _extract_focused_node_hit(
             texts = group_state(graph, short_cls, texts, ancestors, cache)
         if short_cls in ('ShopGroupButton', 'ShopCategoryItem'):
             texts = stored_only(graph, ancestors, texts, cache)
+        if short_cls == 'StorageTreeItemRenderer':
+            texts, can_open = store_row(graph, obj, texts, cache)
+        elif short_cls == 'StoreMultipleButton':
+            texts = store_button(texts)
         if short_cls == 'SwitchButton':
             texts = switch_state(graph, obj, texts, cache)
         reader_lines = lines_or_note(short_cls, reader_lines)
@@ -653,7 +658,7 @@ def _extract_focused_node_hit(
         toggled = toggled_raw if (toggleable is True or toggled_raw is True) else None
         if extra_toggled is not None:
             toggled = extra_toggled
-        expanded = states.get('_expanded')
+        expanded = states.get('_expanded') if can_open else None
         if extra_expanded is not None:
             expanded = extra_expanded
         if root_class == 'MapUIApp' and short_cls in ('LHSMenuButton', 'RHSMenuButton'):

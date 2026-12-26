@@ -12,13 +12,13 @@ import re
 import time
 from typing import Any, Callable
 
-from native.scaleform._i18n import _pick, _t
+from native.scaleform._i18n import _is_korean, _pick, _plural_en, _t
 from native.scaleform.dom import (
     _MODULE_CLASS_RE, _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node, _read_ref_or_child_text, _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import POPUP_LABELS, _short_class_name
-from native.scaleform.memory import _read_field_fast
+from native.scaleform.memory import _read_field_fast, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _children, _class_of
 
@@ -196,6 +196,30 @@ def popup_reading(graph: Any, ancestors: Ancestors, cache: UISessionCache | None
             what = _read_ref_or_child_text(graph, obj, part, label, cache) if label else _pick('잔액', 'Balance')
             lines.append(f'{what}: {amount}' if what else amount)
     return f'{title}, {module}', tuple(line for line in lines if line)
+
+
+def store_row(graph: Any, obj: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[tuple[str, ...], bool]:
+    """A row of Store Multiple with its tick box, and whether it is a group that can be opened.
+
+    A single module counts as collapsed in the game too, although there is nothing in it. A ticked row
+    gets 'selected' like any other control, so only the empty box needs a word here.
+    """
+    fields = _read_fields_fast(graph, obj, (
+        ('_hasChildren', 'boolean'), ('_numChildNodes', 'int32'), ('_toggled', 'boolean')), cache)
+    is_group, count = fields.get('_hasChildren') is not False, fields.get('_numChildNodes')
+    if is_group and type(count) is int and count > 0:
+        texts = (*texts, _t('모듈 {}개', '{}', count if _is_korean() else _plural_en(count, 'module')))
+    if fields.get('_toggled') is False:
+        texts = (*texts, _pick('선택 안 됨', 'not selected'))
+    return texts, is_group
+
+
+def store_button(texts: tuple[str, ...]) -> tuple[str, ...]:
+    """'0 modules selected', 'Store', '2/600' with the name of the button first."""
+    if len(texts) != 3 or not _PAGE_RE.match(texts[2]):
+        return texts
+    held = _PAGE_RE.match(texts[2])
+    return texts[1], texts[0], _t('보관함 {1} 중 {0}', 'storage {} of {}', held[1], held[2])
 
 
 def switch_state(graph: Any, obj: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
