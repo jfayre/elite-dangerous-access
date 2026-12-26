@@ -117,9 +117,9 @@ def _format_outfitting_badge_counts(
     if s_val is not None:
         tags.append(_t('보관 {}', '{} stored', s_val))
     if c_val is not None:
-        tags.append(_t('크레딧 {}', '{} for credits', c_val))
+        tags.append(_t('크레딧 {}', '{} available for credits', c_val))
     if m_val is not None:
-        tags.append(_t('머크 코인 {}', '{} for Merc Coins', m_val))
+        tags.append(_t('머크 코인 {}', '{} available for Merc Coin', m_val))
     return tuple(tags)
 
 

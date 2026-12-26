@@ -3298,7 +3298,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
             self.assertEqual(gh_ko['texts'], ('All modules', '보관 2', '크레딧 54', '머크 코인 24'))
         with use_language('en'):
             gh_en = _walk_focus_tree(gg, gnodes[0x01], root_class='Outfitting3App')
-            self.assertEqual(gh_en['texts'], ('All modules', '2 stored', '54 for credits', '24 for Merc Coins'))
+            self.assertEqual(gh_en['texts'], ('All modules', '2 stored', '54 available for credits', '24 available for Merc Coin'))
 
         # 2. ShopCategoryItem with AS3 count fields (and 0 stored omitted)
         cnodes = {
@@ -3329,7 +3329,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
             self.assertEqual(ch_ko['texts'], ('Cargo Racks', '크레딧 3', '머크 코인 2'))
         with use_language('en'):
             ch_en = _walk_focus_tree(cg, cnodes[0x10], root_class='Outfitting3App')
-            self.assertEqual(ch_en['texts'], ('Cargo Racks', '3 for credits', '2 for Merc Coins'))
+            self.assertEqual(ch_en['texts'], ('Cargo Racks', '3 available for credits', '2 available for Merc Coin'))
 
     def test_outfitting_verbosity_hides_stat_wall_on_normal_move_and_keeps_on_verbose_or_full_ko_en(self):
         from native.scaleform.models import UIFocusSnapshot

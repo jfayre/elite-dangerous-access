@@ -138,9 +138,9 @@ class ShopTests(unittest.TestCase):
             group = screen.hit(screen.group('Optional Internal', 'ShopGroupButton'), screen.shop, index=4)
         with use_language('en'):
             self.assertEqual(format_ui_focus(racks, prev_obs=slot),
-                             'Shop, Optional Internal, for class 1 slot, Cargo Racks, 3 for credits, row 1, column 1')
+                             'Shop, Optional Internal, for class 1 slot, Cargo Racks, 3 available for credits, row 1, column 1')
             self.assertEqual(format_ui_focus(hangars, prev_obs=racks),
-                             'Planetary Vehicle Hangars, 3 for credits, row 2, column 1')
+                             'Planetary Vehicle Hangars, 3 available for credits, row 2, column 1')
             # Leaving the tiles on the left must not sound like the list of slots.
             self.assertEqual(format_ui_focus(group, prev_obs=hangars), 'Shop groups, Optional Internal, open, item 5')
 

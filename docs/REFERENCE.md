@@ -156,7 +156,7 @@ Outfitting is where you change the parts of your ship, which the game calls modu
 3. A slot says its module first, such as "Power Plant (Loaned), 2E, class 2 slot, item 2". A free one says "Empty, class 1 slot, item 3". "Loaned" is on the free modules of the starter ship.
 4. Press `Space` on an empty slot to open the shop for it.
 
-**The shop:** You hear "Shop", the open group and the class of the slot you are filling. The kinds of modules are tiles in rows, so each one says its row and column. `Left Arrow` and `Right Arrow` move along a row, and `Up Arrow` and `Down Arrow` jump to another row. `Left Arrow` in the first column leaves the tiles for the groups of the shop, and `Right Arrow` goes back. "3 for credits" is the number of modules of that kind you can buy with credits.
+**The shop:** You hear "Shop", the open group and the class of the slot you are filling. The kinds of modules are tiles in rows, so each one says its row and column. `Left Arrow` and `Right Arrow` move along a row, and `Up Arrow` and `Down Arrow` jump to another row. `Left Arrow` in the first column leaves the tiles for the groups of the shop, and `Right Arrow` goes back. "3 available for credits" is the number of different modules of that kind the station sells for credits, including those that do not fit your slot. "Available for Merc Coin" counts those that cost Merc Coins, which are a separate currency.
 
 Press `Space` on a tile for its modules. Each says its class and grade, name, price, and whether it fits. `Space` on a module opens a window with **Buy and equip**, and nothing is bought until you press `Space` there.
 
