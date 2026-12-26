@@ -812,6 +812,12 @@ class ShipFeedbackTests(unittest.TestCase):
             'BuyItem': '$int_fuelscoop_size2_class5_name;', 'BuyPrice': 14200,
         })
         self.assertEqual(mod_buy[0].text, 'Fuel Scoop 2A 구매 및 장착 완료, 14,200 크레딧')
+        self.now += timedelta(seconds=1)
+        plant = self._emit('journal', 'ModuleBuy', {  # as recorded on 2026-12-26
+            'event': 'ModuleBuy', 'timestamp': self.now.isoformat(), 'BuyPrice': 5931,
+            'BuyItem': '$int_powerplant_size2_class2_name;', 'BuyItem_Localised': 'Power Plant',
+            'StoredItem': '$int_powerplant_size2_class1_name;', 'StoredItem_Localised': 'Power Plant'})
+        self.assertEqual(plant[0].text, '2D Power Plant 구매 및 장착 완료, 5,931 크레딧, 2E Power Plant 보관')
         for old, said in (({'StoredItem': 'x', 'StoredItem_Localised': 'Pulse Laser'}, 'Pulse Laser 보관'),
                           ({'SellItem': 'x', 'SellItem_Localised': 'Pulse Laser', 'SellPrice': 0}, 'Pulse Laser 판매 0 크레딧')):
             self.now += timedelta(seconds=1)

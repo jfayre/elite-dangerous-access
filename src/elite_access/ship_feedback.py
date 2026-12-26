@@ -52,6 +52,8 @@ def _humanize_enum_token(raw: str) -> str:
     out = ' '.join(w.lower() if w.isupper() and len(w) > 3 else w for w in words)
     return out[0].upper() + out[1:]
 
+_MODULE_SIZE_RE = re.compile(r'\bint_(?!buggybay|fighterbay)\w+?_size(\d)_class([1-5])')
+
 
 class ShipOperationFeedback:
     """Emit concise NVDA confirmations when discrete ship controls or states change."""
@@ -314,6 +316,20 @@ class ShipOperationFeedback:
             cleaned = raw_id.strip().strip('$').removesuffix('_name;').removesuffix(';')
             return format_module_label({'Item': cleaned, 'Slot': cleaned})
         return fallback if fallback is not None else pick('항목', 'item')
+
+    @classmethod
+    def _module_name(cls, data: Mapping[str, Any], key: str) -> str:
+        """'2D Power Plant', because the old and the new module often share their name.
+
+        The size and grade are in the game's own name for a module. Vehicle and fighter bays count their
+        grades in another way, and weapons do not have them there, so those keep the plain name.
+        """
+        name = cls._clean_item_name(data.get(f'{key}_Localised'), data.get(key), pick('모듈', 'module'))
+        found = _MODULE_SIZE_RE.search(str(data.get(key) or '').lower())
+        if found is None:
+            return name
+        grade = f'{found[1]}{"EDCBA"[int(found[2]) - 1]}'
+        return name if grade in name.split() else f'{grade} {name}'
 
     @staticmethod
     def _clean_sender(data: Mapping[str, Any]) -> str | None:
@@ -1534,25 +1550,23 @@ class ShipOperationFeedback:
                     text = pick('림펫 판매 완료', 'Sold limpets')
             messages.append(self.engine.make_message(text, FOCUS, 'ship:drones', scope='journal_event'))
         elif event == 'ModuleBuy' and verbosity != 'quiet':
-            mod = self._clean_item_name(data.get('BuyItem_Localised'), data.get('BuyItem'), pick('모듈', 'module'))
+            mod = self._module_name(data, 'BuyItem')
             price = data.get('BuyPrice')
             price_s = f', {format_credits(int(round(price)))}' if isinstance(price, (int, float)) and price > 0 else ''
             # What happened to the module that was in the slot before.
             old_stored, old_sold = (data.get(f'{key}_Localised') or data.get(key) for key in ('StoredItem', 'SellItem'))
             if old_stored:
-                price_s += t(', {mod} 보관', ', {mod} stored', mod=self._clean_item_name(
-                    data.get('StoredItem_Localised'), data.get('StoredItem'), pick('모듈', 'module')))
+                price_s += t(', {mod} 보관', ', {mod} stored', mod=self._module_name(data, 'StoredItem'))
             elif old_sold:
                 got = data.get('SellPrice')
-                price_s += t(', {mod} 판매 {credits}', ', {mod} sold for {credits}', mod=self._clean_item_name(
-                    data.get('SellItem_Localised'), data.get('SellItem'), pick('모듈', 'module')),
+                price_s += t(', {mod} 판매 {credits}', ', {mod} sold for {credits}', mod=self._module_name(data, 'SellItem'),
                     credits=format_credits(int(round(got)) if isinstance(got, (int, float)) else 0))
             messages.append(self.engine.make_message(
                 t('{mod} 구매 및 장착 완료{price}', 'Bought and fitted {mod}{price}', mod=mod, price=price_s),
                 FOCUS, 'ship:module_buy', scope='journal_event',
             ))
         elif event == 'ModuleSell' and verbosity != 'quiet':
-            mod = self._clean_item_name(data.get('SellItem_Localised'), data.get('SellItem'), pick('모듈', 'module'))
+            mod = self._module_name(data, 'SellItem')
             price = data.get('SellPrice')
             price_s = f', {format_credits(int(round(price)))}' if isinstance(price, (int, float)) and price > 0 else ''
             messages.append(self.engine.make_message(
@@ -1560,19 +1574,19 @@ class ShipOperationFeedback:
                 FOCUS, 'ship:module_sell', scope='journal_event',
             ))
         elif event == 'ModuleStore' and verbosity != 'quiet':
-            mod = self._clean_item_name(data.get('StoredItem_Localised'), data.get('StoredItem'), pick('모듈', 'module'))
+            mod = self._module_name(data, 'StoredItem')
             messages.append(self.engine.make_message(
                 t('{mod} 보관 완료', 'Stored {mod}', mod=mod),
                 FOCUS, 'ship:module_store', scope='journal_event',
             ))
         elif event == 'ModuleRetrieve' and verbosity != 'quiet':
-            mod = self._clean_item_name(data.get('RetrievedItem_Localised'), data.get('RetrievedItem'), pick('모듈', 'module'))
+            mod = self._module_name(data, 'RetrievedItem')
             messages.append(self.engine.make_message(
                 t('{mod} 회수 및 장착 완료', 'Retrieved and fitted {mod}', mod=mod),
                 FOCUS, 'ship:module_retrieve', scope='journal_event',
             ))
         elif event == 'ModuleSwap' and verbosity != 'quiet':
-            mod = self._clean_item_name(data.get('FromItem_Localised'), data.get('FromItem'), pick('모듈', 'module'))
+            mod = self._module_name(data, 'FromItem')
             messages.append(self.engine.make_message(
                 t('{mod} 슬롯 교체 완료', 'Swapped {mod} slot', mod=mod),
                 FOCUS, 'ship:module_swap', scope='journal_event',
