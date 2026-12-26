@@ -37,7 +37,7 @@ from native.scaleform.screens.cockpit_panels import (
     _peek_landing_popup_context, _peek_role_panel_screen_title,
 )
 from native.scaleform.screens.codex_discoveries import discoveries
-from native.scaleform.screens.codex_reading import empty_archive, session_log, stats_lines
+from native.scaleform.screens.codex_reading import codex_article, codex_topic, session_log, stats_lines
 from native.scaleform.screens.death_rebuy import _peek_death_insurance_context
 from native.scaleform.screens.location_details import _peek_location_details_focus
 from native.scaleform.screens.map_panels import _peek_map_button_details, _peek_map_rhs_summary
@@ -302,7 +302,8 @@ def _extract_focused_node_hit(
             graph, node, short_cls, ancestors, section_label, texts, description, cache,
         )
         found = (session_log(graph, obj, short_cls, ancestors, texts, cache)
-                 or empty_archive(graph, short_cls, ancestors, texts, cache))
+                 or codex_article(graph, short_cls, ancestors, texts, cache)
+                 or codex_topic(graph, short_cls, ancestors, texts, cache))
         texts, reader_lines = found or (texts, stats_lines(graph, short_cls, ancestors, texts, cache))
         discovery = discoveries(graph, node, obj, short_cls, ancestors, texts, popup_label, cache)
         if discovery is not None:
@@ -642,6 +643,8 @@ def _extract_focused_node_hit(
 
     if focused_index is None and ancestors:
         focused_index = _resolve_scrolling_list_index(graph, node, short_cls, ancestors, cache)
+    if root_class == 'CodexApp' and short_cls in ('Button', 'TextArea'):
+        focused_index = None  # beside a list of topics, not in it
 
     if is_text_input or is_wait_state or texts or has_ctrl_fallback or short_cls not in ('Box', 'VBox', 'HBox', 'Canvas'):
         if short_cls == 'LocationRow':
@@ -674,7 +677,7 @@ def _extract_focused_node_hit(
         if extra_toggled is not None:
             toggled = extra_toggled
         if short_cls == 'SessionLogMainEntry' or (root_class == 'CodexApp' and short_cls == 'DropDownButton') or (
-                short_cls == 'ArticleToggleButton' and _find_ancestor(ancestors, classes=('StatsScreen', 'ArchiveScreen'))):
+                short_cls == 'ArticleToggleButton' and _find_ancestor(ancestors, classes=('StatsScreen', 'ArchiveScreen', 'ArticleScreen'))):
             toggled = None  # those two say 'open' instead, and every group of the others would be called selected
         expanded = states.get('_expanded') if can_open else None
         if extra_expanded is not None:

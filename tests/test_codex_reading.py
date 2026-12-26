@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
-from native.scaleform.screens.codex_reading import empty_archive, session_log, stats_lines
+from native.scaleform.screens.codex_reading import codex_article, codex_topic, session_log, stats_lines
 from scaleform_tree import Tree
 
 
@@ -95,26 +95,72 @@ class SessionLogTests(unittest.TestCase):
         self.assertIsNone(session_log(self.log, None, 'VBox', (), ('Text',), None))
 
 
-class ArchiveTests(unittest.TestCase):
-    NOTE = 'There are no entries to display.'
+class _Pages(Tree):
+    """The layout of an article: titles on the left and a page of texts and pictures beside them."""
+
+    def around(self, part, *names):
+        for name in names:
+            part = self.part(name, [self.part(None, [part])], 'x::VBox')
+        return part
+
+    def article(self, *rows, screen='ArticleScreen', empty=False, page=None):
+        box = self.part(None, [self.part(None, rows)], 'x::Box')
+        main = self.part('mainContent', [self.part(None, [box])], 'x::VDataPane')
+        warning = self.part('missingDataWarning', [self.text(None, 'There are no entries to display.')], visible=empty)
+        pages = self.part('pageLabel', [self.text(None, page or '0/0')], visible=page is not None)
+        content = self.part('contentContainer', [self.part(None, [self.around(main, None), warning, pages])], 'x::Canvas')
+        menu = self.part('menu', [self.text('labelField', 'Introduction')])
+        self.screen = self.around(self.part(None, [menu, content]), None, None)
+        self.name = f'screens::{screen}'
+        return self
+
+    def row(self, cls, *texts):
+        return self.part(None, [self.part(None, [self.text(None, text) for text in texts])], f'x::{cls}')
+
+    def read(self, short_cls, *texts, reader=codex_article):
+        return reader(self, short_cls, ((self.screen, self.name),), texts, None)
+
+
+class CodexArticleTests(unittest.TestCase):
+    EMPTY = 'There are no entries to display.'
 
     def setUp(self):
-        self.tree = Tree()
+        self.enterContext(use_language('en'))
+        self.pages = _Pages()
+        row = self.pages.row
+        self.rows = (row('TitleInfoItem', 'Essential Equipment'), row('ImageSectionItemRenderer', 'MINING LASER', 'REFINERY'),
+                     row('TextSectionItemRenderer', 'MINING LASER\rHardpoint'),
+                     row('TextSectionItemRenderer', 'Carves out resources. Analysis mode must be activated.'))
+        self.lines = ('Picture: MINING LASER, REFINERY', 'MINING LASER', 'Hardpoint', 'Carves out resources.',
+                      'Analysis mode must be activated.')
 
-    def read(self, short_cls, *texts, empty=True):
-        warning = self.tree.part('missingDataWarning', [self.tree.part(None, [self.tree.text('textField', self.NOTE)])], visible=empty)
-        page = self.tree.part('contentContainer', [self.tree.part(None, [warning])])
-        menu = self.tree.part('menu', [self.tree.text('labelField', 'Thargoid')])
-        screen = self.tree.part(None, [self.tree.part(None, [self.tree.part(None, [self.tree.part(None, [menu, page])])])], 'screens::ArchiveScreen')
-        return empty_archive(self.tree, short_cls, ((screen, 'screens::ArchiveScreen'),), texts, None)
+    def test_a_title_is_short_and_the_arrows_read_its_text(self):
+        self.assertEqual(self.pages.article(*self.rows).read('ArticleToggleButton', 'Essential Equipment'),
+                         (('Essential Equipment',), self.lines))
 
-    def test_an_empty_group(self):
-        self.assertEqual(self.read('ArticleToggleButton', 'Thargoid'), (('Thargoid',), (self.NOTE,)))
-        self.assertEqual(self.read('Box'), ((self.NOTE,), (self.NOTE,)))
+    def test_the_page_reads_in_one_go(self):
+        texts, lines = self.pages.article(*self.rows).read('Box')
+        self.assertEqual((texts, lines), (
+            ('Essential Equipment', 'Picture: MINING LASER, REFINERY. MINING LASER. Hardpoint. Carves out resources. '
+             'Analysis mode must be activated.'), self.lines))
 
-    def test_a_group_with_entries_is_left_alone(self):
-        self.assertEqual(self.read('ArticleToggleButton', 'Thargoid', empty=False), (('Thargoid',), ()))
-        self.assertIsNone(self.read('Box', empty=False))
+    def test_one_page_of_several_says_so(self):
+        self.assertEqual(self.pages.article(*self.rows, page='1/3').read('Box')[1][-1], 'Page 1/3')
+
+    def test_an_empty_group_of_the_archive(self):
+        pages = self.pages.article(screen='ArchiveScreen', empty=True)
+        self.assertEqual(pages.read('ArticleToggleButton', 'Thargoid'), (('Thargoid',), (self.EMPTY,)))
+        self.assertEqual(pages.read('Box'), ((self.EMPTY,), (self.EMPTY,)))
+
+    def test_a_topic_reads_what_it_is_about(self):
+        tree = self.pages
+        about = tree.part('contentContainer', [tree.part(None, [
+            tree.part('sectionLabel', [tree.text(None, 'Settlements')]),
+            tree.part('subSectionDescription', [tree.text(None, 'A guide to settlements.')])])])
+        tree.screen, tree.name = tree.around(tree.part(None, [tree.part('grid'), about]), None), 'screens::GuideSubjectScreen'
+        self.assertEqual(tree.read('GuideSubCategoryButton', 'Odyssey Content', 'Settlements', reader=codex_topic),
+                         (('Settlements', 'Odyssey Content'), ('A guide to settlements.',)))
+        self.assertEqual(tree.read('GuideSubCategoryButton', 'Maps', reader=codex_topic), (('Maps',), ('No text shown yet',)))
 
 
 if __name__ == '__main__':

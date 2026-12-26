@@ -1139,7 +1139,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
             0x13: _n(0x13, 'p2', kind='text'),
         }
         aobjs = {
-            0x10: _o(0x10, 'screens::ArticleScreen', values={'_isChildFocused': True}),
+            0x10: _o(0x10, 'screens::DiscoveryArticleScreen', values={'_isChildFocused': True}),
             0x11: _o(0x11, 'core.components::ScrollPane', values={'_isFocused': True}),
         }
         ag = _FakeGraph(

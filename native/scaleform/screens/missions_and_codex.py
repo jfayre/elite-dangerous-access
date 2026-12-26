@@ -326,8 +326,8 @@ def _peek_codex_context(
                 description = sg_desc
             return section_label, texts, description
 
-    # 4. ArticleScreen / DiscoveryArticleScreen / ArchiveScreen (SectionedScreen) mainContent paragraphs
-    sec = _find_ancestor(ancestors, classes=('ArticleScreen', 'DiscoveryArticleScreen', 'ArchiveScreen', 'SectionedScreen'))
+    # 4. DiscoveryArticleScreen (SectionedScreen) mainContent paragraphs
+    sec = _find_ancestor(ancestors, classes=('DiscoveryArticleScreen', 'SectionedScreen'))
     if sec is not None:
         sec_node, _ = sec
         sec_obj = _safe_from_display(graph, sec_node)

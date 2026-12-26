@@ -128,6 +128,8 @@ In the Shipyard they read what the screen shows about the ship you are on. You h
 
 In the Codex, **Commander** and then **Stats** has 14 groups, such as **Balance** and **Combat**. The same keys read the numbers of the group you are on. **Session Log** is a list of what you did. `Space` opens an entry, and the mod says "open" on it. The same keys then read its details, which are also one step to the right. They stay on that entry until you open another one.
 
+The **Knowledge Base** and the **Pilot's Handbook** are lists of topics, and each topic opens a list of articles. On a topic the same keys say what it is about, and on an article they read its text one sentence at a time. `Right Arrow` goes to the text and reads all of it in one go. One step further is **Play**, which starts the game's own audio for the article.
+
 **Discoveries** in the Codex has three kinds of discoveries on one side and a map of the regions of the galaxy on the other. "Confirmed" and "reported" are the words of the game for its two counts. On the map you hear the name of the region, "your location" where you are now, and "selected" on the region that the counts belong to. `Space` selects a region and takes you to its counts, which begin with its name. When a window about one kind of star or planet is open, each variety is a row, and the same keys read its facts, such as where it was reported.
 
 At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
