@@ -7,8 +7,13 @@ import unittest
 from elite_access.i18n import use_language
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens.mission_depot import _read_depot_nums_batch
-from native.scaleform.screens.missions_and_codex import _peek_mission_board_context
+from native.scaleform.screens.missions_and_codex import mission_context
 from native.scaleform.screens.widgets import _read_numeric_stepper_texts
+from reader_calls import read
+
+def _mission_context(graph, node, short_cls, ancestors, texts, description, cache):
+    reading = read(mission_context, graph, node, short_cls, ancestors, texts, description=description, cache=cache)
+    return reading.texts, reading.description
 
 
 class _FakeMenu:
@@ -74,13 +79,13 @@ class MissionDepotReadingTests(unittest.TestCase):
         )
         corrupt_dom = ('Deliver Items', 'Items Delivering', 'Items Remaining in cargo', '23', '7/', '27')
         with use_language('en'):
-            txts, desc = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
+            txts, desc = _mission_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
             self.assertEqual(txts, ('Deliver Items', 'Items Delivering 2 / 3', 'Items Remaining in Cargo 3'))
             self.assertEqual(desc, 'Hand in mission cargo.')
             for bad in ('23', '7/', '27'):
                 self.assertNotIn(bad, txts)
         with use_language('ko'):
-            txts_ko, _ = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
+            txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
             self.assertEqual(txts_ko, ('Deliver Items', '납품 수량 2 / 3', '화물칸 잔여 3'))
 
     def test_pickup_button_pairs_collecting_depot_and_cargo_space(self) -> None:
@@ -101,10 +106,10 @@ class MissionDepotReadingTests(unittest.TestCase):
             },
         )
         with use_language('en'):
-            txts, _ = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), ('Collect Items',), None, None)
+            txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Collect Items',), None, None)
             self.assertEqual(txts, ('Collect Items', 'Items Collecting 4 / 10', 'Items in Depot 10', 'Cargo Space 16'))
         with use_language('ko'):
-            txts_ko, _ = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), ('Collect Items',), None, None)
+            txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Collect Items',), None, None)
             self.assertEqual(txts_ko, ('Collect Items', '수령 수량 4 / 10', '창고 잔여 10', '남은 화물칸 16'))
 
     def test_delivery_button_fails_closed_when_as3_numbers_missing(self) -> None:
@@ -115,7 +120,7 @@ class MissionDepotReadingTests(unittest.TestCase):
             values={},
         )
         dom = ('Deliver Items', '3')
-        txts, desc = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), dom, 'desc', None)
+        txts, desc = _mission_context(graph, mdb, 'MissionDepotButton', (), dom, 'desc', None)
         self.assertEqual(txts, dom)
         self.assertEqual(desc, 'desc')
 
@@ -132,11 +137,11 @@ class MissionDepotReadingTests(unittest.TestCase):
             },
         )
         with use_language('en'):
-            txts_en, _ = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Items',), None, None)
+            txts_en, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Items',), None, None)
             self.assertEqual(txts_en, ('Deliver Items', 'Items Remaining in Cargo 3'))
             self.assertFalse(any('Items Delivering' in t for t in txts_en))
         with use_language('ko'):
-            txts_ko, _ = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Items',), None, None)
+            txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Items',), None, None)
             self.assertEqual(txts_ko, ('Deliver Items', '화물칸 잔여 3'))
             self.assertFalse(any('납품 수량' in t for t in txts_ko))
 
@@ -154,7 +159,7 @@ class MissionDepotReadingTests(unittest.TestCase):
         dom = ('Deliver Items', 'raw')
         for lang in ('en', 'ko'):
             with self.subTest(lang=lang), use_language(lang):
-                txts, desc = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), dom, 'd', None)
+                txts, desc = _mission_context(graph, mdb, 'MissionDepotButton', (), dom, 'd', None)
                 self.assertEqual(txts, dom)
                 self.assertEqual(desc, 'd')
 
@@ -173,7 +178,7 @@ class MissionDepotReadingTests(unittest.TestCase):
         dom = ('Collect Items', '10')
         for lang in ('en', 'ko'):
             with self.subTest(lang=lang), use_language(lang):
-                txts, desc = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), dom, 'desc', None)
+                txts, desc = _mission_context(graph, mdb, 'MissionDepotButton', (), dom, 'desc', None)
                 self.assertEqual(txts, dom)
                 self.assertEqual(desc, 'desc')
 
@@ -211,13 +216,13 @@ class MissionDepotReadingTests(unittest.TestCase):
         ancestors = ((mdb, 'components.NewMissionBoard.components::MissionDepotButton'),)
         for lang in ('ko', 'en'):
             with self.subTest(lang=lang), use_language(lang):
-                txts, _ = _peek_mission_board_context(
+                txts, _ = _mission_context(
                     graph, confirm, 'Button', ancestors, ('Confirm', '61.0/744.0'), None, None,
                 )
                 self.assertEqual(txts, ('Confirm', '66 / 744'))
                 self.assertNotIn('61.0/744.0', txts)
 
-                comma_txts, _ = _peek_mission_board_context(
+                comma_txts, _ = _mission_context(
                     graph, confirm, 'Button', ancestors, ('Confirm', '1,000/2,000'), None, None,
                 )
                 self.assertEqual(comma_txts, ('Confirm', '66 / 744'))
@@ -253,7 +258,7 @@ class MissionDepotReadingTests(unittest.TestCase):
         )
         for lang, expected_title in (('en', 'Deliver Items'), ('ko', 'Deliver Items')):
             with self.subTest(lang=lang), use_language(lang):
-                txts, _ = _peek_mission_board_context(
+                txts, _ = _mission_context(
                     graph, mdb, 'MissionDepotButton', (), ('2 / 3', '/', 'Deliver Items'), None, None,
                 )
                 self.assertEqual(txts[0], expected_title)
@@ -337,7 +342,7 @@ class MissionDepotReadingTests(unittest.TestCase):
         cache = UISessionCache()
         mdb = _node(0x10, 'mainButton')
         with use_language('en'):
-            txts, _ = _peek_mission_board_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Cargo',), None, cache)
+            txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Cargo',), None, cache)
             self.assertEqual(txts, ('Deliver Cargo', 'Items Delivering 2 / 4', 'Items Remaining in Cargo 5'))
         self.assertGreaterEqual(graph.io.read_many_calls, 3)
 
@@ -358,13 +363,13 @@ class MissionDepotReadingTests(unittest.TestCase):
             },
         )
         ancestors = ((mdb, 'components.NewMissionBoard.components::MissionDepotButton'),)
-        txts, _ = _peek_mission_board_context(
+        txts, _ = _mission_context(
             graph, confirm, 'Button', ancestors, ('Confirm', '1.0/3.0'), None, None,
         )
         self.assertEqual(txts, ('Confirm', '2 / 3'))
         self.assertNotIn('1.0/3.0', txts)
 
-        cancel_txts, _ = _peek_mission_board_context(
+        cancel_txts, _ = _mission_context(
             graph, cancel, 'Button', ancestors, ('Cancel',), None, None,
         )
         self.assertEqual(cancel_txts, ('Cancel',))

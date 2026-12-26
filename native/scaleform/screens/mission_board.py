@@ -14,7 +14,9 @@ from native.scaleform._i18n import _pick
 from native.scaleform.dom import _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _safe_from_display
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _find_class
+from native.scaleform.screens.missions_and_codex import _MISSION_DETAILS_CLASSES
 
 _DETAILS_FIELDS = ('missionDetails', 'passengerMissionDetails')
 _LIST_CLASSES = frozenset({'MissionListButton', 'MissionCategoryButton', 'MissionContactFilter'})
@@ -130,3 +132,18 @@ def mission_page_lines(
             cache.mission_page = (details['address'], now, lines, settled)
         return lines
     return ()
+
+
+def mission_board(focus: Focus, reading: Reading) -> None:
+    """A row of the list, or the page of the open mission. Runs after mission_context."""
+    if reading.is_wait_state:
+        return
+    graph, ancestors, short_cls = focus.graph, focus.ancestors, focus.short_cls
+    if short_cls == 'MissionListButton':
+        reading.texts = mission_row_texts(graph, focus.node, reading.texts, focus.cache)
+    elif short_cls == 'ScrollPane' and _find_ancestor(ancestors, classes=('FactionInformationPanel',)):
+        reading.texts = contact_texts(reading.texts)
+    on_briefing = short_cls == 'Box' and _find_ancestor(ancestors, classes=tuple(_MISSION_DETAILS_CLASSES)) is not None
+    reading.lines = mission_page_lines(graph, short_cls, ancestors, focus.cache, fresh=on_briefing)
+    if on_briefing and reading.lines:
+        reading.texts, reading.description = tuple(line.rstrip('.') for line in reading.lines), None

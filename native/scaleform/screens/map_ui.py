@@ -37,6 +37,7 @@ from native.scaleform.memory import (
     _safe_short_class_name,
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.resources import (
     _read_registered_resources_fast,
     _read_resource_chain_fast,
@@ -48,26 +49,90 @@ from native.scaleform.screens.map_panels import (
     _MAP_LHS_PANEL_CLASSES,
     _MAP_POPUP_CLASSES,
     _find_visible_viewstack_child,
+    _peek_map_button_details,
+    _peek_map_rhs_summary,
     _read_lhs_header_texts,
 )
 from native.ui_scheduler_discovery import read_ui_scheduler_components
 
 
-def _peek_map_ui_context(
-    graph: DiscoveryPacket,
-    node: dict,
-    obj: dict | None,
-    short_cls: str,
-    ancestors: tuple[tuple[dict, str | None], ...],
-    section_label: str | None,
-    popup_label: str | None,
-    texts: tuple[str, ...],
-    description: str | None,
-    cache: UISessionCache | None,
-) -> tuple[str | None, str | None, tuple[str, ...], str | None]:
+_MAP_POPUP_NAMES: tuple[str, ...] = (
+    'addPopup',
+    'bookmarkMangementPopup',
+    'bookmarkManagementPopup',
+    'colonisationManagementPopup',
+    'constructionPopup',
+    'operationsLoadingScreenPopup',
+    'invitePopup',
+)
+
+
+def _has_context(focus: Focus) -> bool:
+    """Whether something around the item can add to it: a list of results, a small window, a slider or a panel."""
+    node_name, short_cls, ancestors = focus.name, focus.short_cls, focus.ancestors
+    if node_name in (
+        'bonusResultButton', 'searchResultsList', 'searchField', 'minSlider', 'maxSlider',
+        'panelsViewStack', 'bookmarkList',
+    ):
+        return True
+    if short_cls in ('SearchResultButton', 'BookmarkListPanelComponent', 'ViewStack'):
+        return True
+    if _find_ancestor(ancestors, classes=tuple(_MAP_POPUP_CLASSES), names=_MAP_POPUP_NAMES) is not None:
+        return True
+    if node_name in ('cargoMassSlider', 'jumpRouteFSDBoostSlider', 'localButton', 'destinationButton'):
+        if _find_ancestor(ancestors, classes=('GMRouteSettingsComponent',)) is not None:
+            return True
+    if short_cls not in ('LHSMenuButton', 'RHSMenuButton', 'SearchResultButton') and node_name != 'bonusResultButton':
+        for _anc_node, anc_cls in reversed(ancestors):
+            anc_short = _short_class_name(anc_cls)
+            if anc_short in _MAP_LHS_PANEL_CLASSES or anc_short.endswith('ComponentRHS'):
+                return True
+    return False
+
+
+def map_screen(focus: Focus, reading: Reading) -> None:
+    """The Galaxy Map, the System Map and the Orrery: icons get a name, and items what stands around them."""
+    graph, short_cls = focus.graph, focus.short_cls
+    if focus.name == 'nextButton' and not reading.texts:
+        reading.texts = ('Next search result',)
+    elif focus.name == 'searchField' and not reading.texts:
+        reading.texts = (_pick('검색창 비어 있음', 'Search field empty'),)
+    elif short_cls in ('LHSMenuButton', 'RHSMenuButton') and all(text.isdigit() for text in reading.texts):
+        toggled = _read_field_fast(graph, focus.obj, '_toggled', 'boolean', focus.cache)
+        texts, description = _peek_map_button_details(
+            graph, focus.ancestors, short_cls, toggled, focus.cache, btn_obj=focus.obj)
+        if texts:
+            reading.texts = texts + tuple(number for number in reading.texts if number not in texts)
+            reading.description = reading.description or description
+    elif not reading.texts and short_cls in ('VBox', 'Box', 'ScrollPane'):
+        texts, description = _peek_map_rhs_summary(graph, focus.ancestors)
+        if texts:
+            reading.texts = texts
+            reading.description = reading.description or description
+    if _has_context(focus):
+        map_context(focus, reading)
+        if reading.popup_label is None:
+            map_bookmarks(focus, reading)
+
+
+def map_drawer(focus: Focus, reading: Reading) -> None:
+    """A button of a drawer counts as toggled only to show which menu is open.
+
+    The outer list allows more than one and toggles as soon as the focus comes, before Space opens the menu.
+    """
+    if focus.short_cls in ('LHSMenuButton', 'RHSMenuButton'):
+        reading.toggled = None
+        outer = _find_ancestor(focus.ancestors, classes=('MenuButtonsAndPanelListComponent',),
+                               names=('menuButtonsList', 'menuBtnsLevel1'))
+        if reading.states.get('_toggled') is True and outer is None:
+            reading.expanded = True
+
+
+def map_context(focus: Focus, reading: Reading) -> None:
     """Enrich MapUIApp controls with open drawer section labels, route slider/button labels, search hints, and popups."""
+    graph, node, short_cls, ancestors, cache = focus.graph, focus.node, focus.short_cls, focus.ancestors, focus.cache
     node_name = node.get('name') or ''
-    merged = list(texts)
+    merged = list(reading.texts)
     desc_parts: list[str] = []
 
     def _add_desc(val: str | None) -> None:
@@ -94,8 +159,8 @@ def _peek_map_ui_context(
         p_short = _short_class_name(p_cls)
         p_name = p_node.get('name') or ''
         p_obj = _safe_from_display(graph, p_node)
-        if not popup_label:
-            popup_label = POPUP_LABELS.get(p_short) or POPUP_LABELS.get(p_name)
+        if not reading.popup_label:
+            reading.popup_label = POPUP_LABELS.get(p_short) or POPUP_LABELS.get(p_name)
 
         if p_short == 'BookmarkAddPopup' or p_name == 'addPopup':
             loc_obj, loc_node = _read_ref_or_child_node(graph, p_obj, p_node, 'locationDetails', cache, max_depth=2)
@@ -158,13 +223,14 @@ def _peek_map_ui_context(
             for ifld in ('title', 'pageLabel', 'noCommandersLabel'):
                 _add_desc(_read_ref_or_child_text(graph, p_obj, p_node, ifld, cache, max_depth=2))
 
-        return section_label, popup_label, tuple(merged), _merge_desc(description, desc_parts)
+        reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, desc_parts)
+        return
 
     # 2. Search results vs search field inside GMNameSearchComponent.
     if short_cls == 'SearchResultButton' or node_name == 'bonusResultButton':
-        section_label = 'Search Results'
+        reading.section_label = 'Search Results'
     elif node_name == 'searchResultsList':
-        section_label = 'Search Results'
+        reading.section_label = 'Search Results'
         if not merged:
             merged.append(_pick('검색 결과 없음', 'No search results'))
     elif node_name == 'searchField':
@@ -182,7 +248,7 @@ def _peek_map_ui_context(
                 anc_obj = _safe_from_display(graph, anc_node)
                 hdr = _read_lhs_header_texts(graph, anc_obj, anc_node, cache, prefer_main=False)
                 if hdr:
-                    section_label = hdr[0]
+                    reading.section_label = hdr[0]
                 break
 
     # 4. GMRouteSettingsComponent: label Cargo Mass / FSD Boost NavSliders and local/destination buttons.
@@ -229,7 +295,7 @@ def _peek_map_ui_context(
         if not merged or merged[0].casefold() != mm_lbl.casefold():
             merged.insert(0, mm_lbl)
 
-    return section_label, popup_label, tuple(merged), _merge_desc(description, desc_parts)
+    reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, desc_parts)
 
 
 _BOOKMARK_CONTAINER_CLASSES = frozenset({'BookmarkListPanelComponent', 'ViewStack'})
@@ -308,20 +374,16 @@ def _count_visible_bookmark_rows(
     return fb_count, fb_truncated
 
 
-def _peek_map_bookmark_panel_state(
-    graph: DiscoveryPacket, node: dict, obj: dict | None, short_cls: str,
-    ancestors: tuple[tuple[dict, str | None], ...], section_label: str | None,
-    texts: tuple[str, ...], description: str | None, cache: UISessionCache | None,
-    *, prefer_bookmark_summary: bool = False,
-) -> tuple[str | None, tuple[str, ...], str | None, bool]:
+def map_bookmarks(focus: Focus, reading: Reading) -> None:
     """Read BookmarkListPanelComponent state when focus sits on its container during hydration."""
+    graph, node, obj, short_cls, ancestors, cache = focus.graph, focus.node, focus.obj, focus.short_cls, focus.ancestors, focus.cache
     node_name = node.get('name') or ''
     if not (
         short_cls in _BOOKMARK_CONTAINER_CLASSES
         or node_name in ('panelsViewStack', 'bookmarkList')
         or (short_cls == 'VMenu' and node_name == '')
     ):
-        return section_label, texts, description, False
+        return
 
     bm_obj: dict | None = None
     bm_node: dict | None = None
@@ -355,13 +417,12 @@ def _peek_map_bookmark_panel_state(
                         bm_obj, bm_node, list_node = c_obj, c_node, cand_node
 
     if bm_node is None and list_node is None:
-        return section_label, texts, description, False
-    if (bm_obj is not None or bm_node is not None) and (not section_label or section_label == 'Left panel'):
+        return
+    if (bm_obj is not None or bm_node is not None) and (not reading.section_label or reading.section_label == 'Left panel'):
         hdr = _read_lhs_header_texts(graph, bm_obj, bm_node, cache, prefer_main=False)
         if hdr:
-            section_label = hdr[0]
+            reading.section_label = hdr[0]
 
-    can_replace = (not texts) or prefer_bookmark_summary
     if bm_obj is not None or bm_node is not None:
         empty_obj, empty_node = _read_ref_or_child_node(graph, bm_obj, bm_node, 'emptyState', cache, max_depth=2)
         empty_hidden = (
@@ -384,26 +445,20 @@ def _peek_map_bookmark_panel_state(
                 raw_empty, _ = _order_and_clean_texts(_collect_named_texts(graph, empty_node, max_nodes=16))
                 empty_parts.extend(p for p in raw_empty if p not in empty_parts)
             if empty_parts:
-                return section_label, (tuple(empty_parts) if can_replace else texts), description, False
+                reading.texts = tuple(empty_parts)
+                return
 
     if list_node is None and (bm_obj is not None or bm_node is not None):
         _, list_node = _read_ref_or_child_node(graph, bm_obj, bm_node, 'bookmarkList', cache, max_depth=2)
     count, truncated = _count_visible_bookmark_rows(graph, list_node, cache, max_nodes=48, max_depth=3)
     if count > 0:
-        if not can_replace:
-            return section_label, texts, description, False
         if truncated:
-            return (
-                section_label,
-                (_pick(f'북마크 {count}개 이상, 아래 키로 선택', f'{count}+ bookmarks, press Down to select'),),
-                description,
-                False,
-            )
+            reading.texts = (_pick(f'북마크 {count}개 이상, 아래 키로 선택', f'{count}+ bookmarks, press Down to select'),)
+            return
         en_cue = '1 bookmark, press Down to select' if count == 1 else f'{count} bookmarks, press Down to select'
-        return section_label, (_pick(f'북마크 {count}개, 아래 키로 선택', en_cue),), description, False
-    if can_replace:
-        return section_label, (), description, True
-    return section_label, texts, description, False
+        reading.texts = (_pick(f'북마크 {count}개, 아래 키로 선택', en_cue),)
+        return
+    reading.texts, reading.is_wait_state = (), True
 
 
 def _read_map_route_summary(

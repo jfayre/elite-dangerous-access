@@ -13,6 +13,7 @@ from native.scaleform.cuts import note_limit, spoken_part
 from native.scaleform.dom import _find_ancestor, _find_visible_child
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _children
 from native.scaleform.screens.map_powerplay import powerplay_lines, powerplay_parts
 from native.scaleform.screens.outfitting_reading import panel_details
@@ -21,8 +22,6 @@ from native.scaleform.screens.outfitting_reading import panel_details
 _SKIPPED = frozenset({'discoveryButton', 'vScrollbar', 'hScrollbar', 'focusIndicator', 'background'})
 _MAX_PARTS = 700  # a card of a system has about 180
 _SPOKEN_FACTS = 8
-
-Ancestors = tuple[tuple[dict, str | None], ...]
 
 
 def _card_texts(graph: Any, card: dict) -> list[tuple[str, str]]:
@@ -84,14 +83,15 @@ def spoken_card(graph: Any, card: dict | None, cache: UISessionCache | None = No
     return spoken_part(graph, card_lines(graph, card, cache), _SPOKEN_FACTS)
 
 
-def tab_lines(graph: Any, ancestors: Ancestors, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
+def map_card(focus: Focus, reading: Reading) -> None:
     """The open card, for the arrows, while the focus is on the buttons beside it."""
-    side = _find_ancestor(ancestors, names=('rightHandPanel',))
+    side = _find_ancestor(focus.ancestors, names=('rightHandPanel',)) if focus.short_cls == 'RHSMenuButton' else None
     if side is None:
-        return ()
+        return
 
     def read() -> dict[str, Any]:
-        return {'lines': card_lines(graph, _find_visible_child(graph, side[0], ('panelsContainer',), max_depth=4), cache)}
+        card = _find_visible_child(focus.graph, side[0], ('panelsContainer',), max_depth=4)
+        return {'lines': card_lines(focus.graph, card, focus.cache)}
 
-    page = panel_details(cache, ('map_card', texts), quick=dict, full=read)
-    return tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
+    page = panel_details(focus.cache, ('map_card', reading.texts), quick=dict, full=read)
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)

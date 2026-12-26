@@ -8,7 +8,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
+from native.scaleform.reading import Reading
 from native.scaleform.screens.synthesis import synthesis, window_title
+from reader_calls import read
 from scaleform_tree import Tree
 
 
@@ -35,9 +37,9 @@ class SynthesisTests(unittest.TestCase):
         self.ancestors = ((self.window, 'x::ModuleManagementPopup'),)
 
     def test_every_material_with_what_is_needed_and_what_is_there(self):
-        texts, lines = synthesis(self.tree, self.perks, None, 'Perks', self.ancestors, (), None)
-        self.assertEqual(texts, self.RECIPE)
-        self.assertEqual(lines, (*self.RECIPE, 'Materials make ammunition.', 'Basic gives half of it.'))
+        reading = read(synthesis, self.tree, self.perks, 'Perks', self.ancestors)
+        self.assertEqual(reading.texts, self.RECIPE)
+        self.assertEqual(reading.lines, (*self.RECIPE, 'Materials make ammunition.', 'Basic gives half of it.'))
 
     def test_the_buttons_know_the_title(self):
         self.assertEqual(window_title(self.tree, self.ancestors), 'AX Remote Flak Munitions, Ship Required')
@@ -47,12 +49,12 @@ class SynthesisTests(unittest.TestCase):
         for lights, spoken in (((False, False, False), 'unavailable'), ((True, False, False), 'Basic available'),
                                ((True, True, True), 'Basic, Standard and Premium available')):
             obj = {'values': {'_data': {f'grade{i}Available': light for i, light in enumerate(lights)}}}
-            self.assertEqual(synthesis(self.tree, {}, obj, 'PerkListRow', (), ('FSD Injection',), None),
-                             (('FSD Injection', spoken), ()))
-        self.assertEqual(synthesis(self.tree, {}, None, 'PerkListRow', (), ('FSD Injection',), None), (('FSD Injection',), ()))
+            reading = read(synthesis, self.tree, {}, 'PerkListRow', (), ('FSD Injection',), obj=obj)
+            self.assertEqual((reading.texts, reading.lines), (('FSD Injection', spoken), ()))
+        self.assertEqual(read(synthesis, self.tree, {}, 'PerkListRow', (), ('FSD Injection',)).texts, ('FSD Injection',))
 
     def test_other_parts_are_left_alone(self):
-        self.assertIsNone(synthesis(self.tree, {}, None, 'Button', (), ('Cargo',), None))
+        self.assertEqual(read(synthesis, self.tree, {}, 'Button', (), ('Cargo',)), Reading(texts=('Cargo',)))
 
 
 if __name__ == '__main__':

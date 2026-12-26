@@ -48,7 +48,15 @@ from native.scaleform.screens.station_services import _peek_ship_services_status
 from native.scaleform.screens.map_ui import _read_map_route_summary, _read_map_selection_fallback
 from native.scaleform.focus import read_active_ui_focus
 from native.scaleform.focus_walk import _walk_focus_tree
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.root_select import _select_active_root
+from native.scaleform.screens.navigation import navigation_row
+
+
+def _navigation_row(graph, data, texts, ancestors=(), index=None):
+    reading = Reading(texts=texts, focused_index=index)
+    navigation_row(Focus(graph, {}, {'values': {'_data': data}}, 'LocationRow', ancestors), reading)
+    return reading.texts, reading.toggled
 
 _HANGUL_RE = re.compile(r'[\uac00-\ud7a3]')
 
@@ -697,7 +705,6 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
                     self.assertEqual(mission_word in speech, mission)
 
     def test_navigation_row_tells_planets_from_moons_by_the_row_above_them(self):
-        from native.scaleform.screens.navigation import _peek_navigation_row
 
         # (name, type, depth) in list order. Dromi 3 is a star with a body of its own.
         rows = [
@@ -721,9 +728,7 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
                 if name not in expected:
                     continue
                 with self.subTest(lang=lang, name=name), use_language(lang):
-                    texts, _ = _peek_navigation_row(
-                        g, {'values': {'_data': items[index]}}, (name, '1Ls'), None, ancestors=ancestors, index=index,
-                    )
+                    texts, _ = _navigation_row(g, items[index], (name, '1Ls'), ancestors, index)
                     self.assertEqual(texts, (name, expected[name][pos], '1Ls'))
 
     def test_navigation_list_array_is_read_only_when_its_layout_is_verified(self):
@@ -780,7 +785,6 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
             self.assertIsNone(nav._list_row_reader(_Graph(), item, 2, None))  # not an AS3 Array
 
     def test_navigation_row_names_known_location_types_and_stays_silent_on_others(self):
-        from native.scaleform.screens.navigation import _peek_navigation_row
 
         g = _FakeGraph({}, {}, {}, {})
         # Name, icon number seen in game, expected English and Korean type (None means silent).
@@ -802,15 +806,13 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
         for lang in ('en', 'ko'):
             for name, kind, en, ko in cases:
                 with self.subTest(lang=lang, name=name), use_language(lang):
-                    texts, selected = _peek_navigation_row(
-                        g, {'values': {'_data': {'type': kind}}}, (name, '932Ls'), None,
-                    )
+                    texts, selected = _navigation_row(g, {'type': kind}, (name, '932Ls'))
                     label = en if lang == 'en' else ko
                     self.assertEqual(texts, (name, label, '932Ls') if label else (name, '932Ls'))
                     self.assertIsNone(selected)
         with use_language('en'):
             self.assertEqual(
-                _peek_navigation_row(g, {'values': {'_data': {'type': 14}}}, ('Rock Asteroid Base', '1Ls'), None)[0],
+                _navigation_row(g, {'type': 14}, ('Rock Asteroid Base', '1Ls'))[0],
                 ('Rock Asteroid Base', '1Ls'),
             )
 
@@ -1107,10 +1109,10 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         )
         hit = _walk_focus_tree(g, nodes[0x01], root_class='CodexApp')
         self.assertEqual(hit['section_name'], 'codex_map')
-        from native.scaleform.screens.missions_and_codex import _peek_codex_context
-        trail, _texts, _desc = _peek_codex_context(
-            g, nodes[0x15], 'Button', ((nodes[0x01], 'components::Content'),), None, ('Back',), None, None)
-        self.assertEqual(trail, 'Codex > Discoveries')
+        from native.scaleform.screens.missions_and_codex import codex_sections
+        reading = Reading(texts=('Back',))
+        codex_sections(Focus(g, nodes[0x15], None, 'Button', ((nodes[0x01], 'components::Content'),)), reading)
+        self.assertEqual(reading.section_label, 'Codex > Discoveries')
 
         # 2. StatisticsGrid tabular pairing
         snodes = {

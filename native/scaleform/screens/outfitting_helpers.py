@@ -23,6 +23,7 @@ from native.scaleform.dom import (
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast, _read_string_field_fast
 from native.scaleform.models import UIReadAborted, UISessionCache
+from native.scaleform.reading import Focus, Reading
 
 
 def _format_outfitting_compatibility(
@@ -284,22 +285,15 @@ def _peek_outfitting_group_label(
     return (grp_txt,) if grp_txt else ()
 
 
-def _peek_outfitting_popup_context(
-    graph: DiscoveryPacket,
-    node: dict,
-    short_cls: str,
-    ancestors: tuple[tuple[dict, str | None], ...],
-    texts: tuple[str, ...],
-    description: str | None,
-    cache: UISessionCache | None,
-) -> tuple[tuple[str, ...], str | None]:
+def outfitting_window(focus: Focus, reading: Reading) -> None:
     """Extract Outfitting3App ShopItemPopup, EquippedItemPopup, and StoreMultiplePopup details & warnings."""
+    graph, ancestors, cache = focus.graph, focus.ancestors, focus.cache
     sip = _find_ancestor(ancestors, classes=('ShopItemPopup',))
     if sip is not None:
         p_node, _ = sip
         p_obj = _safe_from_display(graph, p_node)
         tip = _read_ref_or_child_text(graph, p_obj, p_node, 'tooltipLabel', cache)
-        merged = list(texts)
+        merged = list(reading.texts)
         if tip and not merged:
             merged.append(tip)
         dparts: list[str] = []
@@ -320,14 +314,15 @@ def _peek_outfitting_popup_context(
             sold_texts = [_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, sold)] if sold else []
             if any(sold_texts):
                 dparts.append(' '.join(text for text in sold_texts if text))
-        return tuple(merged), _merge_desc(description, dparts)
+        reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, dparts)
+        return
 
     eip = _find_ancestor(ancestors, classes=('EquippedItemPopup',))
     if eip is not None:
         p_node, _ = eip
         p_obj = _safe_from_display(graph, p_node)
         tip = _read_ref_or_child_text(graph, p_obj, p_node, 'tooltipLabel', cache)
-        merged = list(texts)
+        merged = list(reading.texts)
         if tip and not merged:
             merged.append(tip)
         dparts = []
@@ -337,7 +332,8 @@ def _peek_outfitting_popup_context(
             wt = _read_ref_or_child_text(graph, p_obj, p_node, wfld, cache)
             if wt and wt not in dparts:
                 dparts.append(wt)
-        return tuple(merged), _merge_desc(description, dparts)
+        reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, dparts)
+        return
 
     smp = _find_ancestor(ancestors, classes=('StoreMultiplePopup',))
     if smp is not None:
@@ -346,8 +342,8 @@ def _peek_outfitting_popup_context(
         dparts = []
         for fld in ('notification', 'lowerLimit'):
             ft = _read_ref_or_child_text(graph, p_obj, p_node, fld, cache)
-            if ft and ft not in texts and ft not in dparts:
+            if ft and ft not in reading.texts and ft not in dparts:
                 dparts.append(ft)
-        return texts, _merge_desc(description, dparts)
+        reading.description = _merge_desc(reading.description, dparts)
+        return
 
-    return texts, description

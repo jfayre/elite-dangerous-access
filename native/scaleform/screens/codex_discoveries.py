@@ -8,7 +8,7 @@ In the window each variety is a row that opens. Its facts are there while it is 
 """
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick
@@ -16,6 +16,7 @@ from native.scaleform.dom import _collect_named_texts, _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _batch_from_display, _children, _class_of
 from native.scaleform.screens.outfitting_reading import panel_details
 
@@ -23,15 +24,6 @@ _COUNTS = (('confirmedLabel', '확인됨', 'confirmed'), ('rumouredLabel', '소�
 _SUMS = (('discoveriesValue', '확인됨', 'Confirmed'), ('rumouredValue', '소문', 'Rumoured'), ('reportedValue', '보고됨', 'Reported'))
 _LISTS = ('menu', 'mainContent', 'collectionMenu', 'regionMap', 'datapane', '_skinContainer')
 _COUNT_CLASSES = ('GalacticRegionsCategoryButton', 'CollectionButton')
-
-Ancestors = tuple[tuple[dict, str | None], ...]
-
-
-class Reading(NamedTuple):
-    texts: tuple[str, ...]
-    lines: tuple[str, ...]
-    popup_label: str | None
-    section: tuple[str, str] | None = None  # said when the player comes to another part of the page
 
 
 def _named(graph: Any, node: dict | None) -> dict[str, str]:
@@ -126,42 +118,46 @@ def _fact_lines(graph: Any, node: dict, cache: UISessionCache | None, depth: int
     return [line for line in lines if line]
 
 
-def _window(graph: Any, node: dict, obj: dict | None, short_cls: str, ancestors: Ancestors, popup: dict,
-            texts: tuple[str, ...], cache: UISessionCache | None) -> Reading:
+def _window(focus: Focus, reading: Reading, popup: dict) -> None:
+    """The window about one kind. Its title comes with the number of varieties."""
+    graph, cache = focus.graph, focus.cache
     parts = _visible_parts(graph, popup, ('title', 'varietiesValue'))
     title, varieties = _text(graph, parts.get('title')), _text(graph, parts.get('varietiesValue'))
     label = ', '.join(part for part in (title, f"{_pick('종류', 'Varieties')}: {varieties}" if varieties else '') if part)
-    if short_cls == 'InfoValueButton':
-        drawn = _named(graph, node)
+    if focus.short_cls == 'InfoValueButton':
+        drawn = _named(graph, focus.node)
         fact = ': '.join(drawn[name] for name in ('labelField', 'valueField') if name in drawn)
-        texts = (fact,) if fact else texts
-    elif short_cls == 'DropDownButton' and texts:
-        is_open = obj is not None and _read_field_fast(graph, obj, '_toggled', 'boolean', cache) is True
-        texts = (*texts, _pick('열림', 'open') if is_open else _pick('닫힘', 'closed'))
-    row = _find_ancestor(ancestors, classes=('InfoDropDownItem',))
-    page = panel_details(cache, ('codex_window', title, texts), quick=dict, full=lambda: {
+        reading.texts = (fact,) if fact else reading.texts
+    elif focus.short_cls == 'DropDownButton' and reading.texts:
+        is_open = focus.obj is not None and _read_field_fast(graph, focus.obj, '_toggled', 'boolean', cache) is True
+        reading.texts = (*reading.texts, _pick('열림', 'open') if is_open else _pick('닫힘', 'closed'))
+    row = _find_ancestor(focus.ancestors, classes=('InfoDropDownItem',))
+    page = panel_details(cache, ('codex_window', title, reading.texts), quick=dict, full=lambda: {
         'lines': (_fact_lines(graph, row[0], cache) if row is not None else []) + _fact_lines(graph, popup, cache)})
-    return Reading(texts, tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),), label or None)
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
+    reading.popup_label, reading.description = label or None, None
 
 
-def discoveries(graph: Any, node: dict, obj: dict | None, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-                popup_label: str | None, cache: UISessionCache | None) -> Reading | None:
-    """What to say on the Discoveries pages, and the lines for Left Alt and the arrows. None on other screens."""
+def discoveries(focus: Focus, reading: Reading) -> bool:
+    """The Discoveries pages: a kind with its counts, a region of the map, or the window about one kind."""
+    graph, ancestors, cache = focus.graph, focus.ancestors, focus.cache
     popup = _find_ancestor(ancestors, classes=('CollectionPopup',), names=('collectionPopup',))
     if popup is not None:
-        return _window(graph, node, obj, short_cls, ancestors, popup[0], texts, cache)
+        _window(focus, reading, popup[0])
+        return True
     screen = _find_ancestor(ancestors, classes=('GalacticRegionsScreen', 'CollectionScreen'))
     if screen is None:
-        return None
-    section = None
+        return False
     region = _text(graph, _visible_parts(graph, screen[0], ('regionLabel',)).get('regionLabel'))
-    if short_cls in _COUNT_CLASSES:
-        texts = _count_texts(graph, node) or texts
-        if short_cls == 'GalacticRegionsCategoryButton' and region:
-            section = f'codex_region:{region}', region
+    if focus.short_cls in _COUNT_CLASSES:
+        reading.texts = _count_texts(graph, focus.node) or reading.texts
+        if focus.short_cls == 'GalacticRegionsCategoryButton' and region:
+            reading.section_name, reading.section_label = f'codex_region:{region}', region
     elif _find_ancestor(ancestors, classes=('GalacticRegionsContainer',), names=('regionMap', 'regionContainer')):
-        texts = _region_texts(graph, node, region) or texts
-        section = 'codex_map', _pick('지역 지도', 'Map of regions')
-    page = panel_details(cache, ('codex_discoveries', region, texts), quick=dict,
+        reading.texts = _region_texts(graph, focus.node, region) or reading.texts
+        reading.section_name, reading.section_label = 'codex_map', _pick('지역 지도', 'Map of regions')
+    page = panel_details(cache, ('codex_discoveries', region, reading.texts), quick=dict,
                          full=lambda: {'lines': _page_lines(graph, screen[0])})
-    return Reading(texts, tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),), popup_label, section)
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
+    reading.description = None
+    return True

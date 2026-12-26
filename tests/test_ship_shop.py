@@ -8,7 +8,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
-from native.scaleform.screens.ship_shop import ship_row_texts, ship_shop_lines
+from native.scaleform.screens.ship_shop import ship_shop
+from reader_calls import read
 from scaleform_tree import Tree
 
 
@@ -50,7 +51,7 @@ class _Shipyard(Tree):
         return self.part(None, [self.part(None, [self.part(None, [self.part(None, rows)], 'x::Box')])], 'x::VDataPane')
 
     def lines(self, texts=('Cobra Mk III', '349,718 Cr'), short_cls='ShipMenuItem', description=None):
-        return ship_shop_lines(self, short_cls, ((self.area, 'core.components::Canvas'),), texts, description, None)
+        return read(ship_shop, self, {}, short_cls, ((self.area, 'core.components::Canvas'),), texts, description=description).lines
 
 
 class ShipShopTests(unittest.TestCase):
@@ -70,7 +71,7 @@ class ShipShopTests(unittest.TestCase):
     def test_the_row_says_that_a_ship_can_not_be_bought(self):
         shop, row = _Shipyard(), ('Imperial Eagle', '110,825 Cr')
         for data, spoken in (({'shipAvailable': False}, (*row, 'unavailable')), ({'shipAvailable': True}, row), (None, row)):
-            self.assertEqual(ship_row_texts(shop, {'values': {'_data': data}}, row, None), spoken)
+            self.assertEqual(read(ship_shop, shop, {}, 'ShipMenuItem', (), row, obj={'values': {'_data': data}}).texts, spoken)
 
     def test_the_panels_of_the_ship_before_are_not_read(self):
         self.assertEqual(_Shipyard(ship='Eagle').lines(), ('No details shown yet',))

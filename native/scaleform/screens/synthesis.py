@@ -14,12 +14,11 @@ from native.scaleform.dom import _collect_named_texts, _find_ancestor, _find_vis
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_dynamic_object_strings
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Ancestors, Focus, Reading
 from native.scaleform.screens._batch import _children, _find_class
 
 # The names on the tabs of the window. The rows of the list show the grades only as lights.
 _GRADES = (('grade0Available', '기본', 'Basic'), ('grade1Available', '표준', 'Standard'), ('grade2Available', '프리미엄', 'Premium'))
-
-Ancestors = tuple[tuple[dict, str | None], ...]
 
 
 def _named(graph: Any, node: dict | None) -> dict[str, str]:
@@ -93,12 +92,15 @@ def recipe_texts(graph: Any, node: dict, cache: UISessionCache | None) -> tuple[
     return tuple(text for text in out if text)
 
 
-def synthesis(graph: Any, node: dict, obj: dict | None, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-              cache: UISessionCache | None) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
-    """What to say, and the lines for Left Alt and the arrows. None outside of synthesis."""
-    if short_cls == 'PerkListRow':
-        return recipe_row_texts(graph, obj, texts, cache), ()
-    if short_cls != 'Perks':
-        return None
-    recipe = recipe_texts(graph, node, cache)
-    return (recipe, recipe + _about(graph, ancestors)) if recipe else None
+def synthesis(focus: Focus, reading: Reading) -> None:
+    """A row of the list of recipes, or the window about one of them."""
+    graph, cache = focus.graph, focus.cache
+    if focus.short_cls == 'ModulePopUpButton':
+        reading.popup_label = window_title(graph, focus.ancestors) or reading.popup_label
+    elif focus.short_cls == 'PerkListRow':
+        reading.texts, reading.description = recipe_row_texts(graph, focus.obj, reading.texts, cache), None
+    elif focus.short_cls == 'Perks':
+        recipe = recipe_texts(graph, focus.node, cache)
+        if recipe:
+            reading.texts, reading.lines, reading.description = recipe, recipe + _about(graph, focus.ancestors), None
+            reading.focused_index = None  # the part above it and the button below it are no list

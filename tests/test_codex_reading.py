@@ -10,7 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from elite_access.i18n import use_language
 from native.scaleform.focus_format import format_ui_focus
 from native.scaleform.models import UIFocusSnapshot
-from native.scaleform.screens.codex_reading import codex_article, codex_topic, session_log, stats_lines
+from native.scaleform.reading import Reading
+from native.scaleform.screens.codex_reading import codex_article, codex_topic, codex_stats, session_log
+from reader_calls import read
 from scaleform_tree import Tree
 
 
@@ -33,7 +35,7 @@ class _Stats(Tree):
                          'x::StatisticsGrid')
 
     def lines(self, group, short_cls='ArticleToggleButton'):
-        return stats_lines(self, short_cls, ((self.screen, 'screens::StatsScreen'),), (group,), None)
+        return read(codex_stats, self, {}, short_cls, ((self.screen, 'screens::StatsScreen'),), (group,)).lines
 
 
 class CodexStatsTests(unittest.TestCase):
@@ -51,7 +53,7 @@ class CodexStatsTests(unittest.TestCase):
 
     def test_the_arrows_stay_with_the_mod_only_on_this_screen(self):
         self.assertEqual(self.stats.lines('Back', 'Button'), ('Nothing more to read here',))
-        self.assertEqual(stats_lines(self.stats, 'CodexButton', (), ('Stats',), None), ())
+        self.assertEqual(read(codex_stats, self.stats, {}, 'CodexButton', (), ('Stats',)).lines, ())
 
 
 class _Log(Tree):
@@ -70,7 +72,8 @@ class _Log(Tree):
 
     def read(self, *texts, short_cls='SessionLogMainEntry', marked=False):
         obj = {'values': {'_toggled': marked}, 'class': 'x'}
-        return session_log(self, obj, short_cls, ((self.screen, 'screens::SessionLogScreen'),), texts, None)
+        reading = read(session_log, self, {}, short_cls, ((self.screen, 'screens::SessionLogScreen'),), texts, obj=obj)
+        return reading.texts, reading.lines
 
 
 class SessionLogTests(unittest.TestCase):
@@ -94,7 +97,7 @@ class SessionLogTests(unittest.TestCase):
         self.assertEqual(self.log.read('Travel to Matet', short_cls='VBox'), (('Travel to Matet', *self.LINES), self.LINES))
 
     def test_other_screens_are_left_alone(self):
-        self.assertIsNone(session_log(self.log, None, 'VBox', (), ('Text',), None))
+        self.assertEqual(read(session_log, self.log, {}, 'VBox', (), ('Text',)), Reading(texts=('Text',)))
 
 
 class _Pages(Tree):
@@ -120,7 +123,8 @@ class _Pages(Tree):
         return self.part(None, [self.part(None, [self.text(None, text) for text in texts])], f'x::{cls}')
 
     def read(self, short_cls, *texts, reader=codex_article):
-        return reader(self, short_cls, ((self.screen, self.name),), texts, None)
+        reading = read(reader, self, {}, short_cls, ((self.screen, self.name),), texts)
+        return reading.texts, reading.lines
 
 
 class CodexPlaceTests(unittest.TestCase):

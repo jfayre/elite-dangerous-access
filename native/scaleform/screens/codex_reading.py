@@ -18,12 +18,11 @@ from native.scaleform.dom import _collect_named_texts, _find_ancestor, _find_vis
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'NoBackgroundScrollPaneSkin', 'TextAreaSkin')
-
-Ancestors = tuple[tuple[dict, str | None], ...]
 
 
 def _texts(graph: Any, node: dict | None) -> list[str]:
@@ -48,17 +47,22 @@ def _stats_page(graph: Any, screen: dict, group: str, cache: UISessionCache | No
     return {'lines': tuple(line for line in lines if line)} if group.casefold() in headings else {}
 
 
-def stats_lines(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-                cache: UISessionCache | None) -> tuple[str, ...]:
-    """The numbers of the focused group for Left Alt and the arrows. Nothing outside the stats screen."""
-    screen = _find_ancestor(ancestors, classes=('StatsScreen',))
+def codex_stats(focus: Focus, reading: Reading) -> bool:
+    """The numbers of the focused group for Left Alt and the arrows."""
+    screen = _find_ancestor(focus.ancestors, classes=('StatsScreen',))
     if screen is None:
-        return ()
-    if short_cls != 'ArticleToggleButton' or not texts:
-        return (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
-    page = panel_details(cache, ('codex_stats', texts), quick=dict,
-                         full=lambda: _stats_page(graph, screen[0], texts[0], cache))
-    return tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No stats shown yet'),)
+        return False
+    if focus.short_cls != 'ArticleToggleButton' or not reading.texts:
+        reading.lines = _nothing_more()
+        return True
+    page = panel_details(focus.cache, ('codex_stats', reading.texts), quick=dict,
+                         full=lambda: _stats_page(focus.graph, screen[0], reading.texts[0], focus.cache))
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No stats shown yet'),)
+    return True
+
+
+def _nothing_more() -> tuple[str, ...]:
+    return (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
 
 
 def _named_parts(graph: Any, screen: dict, names: tuple[str, ...], around: tuple[str, ...]) -> dict[str, dict]:
@@ -91,18 +95,22 @@ def _log_details(graph: Any, screen: dict, cache: UISessionCache | None) -> tupl
     return ' '.join(_texts(graph, parts.get('actionLabel'))), last, tuple(line for line in lines if line)
 
 
-def session_log(graph: Any, obj: dict | None, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-                cache: UISessionCache | None) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
-    """What to say on the Session Log, and its lines for Left Alt and the arrows. None on other screens."""
-    screen = _find_ancestor(ancestors, classes=('SessionLogScreen',))
+def session_log(focus: Focus, reading: Reading) -> bool:
+    """An entry of the Session Log and whether it is open, or all details beside the list."""
+    graph, texts, cache = focus.graph, reading.texts, focus.cache
+    screen = _find_ancestor(focus.ancestors, classes=('SessionLogScreen',))
     if screen is None:
-        return None
-    if short_cls not in ('SessionLogMainEntry', 'VBox') or not texts:
-        return texts, (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
-    if short_cls == 'VBox':
+        return False
+    if focus.short_cls not in ('SessionLogMainEntry', 'VBox') or not texts:
+        reading.lines = _nothing_more()
+        return True
+    if focus.short_cls == 'VBox':
         title, _last, lines = _log_details(graph, screen[0], cache)
-        return ((title, *spoken_part(graph, lines, 8)) if title and lines else texts), lines or texts
-    marked = obj is not None and _read_field_fast(graph, obj, '_toggled', 'boolean', cache) is True
+        if title and lines:
+            reading.texts = (title, *spoken_part(graph, lines, 8))
+        reading.lines = lines or texts
+        return True
+    marked = focus.obj is not None and _read_field_fast(graph, focus.obj, '_toggled', 'boolean', cache) is True
 
     def details() -> dict[str, Any]:
         title, last, lines = _log_details(graph, screen[0], cache)
@@ -111,8 +119,10 @@ def session_log(graph: Any, obj: dict | None, short_cls: str, ancestors: Ancesto
 
     # An entry can have many events, so the row is spoken before they are read. 'Open' comes from the row itself.
     page = panel_details(cache, ('codex_log', texts, marked), quick=dict, full=details)
-    return ((*texts, _pick('열림', 'open')) if marked else texts,
-            tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),))
+    if marked:
+        reading.texts = (*texts, _pick('열림', 'open'))
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
+    return True
 
 
 def _paragraphs(graph: Any, node: dict) -> list[str]:
@@ -144,37 +154,41 @@ def _article(graph: Any, screen: dict, cache: UISessionCache | None) -> tuple[st
     return title, tuple(lines)
 
 
-def codex_article(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-                  cache: UISessionCache | None) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+def codex_article(focus: Focus, reading: Reading) -> bool:
     """Knowledge Base, Pilot's Handbook and Archive: a title on the list, and its text for the arrows.
 
     The page follows the focus. Going right to it reads all of it in one go.
     """
-    screen = _find_ancestor(ancestors, classes=('ArticleScreen', 'ArchiveScreen'))
+    screen = _find_ancestor(focus.ancestors, classes=('ArticleScreen', 'ArchiveScreen'))
     if screen is None:
-        return None
-    if short_cls == 'Box':
-        title, lines = _article(graph, screen[0], cache)
+        return False
+    if focus.short_cls == 'Box':
+        title, lines = _article(focus.graph, screen[0], focus.cache)
         # A heading has no full stop, and without one it would run into the text below it.
         page = ' '.join(f'{line}.' if line[-1].isalnum() or line[-1] == ')' else line for line in lines)
-        return (tuple(part for part in (title, page) if part) or texts), lines or texts
-    if short_cls != 'ArticleToggleButton' or not texts:
-        return texts, (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
-    page = panel_details(cache, ('codex_article', texts), quick=dict,
-                         full=lambda: {'lines': _article(graph, screen[0], cache)[1]})
-    return texts, tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No text shown yet'),)
+        reading.lines = lines or reading.texts
+        reading.texts = tuple(part for part in (title, page) if part) or reading.texts
+        return True
+    if focus.short_cls != 'ArticleToggleButton' or not reading.texts:
+        reading.lines = _nothing_more()
+        return True
+    page = panel_details(focus.cache, ('codex_article', reading.texts), quick=dict,
+                         full=lambda: {'lines': _article(focus.graph, screen[0], focus.cache)[1]})
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No text shown yet'),)
+    return True
 
 
-def codex_topic(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-                cache: UISessionCache | None) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+def codex_topic(focus: Focus, reading: Reading) -> bool:
     """The topics of the Knowledge Base and the Pilot's Handbook, with what a topic is about for the arrows."""
-    screen = _find_ancestor(ancestors, classes=('GuideSubjectScreen',))
+    graph, texts = focus.graph, reading.texts
+    screen = _find_ancestor(focus.ancestors, classes=('GuideSubjectScreen',))
     if screen is None:
-        return None
-    if short_cls != 'GuideSubCategoryButton' or not texts:
-        return texts, texts or (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
+        return False
+    if focus.short_cls != 'GuideSubCategoryButton' or not texts:
+        reading.lines = texts or _nothing_more()
+        return True
     if len(texts) > 1 and texts[0] == 'Odyssey Content':  # a badge that is drawn above the name
-        texts = (*texts[1:], texts[0])
+        reading.texts = texts = (*texts[1:], texts[0])
 
     def about() -> dict[str, Any]:
         parts = _named_parts(graph, screen[0], ('sectionLabel', 'subSectionDescription'), ('grid',))
@@ -182,5 +196,19 @@ def codex_topic(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[s
         same = shown.casefold() == texts[0].casefold()
         return {'lines': tuple(_paragraphs(graph, parts['subSectionDescription'])) if same and len(parts) == 2 else ()}
 
-    page = panel_details(cache, ('codex_topic', texts), quick=dict, full=about)
-    return texts, tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No text shown yet'),)
+    page = panel_details(focus.cache, ('codex_topic', texts), quick=dict, full=about)
+    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No text shown yet'),)
+    return True
+
+
+def codex_page(focus: Focus, reading: Reading) -> bool:
+    """The page beside a list. Each screen of the Codex has its own."""
+    return any(reader(focus, reading) for reader in (session_log, codex_article, codex_topic, codex_stats))
+
+
+def codex_open(focus: Focus, reading: Reading) -> None:
+    """Those that open say 'open' instead of 'selected', and every group of the others would be called selected."""
+    if focus.short_cls == 'SessionLogMainEntry' or (focus.root_class == 'CodexApp' and focus.short_cls == 'DropDownButton') or (
+            focus.short_cls == 'ArticleToggleButton'
+            and _find_ancestor(focus.ancestors, classes=('StatsScreen', 'ArchiveScreen', 'ArticleScreen'))):
+        reading.toggled = None

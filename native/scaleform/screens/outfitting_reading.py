@@ -20,6 +20,7 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import POPUP_LABELS, _short_class_name
 from native.scaleform.memory import _read_field_fast, _read_fields_fast
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Ancestors
 from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _children, _class_of
 
 # How long stats that equal those of the module before are taken for old ones. Our own choice.
@@ -38,8 +39,6 @@ _MOUNT_ICON_RE = re.compile(r'^WeaponMode(\w+?)Icon(?:Owned)?$')
 _MOUNTS = {'Gimbal': ('짐벌', 'Gimballed'), 'Fixed': ('고정', 'Fixed'), 'Turret': ('터렛', 'Turreted')}
 _EMPTY_COMPARTMENT = 'empty internal compartment'
 _GROUP_SCREENS = {'ItemSlotGroupButton': 'SlotsScreen', 'ShopGroupButton': 'ShopCategoriesScreen'}
-
-Ancestors = tuple[tuple[dict, str | None], ...]
 
 
 def without_icons(text: str | None) -> str | None:

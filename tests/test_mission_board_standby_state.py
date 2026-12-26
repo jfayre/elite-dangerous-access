@@ -8,8 +8,13 @@ from elite_access.i18n import use_language
 from elite_access.ui.transitions import TransitionsMixin
 from native.scaleform.focus_format import format_ui_focus
 from native.scaleform.models import UIFocusSnapshot
-from native.scaleform.screens.missions_and_codex import _peek_mission_board_context
+from native.scaleform.screens.missions_and_codex import mission_context
 from native.ui_root.formatters import enrich_focus_text_from_ui_root
+from reader_calls import read
+
+def _mission_context(graph, node, short_cls, ancestors, texts, description, cache):
+    reading = read(mission_context, graph, node, short_cls, ancestors, texts, description=description, cache=cache)
+    return reading.texts, reading.description
 
 
 class _FakeMenu:
@@ -105,7 +110,7 @@ class MissionBoardStandbyStateTests(unittest.TestCase):
         ancestors = ((content, 'components::Content'), (panel, 'components.NewMissionBoard::MissionBoardSelection'))
         for lang in ('ko', 'en'):
             with self.subTest(lang=lang), use_language(lang):
-                texts, desc = _peek_mission_board_context(
+                texts, desc = _mission_context(
                     graph, btn, 'MissionCategoryButton', ancestors, ('All', '0', '/0'), 'Active missions 2/20', None,
                 )
                 self.assertEqual(texts, ('Stand by',))
@@ -125,12 +130,12 @@ class MissionBoardStandbyStateTests(unittest.TestCase):
         )
         ancestors = ((content, 'components::Content'),)
         with use_language('ko'):
-            texts_ko, _ = _peek_mission_board_context(
+            texts_ko, _ = _mission_context(
                 graph, btn, 'MissionCategoryButton', ancestors, ('All', '0', '/0'), None, None,
             )
             self.assertEqual(texts_ko, ('임무 게시판 불러오는 중',))
         with use_language('en'):
-            texts_en, _ = _peek_mission_board_context(
+            texts_en, _ = _mission_context(
                 graph, btn, 'MissionCategoryButton', ancestors, ('All', '0', '/0'), None, None,
             )
             self.assertEqual(texts_en, ('Mission board loading',))
@@ -145,7 +150,7 @@ class MissionBoardStandbyStateTests(unittest.TestCase):
             values={(0x10, '_inWaitState'): False},
         )
         ancestors = ((content, 'components::Content'),)
-        texts, desc = _peek_mission_board_context(
+        texts, desc = _mission_context(
             graph, btn, 'MissionCategoryButton', ancestors, ('All', '0', '/0'), 'Empty', None,
         )
         self.assertEqual(texts, ('All', '0', '/0'))
@@ -246,7 +251,7 @@ class MissionBoardStandbyStateTests(unittest.TestCase):
         )
         graph.menu = _TrackingMenu(graph.menu._children, graph.menu._texts)
         ancestors = ((content, 'components::Content'),)
-        texts, desc = _peek_mission_board_context(
+        texts, desc = _mission_context(
             graph, btn, 'MissionCategoryButton', ancestors, ('All', '0', '/0'), 'Empty', None,
         )
         self.assertEqual(texts, ('Stand by',))

@@ -15,8 +15,9 @@ from native.scaleform.dom import (
     _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
-from native.scaleform.memory import _read_field_fast, _read_string_field_fast
+from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import (
     _read_refs_or_child_nodes_batch,
     _read_refs_or_child_texts_batch,
@@ -229,25 +230,16 @@ def _detect_rebuy_permanent_loss_risk(
     return False
 
 
-def _peek_death_insurance_context(
-    graph: DiscoveryPacket,
-    node: dict,
-    short_cls: str,
-    ancestors: tuple[tuple[dict, str | None], ...],
-    section_label: str | None,
-    popup_label: str | None,
-    texts: tuple[str, ...],
-    description: str | None,
-    cache: UISessionCache | None,
-) -> tuple[str | None, str | None, tuple[str, ...], str | None]:
+def death_insurance(focus: Focus, reading: Reading) -> None:
     """Extract DeathInsuranceMenu2App rebuy/loan/report/popup context with permanent-ship-loss guard."""
+    graph, node, short_cls, ancestors, cache = focus.graph, focus.node, focus.short_cls, focus.ancestors, focus.cache
     content = _find_ancestor(ancestors, classes=('Content',))
     if content is None and ancestors:
         content = ancestors[0]
     c_node = content[0] if content is not None else None
     c_obj = _safe_from_display(graph, c_node) if c_node is not None else None
 
-    merged = list(texts)
+    merged = list(reading.texts)
     dparts: list[str] = []
     warning_texts: list[str] = []
     popup_texts: list[str] = []
@@ -267,10 +259,10 @@ def _peek_death_insurance_context(
         c_flds = ('header', 'footer') if rp_anc is not None else ('header', 'footer', 'redeployPopup')
         c_nodes = _read_refs_or_child_nodes_batch(graph, c_obj, c_node, c_flds, cache, max_depth=2)
         hdr_obj, hdr_node = c_nodes['header']
-        if (hdr_obj is not None or hdr_node is not None) and not section_label:
+        if (hdr_obj is not None or hdr_node is not None) and not reading.section_label:
             htitle = _read_ref_or_child_text(graph, hdr_obj, hdr_node, 'panelTitleLabelContainer', cache, max_depth=2)
             if htitle:
-                section_label = htitle
+                reading.section_label = htitle
         ftr_obj, _ftr_node = c_nodes['footer']
         if ftr_obj is not None:
             if _read_field_fast(graph, ftr_obj, '_isBankruptcy', 'boolean', cache) is True:
@@ -330,7 +322,7 @@ def _peek_death_insurance_context(
             or rp_txts['popUpTitleContainer']
         )
         if rp_title:
-            popup_label = rp_title
+            reading.popup_label = rp_title
             popup_texts.append(rp_title)
         for vtok in _read_death_vessel_info(graph, rp_obj, rp_node, cache):
             popup_texts.append(vtok)
@@ -368,7 +360,7 @@ def _peek_death_insurance_context(
         )
         sp_title = _clean_text_token(sp_strs['_title']) or sp_txts['popUpTitleContainer']
         if sp_title:
-            popup_label = sp_title
+            reading.popup_label = sp_title
             popup_texts.append(sp_title)
         for vtok in _read_death_vessel_info(graph, sp_obj, sp_node, cache):
             _add_desc(vtok)
@@ -492,4 +484,4 @@ def _peek_death_insurance_context(
         if loss_warning not in merged:
             merged.insert(0, loss_warning)
 
-    return section_label, popup_label, tuple(merged), _merge_desc(description, dparts)
+    reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, dparts)

@@ -13,18 +13,17 @@ from typing import Any
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
-    _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node, _safe_from_display,
+    _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node,
 )
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_dynamic_object_strings, _read_fields_fast
 from native.scaleform.models import UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class
 from native.scaleform.screens.outfitting_reading import panel_details
 
 _SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'TextAreaSkin')
 _ARROW_RE = re.compile(r'^\[Arrow(Up|Down)?\w*\]\s*')
-
-Ancestors = tuple[tuple[dict, str | None], ...]
 
 
 def _named_part(graph: Any, area: dict, name: str) -> dict | None:
@@ -97,22 +96,25 @@ def _labelled_texts(graph: Any, node: dict | None) -> list[tuple[str, str]]:
     return found
 
 
-def ship_row_texts(graph: Any, obj: dict | None, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
-    """Say with the price that a ship can't be bought here. The first line for the arrows says why."""
-    row = _read_dynamic_object_strings(graph, obj, '_data', ('shipAvailable',), cache, scalars=True)
-    if texts and row.get('shipAvailable') is False:
-        return (*texts, _pick('구매 불가', 'unavailable'))
-    return texts
+def ship_shop(focus: Focus, reading: Reading) -> None:
+    """A row says with the price that a ship can't be bought here, and the arrows read all facts about it.
+
+    There is always a line for the arrows, or the game would take the arrow and move the focus.
+    """
+    reading.lines = _lines(focus, reading)
+    if focus.short_cls == 'ShipMenuItem' and reading.texts:
+        row = _read_dynamic_object_strings(focus.graph, focus.obj, '_data', ('shipAvailable',), focus.cache, scalars=True)
+        if row.get('shipAvailable') is False:
+            reading.texts = (*reading.texts, _pick('구매 불가', 'unavailable'))
 
 
-def ship_shop_lines(graph: Any, short_cls: str, ancestors: Ancestors, texts: tuple[str, ...],
-                    description: str | None, cache: UISessionCache | None) -> tuple[str, ...]:
-    """Lines for Left Alt and the arrows. There is always one, or the game would take the arrow and move the focus."""
-    if short_cls != 'ShipMenuItem' or not texts:
-        return (description,) if description else (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
-    area = _find_ancestor(ancestors, classes=(), names=('screenArea',))
+def _lines(focus: Focus, reading: Reading) -> tuple[str, ...]:
+    nothing = (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
+    if focus.short_cls != 'ShipMenuItem' or not reading.texts:
+        return (reading.description,) if reading.description else nothing
+    area = _find_ancestor(focus.ancestors, names=('screenArea',))
     if area is None:
-        return (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
-    details = panel_details(cache, ('shipyard', texts), quick=dict,
-                            full=lambda: _ship_facts(graph, area[0], texts[0], cache))
+        return nothing
+    details = panel_details(focus.cache, ('shipyard', reading.texts), quick=dict,
+                            full=lambda: _ship_facts(focus.graph, area[0], reading.texts[0], focus.cache))
     return tuple(details.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)

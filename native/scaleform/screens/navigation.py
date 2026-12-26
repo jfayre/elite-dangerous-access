@@ -13,6 +13,7 @@ from native.scaleform.memory import (
     _AS3_ARRAY_VTABLE_RVA, _AS3_USER_LIMIT, _read_dynamic_object_strings, _read_plain_ref_ptr,
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
+from native.scaleform.reading import Focus, Reading
 
 # LocationRow._data.type is an icon number. Build b1e9c86c picks it from the location type in the
 # function at RVA 0x4700370. Its case order matches the $TDType_* names chosen at RVA 0x2b0a0xx.
@@ -141,25 +142,23 @@ def _is_moon(
     return None
 
 
-def _peek_navigation_row(
-    graph: DiscoveryPacket, obj: dict, texts: tuple[str, ...], cache: UISessionCache | None,
-    *, ancestors: tuple[tuple[dict, str | None], ...] = (), index: int | None = None,
-) -> tuple[tuple[str, ...], bool | None]:
+def navigation_row(focus: Focus, reading: Reading) -> None:
     """Return the row texts with type and mission cues, and True when it is the locked destination."""
+    graph, obj, cache, ancestors = focus.graph, focus.obj, focus.cache, focus.ancestors
     data = _read_dynamic_object_strings(
         graph, obj, '_data', ('isTargetLocation', 'isMissionObjective', 'type', 'depth'),
         cache, scalars=True,
     )
-    if texts:
+    if reading.texts:
         kind = data.get('type')
         names = _LOCATION_TYPES.get(kind) if type(kind) is int else None
         if kind in _BODY_TYPES:
-            moon = _is_moon(graph, ancestors, index, data.get('depth'), cache)
+            moon = _is_moon(graph, ancestors, reading.focused_index, data.get('depth'), cache)
             names = _BODY_NAMES.get((kind, moon), names)
         label = _pick(*names) if names else None
-        if label and label.casefold() not in texts[0].casefold():
-            texts = (texts[0], label, *texts[1:])
+        if label and label.casefold() not in reading.texts[0].casefold():
+            reading.texts = (reading.texts[0], label, *reading.texts[1:])
         if data.get('isMissionObjective') is True:
-            texts = (*texts, _pick('임무 목표', 'mission objective'))
+            reading.texts = (*reading.texts, _pick('임무 목표', 'mission objective'))
     # LocationRow never sets _toggled, so the locked destination has to come from the row data.
-    return texts, (True if data.get('isTargetLocation') is True else None)
+    reading.toggled = True if data.get('isTargetLocation') is True else None

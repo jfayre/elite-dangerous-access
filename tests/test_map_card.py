@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
 from native.scaleform.cuts import more_and_lines
-from native.scaleform.screens.map_card import card_lines, spoken_card, tab_lines
+from native.scaleform.screens.map_card import card_lines, spoken_card, map_card
+from reader_calls import read
 from scaleform_tree import Tree
 
 
@@ -59,8 +60,8 @@ class MapCardTests(unittest.TestCase):
 
     def test_the_buttons_beside_the_card_read_it_too(self):
         side = self.tree.part('rightHandPanel', [self.tree.part(None, [self.tree.part('panelsContainer', [self.card])])])
-        self.assertEqual(tab_lines(self.tree, ((side, None),), ('Add to bookmarks',), None), self.LINES)
-        self.assertEqual(tab_lines(self.tree, (), ('Bookmarks',), None), ())
+        self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('Add to bookmarks',)).lines, self.LINES)
+        self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', (), ('Bookmarks',)).lines, ())
 
     def test_two_values_below_each_other(self):
         self.assertEqual(card_lines(self.tree, self.tree.part(None, [self.tree.fact('Economies: ', 'Agriculture\rIndustrial\r')])),

@@ -34,6 +34,7 @@ from native.ui_button_ownership import (
     COMPONENT_VTABLE_RVAS,
     MANAGER_VTABLE_RVA,
 )
+from reader_calls import read
 
 CONTEXT = ProductContext(
     pid=4242,
@@ -682,17 +683,13 @@ class Beta2HotfixRegressionTests(unittest.TestCase):
             patch.object(ti, '_cached_class_name', side_effect=_boom),
             patch.object(ti, '_read_node_first_text', return_value='Ship Name'),
             patch.object(ti, '_read_fields_fast', return_value={}),
-            patch.object(ti, '_read_text_ref', return_value=None),
-            patch.object(ti, '_read_ref_or_child_text', return_value=None),
             patch.object(ti, '_read_string_field_fast', return_value=None),
             patch.object(ti, '_read_reference_fast', return_value=None),
             patch.object(ti, '_read_field_fast', return_value=None),
         ):
-            texts, _desc, _val, _editing = ti._extract_text_input_context(
-                graph, node, None, 'core.components::InputField', ((parent, 'Container'),), None,
-                root_class='NewCommanderScreenApp',
-            )
-        self.assertTrue(any('Ship Name' in t for t in texts))
+            reading = read(ti.text_input, graph, node, 'core.components::InputField', ((parent, 'Container'),),
+                           root_class='NewCommanderScreenApp')
+        self.assertTrue(any('Ship Name' in t for t in reading.texts))
 
 
 if __name__ == '__main__':

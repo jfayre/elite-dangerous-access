@@ -14,21 +14,23 @@ from typing import Any
 
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
-    _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node, _safe_from_display,
+    _collect_named_texts, _find_ancestor, _read_ref_or_child_node, _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import _STEPPER_CLASSES
 from native.scaleform.memory import (
     _AS3_ARRAY_VTABLE_RVA, _AS3_DYNAMIC_OBJECT_VTABLE_RVA, _AS3_USER_LIMIT, _read_dynamic_object_strings,
-    _read_field_fast, _read_fields_fast, _read_many_chunked, _read_plain_ref_ptr, _read_string_field_fast,
+    _read_field_fast, _read_fields_fast, _read_many_chunked, _read_plain_ref_ptr,
 )
 from native.scaleform.models import UISessionCache
-from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _find_class
+from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens._batch import _LIVE_ERRORS, _find_class
 from native.scaleform.screens.fire_groups import _renderer_order
 from native.scaleform.screens.navigation import (
     _AS3_ARRAY_DENSE_COUNT_OFFSET, _AS3_ARRAY_LENGTH_OFFSET, _AS3_ARRAY_SPAN, _AS3_ARRAY_VALUES_OFFSET,
     _MAX_LIST_ROWS, _VALUE_KIND_OBJECT,
 )
+from native.scaleform.screens.station_services import trade_cargo
 from native.scaleform.screens.widgets import _read_numeric_stepper_texts
 
 # The details are read this often while the focus stays, and less often once two readings agree.
@@ -483,3 +485,35 @@ def _in_list(
     _obj, part = _read_ref_or_child_node(graph, popup, popup_node, field, cache, max_depth=8)
     return part is not None and any(
         row['address'] == node['address'] for row, _o in _find_class(graph, part, 'LocationItem', cache, depth=3))
+
+
+def market(focus: Focus, reading: Reading) -> None:
+    """The window for buying and selling, a row of goods, the details beside the list, or anything else on the screen."""
+    graph, node, ancestors, cache = focus.graph, focus.node, focus.ancestors, focus.cache
+    on_row, on_details = focus.short_cls == 'MarketItem', focus.name == 'paneContents'
+    window = market_popup_context(graph, node, focus.obj, focus.short_cls, ancestors, reading.texts, cache)
+    if window is not None:
+        reading.description = None
+        reading.texts, reading.lines = window['texts'], window['reader_lines']
+        reading.popup_label = window['popup_label'] or reading.popup_label
+        reading.section_name, reading.section_label = window['section_name'], window['section_label']
+        return
+    row = market_row_texts(graph, node, focus.obj, cache) if on_row else ()
+    details = market_details_lines(graph, ancestors, cache) if on_details else ()
+    if row:
+        reading.texts, reading.description = row, None
+        place = market_row_place(graph, focus.obj, ancestors, reading.focused_index, cache)
+        if place is not None:
+            reading.section_name, reading.section_label, reading.focused_index = f'market:{place[0]}', place[1], place[2]
+        reading.lines = market_details_lines(graph, ancestors, cache, name=row[0], token=place[0] if place else None)
+    elif details:
+        reading.texts, reading.description, reading.lines = spoken_details(details), None, details
+    else:
+        if cache is not None:
+            cache.market_details = None  # the tab may change from here, and its details with it
+        trade_cargo(focus, reading)
+    if reading.section_name is None and reading.popup_label is None:
+        if on_details:
+            reading.section_name, reading.section_label = 'market_commodity_info', 'Commodity Details'
+        elif on_row:
+            reading.section_name, reading.section_label = 'market_commodity_list', 'Commodities'

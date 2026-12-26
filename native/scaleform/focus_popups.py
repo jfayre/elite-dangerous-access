@@ -8,11 +8,10 @@ from elite_access.native_client import NativeReadError
 from native.current_menu_probe import BUILD_ID
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
-from native.scaleform._i18n import _pick, _t
+from native.scaleform._i18n import _pick
 from native.scaleform.dom import (
     _collect_named_texts,
     _find_descendant_visible,
-    _read_ref_or_child_text,
 )
 from native.scaleform.focus_extract import _extract_focused_node_hit
 from native.scaleform.focus_format import _order_and_clean_texts

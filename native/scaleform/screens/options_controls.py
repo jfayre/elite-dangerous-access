@@ -18,6 +18,7 @@ from native.scaleform.dom import (
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_reference_fast, _safe_short_class_name
 from native.scaleform.models import UIReadAborted, UISessionCache
+from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens.widgets import _SLIDER_CLASSES, _is_non_interactive_chrome
 
 
@@ -197,17 +198,9 @@ def _read_option_row_label(
     return None
 
 
-def _peek_options_context(
-    graph: DiscoveryPacket,
-    node: dict,
-    short_cls: str,
-    ancestors: tuple[tuple[dict, str | None], ...],
-    popup_label: str | None,
-    texts: tuple[str, ...],
-    description: str | None,
-    cache: UISessionCache | None,
-) -> tuple[str | None, tuple[str, ...], str | None]:
+def options(focus: Focus, reading: Reading) -> None:
     """Extract OptionScreen2App Content.dialogBox and OptionItemRenderer row label + slot + right pane."""
+    graph, node, short_cls, ancestors, cache = focus.graph, focus.node, focus.short_cls, focus.ancestors, focus.cache
     # 1. Content.dialogBox keybinding capture / confirm modal
     db = _find_ancestor(ancestors, classes=('DialogBox',), names=('dialogBox',))
     if db is not None:
@@ -216,22 +209,24 @@ def _peek_options_context(
         dtitle = _read_ref_or_child_text(graph, db_obj, db_node, 'title', cache, max_depth=4)
         dbody = _read_ref_or_child_text(graph, db_obj, db_node, 'dialog', cache, max_depth=4)
         if dtitle:
-            popup_label = dtitle
+            reading.popup_label = dtitle
         dparts: list[str] = []
-        if dtitle and dtitle not in texts and dtitle != popup_label:
+        if dtitle and dtitle not in reading.texts and dtitle != reading.popup_label:
             dparts.append(dtitle)
-        if dbody and dbody not in texts:
+        if dbody and dbody not in reading.texts:
             dparts.append(dbody)
-        if not texts and dparts:
-            return popup_label, tuple(dparts), description
-        return popup_label, texts, _merge_desc(description, dparts)
+        if not reading.texts and dparts:
+            reading.texts = tuple(dparts)
+            return
+        reading.description = _merge_desc(reading.description, dparts)
+        return
 
     # 2. OptionItemRenderer row label + Primary/Secondary slot + Content right pane
     oir = _find_ancestor(ancestors, classes=('OptionItemRenderer',))
     if oir is not None or short_cls == 'OptionItemRenderer':
         oir_node = oir[0] if oir is not None else node
         oir_obj = _safe_from_display(graph, oir_node)
-        merged = list(texts)
+        merged = list(reading.texts)
         row_lbl: str | None = None
         if oir is not None:
             oir_idx = next(
@@ -303,7 +298,7 @@ def _peek_options_context(
                 wt_cf = wt.casefold()
                 if wt_cf not in {m.casefold() for m in merged} and wt_cf not in {r.casefold() for r in rparts}:
                     rparts.append(wt)
-            description = _merge_desc(description, rparts)
-        return popup_label, tuple(merged), description
+            reading.description = _merge_desc(reading.description, rparts)
+        reading.texts = tuple(merged)
+        return
 
-    return popup_label, texts, description
