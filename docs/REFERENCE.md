@@ -121,7 +121,7 @@ The order stays the same while you step through the list, and is sorted again af
 **Synthesis** makes ammunition, fuel and other supplies out of materials you collected. Open the Internal Panel with `4`, press `E` until you hear "Inventory", and choose **Synthesis**.
 
 1. Each row says which versions you have the materials for, such as "Basic available", or "unavailable".
-2. `Space` opens a window about the recipe. Go to the part above **Back** to hear one version with everything it needs. "Carbon: 0 of 1" means that it takes one carbon and you have none.
+2. `Space` opens a window about the recipe. Go to the part above **Back** to hear one version with everything it needs. "Carbon: 0 of 1" means that it takes one carbon and you have none. `E` and `Q` change between the Basic, Standard and Premium versions.
 3. `Left Alt + Down Arrow` reads the same facts one at a time, and then what the recipe is for.
 
 ## Navigation details line by line
