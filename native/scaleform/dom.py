@@ -143,7 +143,10 @@ def _collect_structured_texts(
     def _walk(cur: dict, inherited_name: str, depth: int) -> tuple[list[tuple[str, str]], list[str]]:
         """Return (raw_leaf_pairs, formatted_rows)."""
         addr = cur['address']
-        if depth > 14 or addr in visited or cur.get('own_visible') is False:
+        if addr in visited or cur.get('own_visible') is False:
+            return [], []
+        if depth > 14:
+            note_limit('structured_depth', node, 14)
             return [], []
         if len(visited) >= max_nodes:
             note_limit('structured_texts', node, max_nodes)

@@ -40,6 +40,7 @@ from native.scaleform.screens.codex_discoveries import discoveries
 from native.scaleform.screens.codex_reading import codex_article, codex_topic, session_log, stats_lines
 from native.scaleform.screens.death_rebuy import _peek_death_insurance_context
 from native.scaleform.screens.location_details import _peek_location_details_focus
+from native.scaleform.screens.map_card import tab_lines
 from native.scaleform.screens.map_panels import _peek_map_button_details, _peek_map_rhs_summary
 from native.scaleform.screens.map_ui import _peek_map_bookmark_panel_state, _peek_map_ui_context
 from native.scaleform.screens.navigation import _peek_navigation_row
@@ -291,6 +292,9 @@ def _extract_focused_node_hit(
                     graph, node, obj, short_cls, ancestors, section_label, texts, description, cache,
                     prefer_bookmark_summary=prefer_bm_summary,
                 )
+
+        if short_cls == 'RHSMenuButton':
+            reader_lines = tab_lines(graph, ancestors, texts, cache)
 
     # Stage 2 root-scoped AS3-verified extractors.
     if root_class == 'LiveryApp':

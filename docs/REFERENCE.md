@@ -186,7 +186,9 @@ Press `Space` on a tile for its modules. Each says its class and grade, name, pr
 - Press `` ` `` for the **Galaxy Map** or `\` for the **System Map**.
 - **Searching and Plotting Routes:**
   1. Move to the **Search** icon on the left bar and activate the search box. While the Galaxy Map (or Comms / any text input field) is open, the `/` dashboard pauses automatically so your keystrokes go straight into search.
-  2. Type a system name (such as `Sharur` or `Matet`), press `Enter`, then move down to the search result and choose **Plot Route** on the right-hand bar.
+  2. Type a system name (such as `Sharur` or `Matet`). The results appear below while you type. Move down to the one you want.
+  3. Don't press `Space` or `Enter` on the result. That moves you onto the 3D map, where the arrow keys do nothing until you close the map. Press `Right Arrow` to **Next search result** and then `Space`.
+  4. You are now on the card about the system. It says the name, the distance and the first facts, and `Left Alt + Down Arrow` reads all of them. `Right Arrow` goes to the buttons beside the card, such as **Plot route**.
 - **Browsing Map Modes & Filters:**
   - Open **Map Mode** on the left bar to filter by **Pilots' Federation**, **Allegiance**, **Economy**, **Star Type**, **User Data**, and more. Each button announces its label and current filter setting.
   - Moving across stars in the map announces nearby system info cards.

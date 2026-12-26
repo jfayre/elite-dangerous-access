@@ -43,6 +43,7 @@ from native.scaleform.resources import (
     _sort_resources_for_class,
     _validate_group_non_target_holders,
 )
+from native.scaleform.screens.map_card import spoken_card
 from native.scaleform.screens.map_panels import (
     _MAP_LHS_PANEL_CLASSES,
     _MAP_POPUP_CLASSES,
@@ -692,9 +693,9 @@ def _read_map_selection_fallback(
             cur_p = _read_reference_fast(graph, rhp, '_currentDisplayedPanel', cache)
             if cur_p is not None and cur_p.get('own_visible') is not False and cur_p.get('display') in graph.nodes:
                 cnode = _display_node_with_name(graph, cur_p['display'], path=[])
-                stexts, sdesc = _collect_structured_texts(graph, cnode, max_nodes=480)
+                stexts = spoken_card(graph, cnode)
                 if stexts:
-                    merged = list(spoken_part(graph, stexts, 8))
+                    merged = list(stexts)
                     if isinstance(selected_lbl, dict) and selected_lbl.get('label'):
                         sel_name = selected_lbl['label']
                         if not any(sel_name.casefold() in m.casefold() for m in merged):
@@ -705,7 +706,7 @@ def _read_map_selection_fallback(
                     for rp in route_parts:
                         if rp not in merged:
                             merged.append(rp)
-                    return 'rightHandPanel', SECTION_LABELS['rightHandPanel'], tuple(merged), sdesc
+                    return 'rightHandPanel', SECTION_LABELS['rightHandPanel'], tuple(merged), None
     except (NativeReadError, UIReadAborted, PacketAnchorChanged):
         raise
     except Exception:

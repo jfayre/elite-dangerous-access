@@ -6,7 +6,6 @@ import re
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
-from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
@@ -26,6 +25,7 @@ from native.scaleform.memory import (
     _safe_short_class_name,
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
+from native.scaleform.screens.map_card import spoken_card
 from native.scaleform.screens._batch import _read_refs_or_child_nodes_batch, _read_string_fields_fast
 from native.scaleform.screens.widgets import _read_label_container_text
 
@@ -406,5 +406,4 @@ def _peek_map_rhs_summary(
             break
     if target_node is None:
         return (), None
-    texts, desc = _collect_structured_texts(graph, target_node, max_nodes=480)
-    return spoken_part(graph, texts, 10), desc
+    return spoken_card(graph, target_node), None
