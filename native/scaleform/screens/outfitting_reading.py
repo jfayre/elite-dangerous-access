@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Any
+from typing import Any, Callable
 
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
@@ -24,6 +24,9 @@ from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _
 
 # How long stats that equal those of the module before are taken for old ones. Our own choice.
 _OLD_STATS_SECONDS = 1.0
+# The panel beside a list is left alone this long after the focus moves, so that the line is spoken first.
+# Once it can't be old any more it is read again only now and then. Both are our own choice.
+_LINE_FIRST_SECONDS, _PANEL_KEPT_SECONDS = 0.12, 3.0
 _CLASS_RE = re.compile(r'^Class\s+(\d+)$', re.IGNORECASE)
 _PAGE_RE = re.compile(r'^(\d+)\s*/\s*(\d+)$')
 _MOUNT_ICON_RE = re.compile(r'^WeaponMode(\w+?)Icon(?:Owned)?$')
@@ -37,11 +40,11 @@ Ancestors = tuple[tuple[dict, str | None], ...]
 
 def without_icons(text: str | None) -> str | None:
     """Say the game's icon for engineering, which its texts hold as '[mod]', as a word where it adds something."""
-    if not text or '[mod]' not in text:
+    if not text or '[mod' not in text:
         return text
-    text = re.sub(r'\s*(\(Pre-Engineered\))\s*\[mod\]', r' \1', text)
-    text = re.sub(r'^\[mod\]\s*', '', text)
-    return re.sub(r'\s*\[mod\]', _pick(', 개조됨', ', modified'), text)
+    text = re.sub(r'\s*(\(Pre-Engineered\))\s*\[mod(?:_owned)?\]', r' \1', text)
+    text = re.sub(r'^\[mod(?:_owned)?\]\s*', '', text)
+    return re.sub(r'\s*\[mod(?:_owned)?\]', _pick(', 개조됨', ', modified'), text)
 
 
 def slot_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
@@ -116,6 +119,34 @@ def grid_columns(graph: Any, ancestors: Ancestors, cache: UISessionCache | None)
         if type(columns) is int:
             return columns if 1 < columns <= 12 else None
     return None
+
+
+def panel_details(cache: UISessionCache | None, item: tuple, *, quick: Callable[[], dict[str, Any]],
+                  full: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """The panel beside a list takes most of the time, so ``quick`` stands in for it right after a move."""
+    if cache is None:
+        return full()
+    now, kept = time.monotonic(), cache.outfitting_panel
+    if kept is None or kept[0] != item or now < kept[1]:
+        cache.outfitting_panel = (item, now, 0.0, None)
+        return quick()
+    _item, since, read_at, details = kept
+    if now - since < _LINE_FIRST_SECONDS:
+        return quick()
+    if details is not None and read_at - since >= _OLD_STATS_SECONDS and now - read_at < _PANEL_KEPT_SECONDS:
+        return details
+    details = full()
+    cache.outfitting_panel = (item, since, now, details)
+    return details
+
+
+def lines_or_note(short_cls: str, lines: tuple[str, ...]) -> tuple[str, ...]:
+    """Always something for Left Alt and the arrows. Without it the game would take the arrow and move the focus."""
+    if lines:
+        return lines
+    if short_cls in ('ShopItem', 'ItemSlot'):
+        return (_pick('아직 정보 없음', 'No stats shown yet'),)
+    return (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
 
 
 def stat_lines(name: tuple[str, ...], details: dict[str, Any] | None, cache: UISessionCache | None) -> tuple[str, ...]:

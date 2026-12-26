@@ -233,6 +233,8 @@ def _peek_shop_item_details(
     include_slot_info: bool = True,
     expected_item_name: str | None = None,
     only_panel: str | None = None,
+    panel: bool = True,
+    with_stats: bool = True,
 ) -> dict[str, Any]:
     """Read price, slot compatibility, warnings, and module specs from Outfitting3App sibling panels."""
     result: dict[str, Any] = {
@@ -397,7 +399,7 @@ def _peek_shop_item_details(
             if raw_credits:
                 result['credits'] = raw_credits
 
-        if ib_obj is None:
+        if ib_obj is None or not panel:
             return result
 
         # Verify that the sibling details panel matches the currently focused module
@@ -523,6 +525,11 @@ def _peek_shop_item_details(
                 ('additionalInfo', 'effectName', 'effectDescription', 'actionDisabledLabel', 'itemDescription'),
                 cache, max_depth=2,
             )
+            # The box for an experimental effect is hidden as a whole on a module without one, and still
+            # holds the text of an example inside.
+            effect_box = _read_references_fast(graph, ib_obj, ('effectDetails',), cache).get('effectDetails')
+            if effect_box is not None and effect_box.get('own_visible') is False:
+                detail_txts['effectName'] = detail_txts['effectDescription'] = None
             extra_parts: list[str] = []
             for efld in ('additionalInfo', 'effectName', 'effectDescription', 'actionDisabledLabel'):
                 val = detail_txts[efld]
@@ -535,6 +542,9 @@ def _peek_shop_item_details(
             raise
         except Exception:
             pass
+
+        if not with_stats:
+            return result
 
         # Read module specs from itemStatsScrollPane (ShopBrowserScreen) or itemStats (SlotsScreen).
         stats_node: dict | None = None
@@ -572,11 +582,11 @@ def _peek_shop_item_details(
 
         if stats_node is not None:
             try:
-                stat_rows, _ = _collect_structured_texts(graph, stats_node, max_nodes=120)
+                stat_rows, _ = _collect_structured_texts(graph, stats_node, max_nodes=480)
                 clean_stats = tuple(
                     s for s in stat_rows
                     if s and s.lower() not in ('statistics', 'stats', 'module stats', 'no stats', '-')
-                )[:12]
+                )[:40]
                 result['stats'] = clean_stats
             except (NativeReadError, UIReadAborted, PacketAnchorChanged):
                 raise

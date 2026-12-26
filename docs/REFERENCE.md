@@ -163,7 +163,7 @@ Weapons also say how they are mounted. A gimballed gun turns a little towards th
 
 Press `Space` on a tile for its modules. Each says its class and grade, name, price, and whether it fits. `Space` on a module opens a window with **Buy and equip**, and nothing is bought until you press `Space` there.
 
-`Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the stats of the module one at a time, both on your ship and in the shop. "Power draw" is what the module takes from the power plant.
+`Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the stats of the module one at a time, both on your ship and in the shop. "No stats shown yet" means that the game is still drawing them, so press the key again. In Outfitting these keys never move the focus. "Power draw" is what the module takes from the power plant.
 
 **Ship Specs:** `C` and `Z` turn the pages of a panel about the whole ship, and the mod reads each page. The first page has speed, jump range and power. "Retracted" is the power in use with the weapons in, and "Deployed" with the weapons out. Keep both below the total power.
 

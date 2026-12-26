@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
+from elite_access.ui import UIProvider
 from elite_access.ui.transitions import TransitionsMixin
 from native.scaleform.focus_extract import _extract_focused_node_hit
 from native.scaleform.focus_format import format_ui_focus
@@ -246,6 +248,67 @@ class StatTests(unittest.TestCase):
         cache = UISessionCache()
         self._read('Docking Computer', self.PLANT, 10.0, cache)
         self.assertEqual(self._read('Docking Computer', self.PLANT, 11.5, cache), self.PLANT)
+
+
+class PanelTests(unittest.TestCase):
+    """The shop's panel for a burst laser, which has more than 12 stats and a hidden box for an effect."""
+
+    def _shop(self, stats=16):
+        screen = _Outfitting()
+        rows = [screen.part(None, [screen.text('valueField', f'{n} t'), screen.text('labelField', f'Stat {n}')])
+                for n in range(stats)]
+        pane = screen.part('itemStatsScrollPane', [screen.part(None, rows)], 'core.components::ScrollPane')
+        effect = screen.label('Regeneration Sequence')
+        box = screen.part('effectDetails', [effect], 'core.components::VBox', visible=False)
+        name, about = screen.label('Burst Laser'), screen.label('Multiple-pulse laser weapon on a fixed mount.')
+        info = screen.part('infoBox', [name, about, pane, box], 'components::ShopItemDetailsPanel', itemName=name,
+                           itemDescription=about, itemStatsScrollPane=pane, effectDetails=box, effectName=effect)
+        size, credits = screen.label('1'), screen.label('923,153 Cr')
+        slot = screen.part('selectedSlotInfo', [size, credits], 'x::SelectedSlotInfo', slotSizeLabel=size, creditsValue=credits)
+        browser = screen.part('shopBrowserScreen', [info, slot], 'screens::ShopBrowserScreen', infoBox=info, selectedSlotInfo=slot)
+        tile = screen.part(None, [screen.text('textField', 'Burst Laser'), screen.text('textField', '1F')],
+                           'itemRenderers::ShopItem', _isFocused=True, _cost=4400, _isStored=False, _isMercCoinsActive=False)
+        return screen, browser, tile
+
+    def test_the_line_comes_from_the_tile_and_the_stats_follow(self):
+        (screen, browser, tile), cache = self._shop(), UISessionCache()
+        with use_language('en'), mock.patch.object(reading.time, 'monotonic', side_effect=lambda: self.now):
+            self.now = 10.0
+            first = screen.hit(tile, browser, cache=cache, index=0)
+            self.assertEqual(first.texts, ('1F', 'Burst Laser', '4,400 Cr', 'Fits (slot 1)'))
+            self.assertIsNone(first.description)
+            # Left Alt and the arrows stay with the mod although nothing is known yet.
+            self.assertEqual(first.reader_lines, ('No stats shown yet',))
+            for self.now in (10.3, 11.5):
+                later = screen.hit(tile, browser, cache=cache, index=0)
+            self.assertEqual(later.texts, first.texts)
+            self.assertEqual(len(later.reader_lines), 17)
+            self.assertEqual(later.reader_lines[-1], 'Multiple-pulse laser weapon on a fixed mount.')
+
+    def test_an_effect_the_module_does_not_have_is_not_read(self):
+        screen, browser, tile = self._shop()
+        with use_language('en'):
+            hit = screen.hit(tile, browser, index=0)
+        self.assertNotIn('Regeneration', ' '.join((*hit.reader_lines, hit.description)))
+
+    def test_a_key_press_does_not_lose_the_lines(self):
+        """Any key drops the live reading for a moment. The arrow then went to the game and moved the focus."""
+        def tile(*lines):
+            return UIFocusSnapshot('station_service', 'Outfitting3App', 'Outfitting', None, None, None, None,
+                                   'itemRenderers::ShopItem', ('1F', 'Burst Laser'), focused_index=0, reader_lines=lines)
+        provider = UIProvider('.', host_check=lambda *a, **k: True)
+        provider._gui_focus = 5
+        provider._current_snapshot = provider._prev_announced = tile('No stats shown yet')
+        provider._announced_sig = provider._prev_announced.signature
+        self.assertFalse(provider._publish(tile('Mass: 2.00 t', 'Integrity: 40'), time.monotonic_ns(), None))
+        provider._clear_live_locked(keep_history=True)
+        self.assertEqual(provider.current_reader_lines(), ('Mass: 2.00 t', 'Integrity: 40'))
+
+    def test_the_arrows_never_reach_the_game_in_outfitting(self):
+        screen = _Outfitting()
+        with use_language('en'):
+            self.assertEqual(screen.hit(screen.tile('Cargo Racks'), screen.shop, screen.grid, index=0).reader_lines,
+                             ('Nothing more to read here',))
 
 
 class SpecsTests(unittest.TestCase):

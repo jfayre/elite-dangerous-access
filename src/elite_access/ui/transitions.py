@@ -321,6 +321,9 @@ class TransitionsMixin:
                 self._transition_candidate_since_ns = None
                 self._transition_confirm_pending = False
                 self._current_snapshot = self._last_row_snapshot = snapshot
+                if self._prev_announced is not None and snapshot.signature == self._announced_sig:
+                    # It stands in when a key drops the live one, so it needs the lines for Left Alt too.
+                    self._prev_announced = snapshot
                 self._current_completed_ns = completed_ns
                 self._current_stamp = stamp
                 now_ti = bool(getattr(snapshot, 'is_text_input', False))

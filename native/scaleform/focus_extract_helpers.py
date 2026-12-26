@@ -13,6 +13,7 @@ from native.scaleform.memory import _read_field_fast, _read_fields_fast, _read_s
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens.map_panels import _MAP_LHS_PANEL_CLASSES, _MAP_POPUP_CLASSES
 from native.scaleform.screens.outfitting import _peek_shop_item_details, _peek_slots_screen_state
+from native.scaleform.screens.outfitting_reading import panel_details
 from native.scaleform.screens.outfitting_helpers import (
     _BARE_AMOUNT_RE,
     _format_outfitting_compatibility,
@@ -78,6 +79,25 @@ def _build_state_specs(
     return tuple(specs)
 
 
+def _tile_price(graph: DiscoveryPacket, obj: dict, cache: UISessionCache | None, is_merc: Any) -> str | None:
+    """The price in credits that the tile itself knows, before the panel beside the list has caught up."""
+    cost = _read_field_fast(graph, obj, '_cost', 'int32', cache)
+    stored = _read_field_fast(graph, obj, '_isStored', 'boolean', cache)
+    return f'{cost:,} Cr' if type(cost) is int and cost > 0 and stored is False and is_merc is False else None
+
+
+def _quick_shop_details(
+    graph: DiscoveryPacket, ancestors: tuple[tuple[dict, str | None], ...],
+    cache: UISessionCache | None, name: str | None, price: str | None,
+) -> dict[str, Any]:
+    """What the spoken line needs, without the stats, and without the panel when the tile knows the price."""
+    if price:
+        details = _peek_shop_item_details(graph, ancestors, cache=cache, panel=False)
+        if details.get('slot_size') is not None:
+            return details
+    return _peek_shop_item_details(graph, ancestors, cache=cache, expected_item_name=name, with_stats=False)
+
+
 def _extract_outfitting_shop_item(
     graph: DiscoveryPacket,
     obj: dict,
@@ -94,12 +114,15 @@ def _extract_outfitting_shop_item(
         (tok for tok in texts if not _MODULE_CLASS_RE.match(tok)),
         None,
     )
-    details = _peek_shop_item_details(
-        graph, ancestors, cache=cache, include_slot_info=True,
-        expected_item_name=expected_shop_name,
-    )
-    cost_txt = details.get('cost')
     is_merc_item = _read_field_fast(graph, obj, '_isMercCoinsActive', 'boolean', cache)
+    price = _tile_price(graph, obj, cache, is_merc_item)
+    details = panel_details(
+        cache, (obj.get('as3'), texts),
+        quick=lambda: _quick_shop_details(graph, ancestors, cache, expected_shop_name, price),
+        full=lambda: _peek_shop_item_details(
+            graph, ancestors, cache=cache, include_slot_info=True, expected_item_name=expected_shop_name),
+    )
+    cost_txt = details.get('cost') or price
     if cost_txt and is_merc_item is True and _BARE_AMOUNT_RE.match(cost_txt.strip()):
         cost_txt = _t('{} 머크 코인', '{} Merc Coins', cost_txt.strip())
     if cost_txt and cost_txt not in texts:
@@ -107,7 +130,7 @@ def _extract_outfitting_shop_item(
     compat_tags = _format_outfitting_compatibility(
         mod_cls_txt,
         slot_size=details.get('slot_size'),
-        cost_text=(None if is_merc_item is True else details.get('cost')),
+        cost_text=(None if is_merc_item is True else details.get('cost') or price),
         credits_text=details.get('credits'),
         cost_desc=details.get('cost_desc'),
     )
@@ -280,9 +303,10 @@ def _extract_outfitting_item_slot(
                 ),
                 None,
             )
-            slot_details = _peek_shop_item_details(
-                graph, ancestors, cache=cache, include_slot_info=False,
-                expected_item_name=expected_slot_mod,
+            slot_details = panel_details(
+                cache, (obj.get('as3'), texts), quick=dict,
+                full=lambda: _peek_shop_item_details(
+                    graph, ancestors, cache=cache, include_slot_info=False, expected_item_name=expected_slot_mod),
             )
             s_chunks = []
             if slot_details.get('stats'):

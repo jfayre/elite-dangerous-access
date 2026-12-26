@@ -145,6 +145,7 @@ class UISessionCache:
         self.market_categories: dict[str, str] = {}
         # Outfitting (screens/outfitting_reading.py): the stats read first for a module, and the page of Ship Specs.
         self.outfitting_stats: tuple | None = None
+        self.outfitting_panel: tuple | None = None  # the focused item, since when, and the last reading of its panel
         self.ship_specs: tuple | None = None
         self.market_careful: str | None = None  # the last focused goods, when a mission needs them and they are on board
         # Scoped trait-ownership tracking: root_display -> holder, traits -> {holders}, pending traits -> root.
@@ -302,7 +303,7 @@ class UISessionCache:
         self.market_headings = self.market_details = self.market_popup = None
         self.market_categories = {}
         self.market_careful = None
-        self.outfitting_stats = self.ship_specs = None
+        self.outfitting_stats = self.outfitting_panel = self.ship_specs = None
         self.invalidate_traits()
         for col in (self.resource_classes, self.resource_roots, self.resource_holders, self._root_to_holder):
             col.clear()
