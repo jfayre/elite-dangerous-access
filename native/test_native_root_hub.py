@@ -2049,8 +2049,8 @@ class NativeRootHubTests(unittest.TestCase):
         foc_disabled = SimpleNamespace(root_class='Outfitting3App', control_class='itemRenderers::ItemSlot', slot_id=4500)
         ko = enrich_focus_text_from_ui_root(foc_disabled, ui_root, 'Class 1, 점유됨, 장착 불가, 7번째', prev_obs=prev_slot, lang='ko')
         en = enrich_focus_text_from_ui_root(foc_disabled, ui_root, 'Class 1, Occupied, Incompatible, 7th', prev_obs=prev_slot, lang='en')
-        self.assertEqual(ko, 'Class 1, 현재 1E Supercruise Assist, 장착 불가, 7번째')
-        self.assertEqual(en, 'Class 1, Current 1E Supercruise Assist, Incompatible, 7th')
+        self.assertEqual(ko, 'Class 1, Supercruise Assist, 1E, 장착 불가, 7번째')
+        self.assertEqual(en, 'Class 1, Supercruise Assist, 1E, Incompatible, 7th')
 
         # Truncated all-None loadout slot dicts must be skipped (never turned into fake is_empty=True entries).
         raw_outf_trunc = dict(raw_outf)

@@ -1,6 +1,8 @@
 """Bilingual (KO/EN) UI root context formatters and Scaleform focus enrichment."""
 from __future__ import annotations
 
+import re
+
 from elite_access.i18n import current_language
 from .views import (
     ExternalPanelRootView,
@@ -405,7 +407,9 @@ def enrich_focus_text_from_ui_root(
                     is_ko = (lang or current_language()) == 'ko'
                     placeholder = '점유됨' if is_ko else 'Occupied'
                     if placeholder in base_text:
-                        repl = (f'현재 {mod_disp}' if is_ko else f'Current {mod_disp}')
+                        # '1G Pulse Laser' as 'Pulse Laser, 1G', like the slots whose name was on the screen.
+                        grade, _space, name = mod_disp.partition(' ')
+                        repl = f'{name}, {grade}' if name and re.fullmatch(r'\d[A-Z]', grade) else mod_disp
                         base_text = base_text.replace(placeholder, repl, 1)
                         base_cf = base_text.casefold()
         if entered_screen:
