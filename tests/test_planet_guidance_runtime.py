@@ -17,7 +17,7 @@ from elite_access.ui import UIProvider
 from native.radar_bridge import RadarSnapshot
 from native.scaleform.models import CompassSnapshot
 from native.ship_state import NearBodyView
-from native.surroundings import SpaceObject
+from native.surroundings import RingAround, SpaceObject
 from test_planet_guide import DROMI, Flight, _sub, _unit
 from test_star_detour_and_audio_regressions import _make_worker, _sphere
 
@@ -243,6 +243,65 @@ class PlanetGuidanceRuntimeTests(unittest.TestCase):
                 self.assertEqual(rt._latest_enhanced_solution.detour_kind, 'planet_around')
                 self.assertLess(rt._latest_enhanced_solution.guided_vector[0], 0.0)  # past the side that is nearer to the station
                 self.assertEqual(rt.said, ['Aldrich Station is on the far side of the planet, beacon guiding you around'])
+
+    def _ringed(self, *, height, distance='900Ls', known=True):
+        """Dromi 1 is ahead and below, and the straight way to a far station goes down through its ring."""
+        rt, calls = self._near_otegine(near='nothing')
+        rt.hud.cruise_name, rt.hud.cruise_distance = 'Dimery Prospect', distance
+        rt._recent_destination_name = lambda: 'Dimery Prospect'
+        rt._name_is_known = lambda _name: known
+        up, forward = height, 3.0e6  # the nose is level with the ring, and the station lies 26 degrees below it
+        a = math.radians(-26.0)
+        rt._latest_raw_compass_snap = CompassSnapshot(
+            active=True, in_front=True, prev_dir=1, vector=(0.0, math.cos(a), math.sin(a)), azimuth_deg=0.0, elevation_deg=-26.0,
+            off_axis_deg=26.0, aligned=False, validated=True)
+        far, down = math.hypot(up, forward), _unit((0.0, -up, forward))  # right, up, forward
+        ring = RingAround(20 << 55 | 7, 'Dromi 1 A Ring', 1_937_400.0, 4_290_200.0, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+        rt.scanner = RadarSnapshot(visible=True, spheres=(_sphere(3.0 * down[0], 3.0 * down[1], 3.0 * down[2], 0.5),), surroundings=(
+            SpaceObject(('body', 19 << 55 | 7), 'planet', far, down, name='Dromi 1', radius_m=693_870.7, rings=(ring,)),))
+        rt._objects_around = lambda: rt.scanner.surroundings
+        return rt, calls
+
+    def test_a_ring_in_the_way_is_said_and_led_around(self):
+        rt, _calls = self._ringed(height=400_000.0)
+        self._moments(rt, 6, [time.monotonic()])
+        solution = rt._latest_enhanced_solution
+        self.assertEqual(solution.detour_kind, 'planet_around')
+        self.assertGreater(solution.guided_vector[2], -0.1)  # no longer down into the ring
+        self.assertEqual(rt.said, ['Dromi 1 A Ring is in the way, beacon guiding you around it'])
+
+    def test_a_ring_whose_name_the_pilot_cannot_know(self):
+        rt, _calls = self._ringed(height=400_000.0, known=False)
+        self._moments(rt, 6, [time.monotonic()])
+        self.assertEqual(rt.said, ['A ring is in the way, beacon guiding you around it'])
+
+    def test_a_ring_beside_the_way_changes_nothing(self):
+        rt, _calls = self._ringed(height=-400_000.0)
+        self._moments(rt, 6, [time.monotonic()])
+        self.assertFalse(rt._latest_enhanced_solution.detour_active)
+        self.assertEqual(rt.said, [])
+
+    def test_a_destination_that_is_the_ring_itself(self):
+        rt, _calls = self._ringed(height=400_000.0, distance='1.00Mm')
+        rt.hud.cruise_name = 'Dromi 1 A Ring'
+        rt._recent_destination_name = lambda: 'Dromi 1 A Ring'
+        self._moments(rt, 6, [time.monotonic()])
+        self.assertEqual(rt.said, [])
+
+    def test_a_planet_with_rings_as_the_destination_also_when_the_game_gives_a_height(self):
+        rt, _calls = self._ringed(height=60_000.0)
+        rt.hud.cruise_name, rt._recent_destination_name = 'Dromi 1', lambda: 'Dromi 1'
+        planet, = rt.scanner.surroundings
+        down = _unit((0.0, -60_000.0, 5_000_000.0))
+        rt.scanner = replace(rt.scanner, surroundings=(replace(planet, distance_m=5e6, unit_ruf=down),))
+        rt.hud.cruise_distance, rt._status_dest_body_id = '5.00Mm', 19
+        rt._latest_raw_compass_snap = replace(rt._latest_raw_compass_snap, vector=(down[0], down[2], down[1]))
+        clock = [time.monotonic()]
+        self._moments(rt, 6, clock)
+        rt._status_planet_radius_m, rt.vals['position.altitude'], rt.vals['location.body'] = 693_870.7, 4_306_000.0, 'Dromi 1'
+        self._moments(rt, 30, clock)
+        self.assertEqual(rt._latest_enhanced_solution.detour_kind, 'planet_around')
+        self.assertEqual(rt.said, ['Dromi 1 A Ring is in the way, beacon guiding you around it'])
 
     def test_planets_beside_the_way_do_not_turn_the_ship(self):
         rt, _calls = self._near_otegine()

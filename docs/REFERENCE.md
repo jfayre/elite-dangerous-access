@@ -185,7 +185,9 @@ The compass points straight at your destination, even through a planet, a moon o
 3. **"Aldrich Station is on the far side of the planet, beacon guiding you around"** means the same for a station near the planet that hides it.
 4. **"Path clear, beacon on Battuta Station"** with a chime means that the way is free. The station can be far behind you after flying away from a planet.
 
-The mod checks every star, planet and moon on your scanner and uses its real size. Planets and moons beside your way do not move the beacon. The beacon does not lead around the rings of a planet yet.
+The mod checks every star, planet and moon on your scanner and uses its real size. Planets and moons beside your way do not move the beacon.
+
+The rings of a planet count too, because flying into one throws you out of supercruise as well. You then hear **"Dromi 1 A Ring is in the way, beacon guiding you around it"**. If your destination is inside a ring, such as a resource extraction site, a signal or an asteroid base, the beacon leads you to it from above or below at a slant. You hear that line only if your way there is too flat or goes through the ring. When you enter supercruise inside a ring, you can leave it in any direction.
 
 While your FSD charges beside a planet or star, the game may show an escape vector, which is a direction away from it. You then hear **"Beacon on escape vector"**. When you enter supercruise, the beacon can be silent for up to 4 seconds until the mod knows what is near the ship. On game versions other than 4.5.0.2 the mod estimates the planet's size from the scanner, and its warnings can come late.
 

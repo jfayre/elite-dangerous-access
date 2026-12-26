@@ -537,9 +537,13 @@ class Bodies(unittest.TestCase):
         m.put(self.MODEL + 0x3A0, '<QQ', n, self.ROWS)
         for k, (kind, first, children, name, place) in enumerate(self.TREE):
             about, text = 0xD40000 + k * 0x1000, 0xD40800 + k * 0x1000
+            m.add(about, 0x718)
+            if kind == 3:
+                m.put(about + 0x450, '<d', 6_183_000.0)
+                m.put(about + 0x470, '<d', 8_241_000.0)
+                m.put(self.PLACES + k * 0x180 + 0x100, '<7d', 1.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.6)
             m.put(self.PLACES + k * 0x180 + 0x160, '<3d', *(v * 299_792_458.0 for v in place))
             m.put(self.ROWS + k * 16, '<IIQ', first, children, about)
-            m.add(about, 0x718)
             m.put(about, '<Q', BASE + {1: 0x55F7738, 2: 0x55F77B8}.get(kind, 0x55F7860))
             m.put(about + (0x428 if kind == 1 else 0x710), '<f' if kind == 1 else '<d', 1e6 * (k + 1))
             m.put(about + 0x18, '<Q', self.SYSTEM + (k << 55))
@@ -559,6 +563,18 @@ class Bodies(unittest.TestCase):
                          [('planet', 'Matet 2', 2), ('moon', 'Matet 2 a', 2), ('star', 'Matet', 340), ('planet', 'Matet 1', 344)])
         self.assertEqual(found[0].unit_ruf, (1.0, 0.0, 0.0))
         self.assertEqual([o.radius_m for o in found], [3e6, 5e6, 1e6, 2e6])
+
+    def test_a_planet_has_its_rings_with_their_edges_and_tilt(self):
+        rings = {o.name: o.rings for o in self.look()}
+        ring, = rings.pop('Matet 1')
+        self.assertEqual(set(rings.values()), {()})
+        self.assertEqual((ring.number >> 55, ring.name, ring.inner_m, ring.outer_m), (3, 'Matet 1 A Ring', 6_183_000.0, 8_241_000.0))
+        for way, place in ((ring.axis_ruf, (1.0, 0.0, 0.0)), (ring.normal_ruf, (0.0, 0.8, 0.6))):
+            self.assertEqual([round(x, 6) for x in way], [round(sum(a * b for a, b in zip(place, axis)), 6) for axis in AXES])
+
+    def test_a_ring_that_makes_no_sense_is_left_out(self):
+        self.memory.put(0xD43000 + 0x470, '<d', 5.0)
+        self.assertEqual({o.rings for o in self.look()}, {()})
 
     def test_a_size_that_is_not_known_or_makes_no_sense_is_left_out(self):
         self.memory.put(0xD42000, '<Q', BASE + 0x1234560)  # Matet 2 is of an unknown type

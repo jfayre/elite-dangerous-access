@@ -39,7 +39,10 @@ Read-only, and only on builds whose places are known. Everything was found on 4.
   +0x388 leads to their places and +0x3A8 to a list of 16 bytes for each: the number of its first child, how many children, and the address
   of its description. A place takes 0x180 bytes and has the position in meters, as three doubles, at +0x160. A description has the body's
   number at +0x18, its type at +0x20 (1 star, 2 planet or moon, 3 ring, 4 belt, 6 station, 7 belt cluster) and its name at +0x28.
-  It is the same object that the ship's CruiseModeComponent points to, so the radius is where ``ship_state`` reads it, too. In Otegine all
+  A ring has its inner edge at +0x450, the middle at +0x170 and its outer edge at +0x470, as doubles in meters. The journal gives the same
+  edges for Matet A Belt and Matet 1 A Ring. The second row of a place's axes, at +0x120, points straight up from a ring. Moons and
+  stations that circle at the ring's level were within 0.3 degrees of it in Otegine, Dromi and Sharur (2026-12-26).
+  The description of a star or planet is the same object that the ship's CruiseModeComponent points to, so the radius is where ``ship_state`` reads it, too. In Otegine all
   three stars and all eight planets and moons had a sensible one there (2026-12-26).
   Checked in Matet, Dromi and Sharur. The model also has bodies that the scanner does not mark, so only the marked ones are listed.
 
@@ -77,6 +80,7 @@ KNOWN_SURROUNDINGS_BY_BUILD: dict[str, dict[str, Any]] = {
         'owners': (0x6070ED0, 0x188),
         'people': (0x605A300, 0x378),
         'system': 0xB40,
+        'ring': (0x450, 0x470),  # the edges
         'body_radius': {0x55F77B8: (0x710, '<d'), 0x55F7738: (0x428, '<f')},  # by type table: planets and moons, stars
         'rock_type': 0x55F3788,
         'body_type': 0x5180B48,
@@ -90,7 +94,7 @@ SHIP, STATION, WAKE, CHUNK, CARGO, LIMPET, MATERIAL, ROCK, UNKNOWN = (
     'ship', 'station', 'wake', 'chunk', 'cargo', 'limpet', 'material', 'rock', 'unknown')
 STAR, PLANET, MOON = 'star', 'planet', 'moon'
 MARK_FITS = math.cos(math.radians(0.5))  # our own choice. In Matet every mark was within 0.01 degrees of its body
-_MOST_BODIES, _PLACE, _PLACE_AT = 1024, 0x180, 0x160
+_MOST_BODIES, _PLACE, _PLACE_AT, _AXES_AT = 1024, 0x180, 0x160, 0x100
 LIMPETS = ('hatch_breaker', 'fuel_transfer', 'collector', 'prospector', 'repair', 'research', 'decontamination', 'recon')
 _OWN_NAME = 3  # in the definition of a canister: the thing is called by its contents alone
 _LONGEST_KEY = 200
@@ -112,6 +116,16 @@ _READ_ERRORS = (NativeReadError, OSError, RuntimeError, ValueError, KeyError, st
 
 
 @dataclass(frozen=True)
+class RingAround:
+    number: int
+    name: str | None
+    inner_m: float
+    outer_m: float
+    normal_ruf: Vec3  # straight up from the ring, and one fixed direction in it, as right, up and forward of the ship
+    axis_ruf: Vec3
+
+
+@dataclass(frozen=True)
 class SpaceObject:
     """One thing a pilot can notice. ``key`` stays the same for as long as the game keeps the thing."""
 
@@ -124,6 +138,7 @@ class SpaceObject:
     is_target: bool = False
     size_m: float | None = None  # from the middle to the surface, for rocks
     radius_m: float | None = None  # of a star, planet or moon. The distance to these is to the centre
+    rings: tuple[RingAround, ...] = ()  # of a star or planet, for finding the way. The scanner does not show them
     police: bool = False
     name_key: str | None = None  # where the game's own name, or what a canister holds, stands in its table of texts
     name: str | None = None  # the text itself, filled in by with_names
@@ -605,10 +620,10 @@ def _find_depleted(session: Any, recipe: dict[str, Any], sensor: int, scanner_ty
         cache.empty_rocks = {r for r, number in zip(near, numbers) if number in cache.depleted}
 
 
-Body = tuple[int, int, str, str, 'float | None']  # its place in the list, number, kind, name and radius
+Body = tuple[int, int, str, str, 'float | None', tuple]  # its place in the list, number, kind, name, radius and rings
 
 
-def _learn_bodies(session: Any, slot: int, count: int, rows_at: int, radius_at: dict[int, tuple[int, str]]) -> tuple[Body, ...]:
+def _learn_bodies(session: Any, slot: int, count: int, rows_at: int, recipe: dict[str, Any]) -> tuple[Body, ...]:
     """The stars, planets and moons of a system. ``slot`` holds the address of the list."""
     raw = session.read(rows_at, count * 16, slot, rows_at, count * 16)
     links = [_pointer(raw, k * 16 + 8) for k in range(count)]
@@ -619,7 +634,14 @@ def _learn_bodies(session: Any, slot: int, count: int, rows_at: int, radius_at: 
     for k in range(count):
         first, children = struct.unpack_from('<II', raw, k * 16)
         parent.update({c: k for c in range(first, min(first + children, count))})
-    out = []
+    rings: dict[int, list[tuple[int, int, str, float, float]]] = {}
+    for k, a in about.items():
+        if types[k] == 3 and types.get(parent.get(k, -1)) in (1, 2):
+            inner, outer = (struct.unpack('<d', session.read(links[k] + at, 8, rows_at + k * 16 + 8, links[k], 0x800))[0] for at in recipe['ring'])
+            if 1e5 < inner < outer < 1e13:
+                rings.setdefault(parent[k], []).append((
+                    k, struct.unpack_from('<Q', a, 0x18)[0], _letters(session, links[k] + 0x28, _pointer(a, 0x28)), inner, outer))
+    radius_at, out = recipe['body_radius'], []
     for k, a in about.items():
         if types[k] in (1, 2):
             kind = STAR if types[k] == 1 else MOON if types.get(parent.get(k, -1)) == 2 else PLANET
@@ -629,7 +651,7 @@ def _learn_bodies(session: Any, slot: int, count: int, rows_at: int, radius_at: 
                 at, form = place
                 radius = struct.unpack(form, session.read(links[k] + at, struct.calcsize(form), rows_at + k * 16 + 8, links[k], 0x800))[0]
             out.append((k, struct.unpack_from('<Q', a, 0x18)[0], kind, _letters(session, links[k] + 0x28, _pointer(a, 0x28)),
-                        float(radius) if radius is not None and 1e3 < radius < 2e12 else None))
+                        float(radius) if radius is not None and 1e3 < radius < 2e12 else None, tuple(rings.get(k, ()))))
     return tuple(out)
 
 
@@ -637,7 +659,7 @@ def _find_bodies(session: Any, scanner_type: int, recipe: dict[str, Any], cache:
     """The stars, planets and moons that the scanner marks in supercruise. The mark has the direction, and the model name and distance."""
     model_at = recipe['system']
 
-    def work() -> list[tuple[Body, Vec3]]:
+    def work() -> list[tuple[Body, Vec3, tuple]]:
         slot = sensors.sensor_addr + model_at
         model = _pointer(session.object_fields(sensors.sensor_addr, scanner_type, ((model_at, 8),))[(model_at, 8)])
         if not model:
@@ -648,17 +670,21 @@ def _find_bodies(session: Any, scanner_type: int, recipe: dict[str, Any], cache:
         if not (0 < count == rows <= _MOST_BODIES and places and rows_at):
             return []
         if cache.system != (number, count, rows_at):
-            cache.bodies = _learn_bodies(session, model + 0x3A8, count, rows_at, recipe['body_radius'])
+            cache.bodies = _learn_bodies(session, model + 0x3A8, count, rows_at, recipe)
             cache.system = (number, count, rows_at)
+        with_rings = [ring for b in cache.bodies for ring in b[5]]
         found = _read_batch_chunked(session, [
-            (places + b[0] * _PLACE + _PLACE_AT, 24, model + 0x388, places, count * _PLACE) for b in cache.bodies])
-        return [(b, struct.unpack('<3d', raw)) for b, raw in zip(cache.bodies, found)]
+            (places + b[0] * _PLACE + _PLACE_AT, 24, model + 0x388, places, count * _PLACE) for b in cache.bodies] + [
+            (places + ring[0] * _PLACE + _AXES_AT, 0x38, model + 0x388, places, count * _PLACE) for ring in with_rings])
+        axes = {ring[0]: struct.unpack('<7d', raw) for ring, raw in zip(with_rings, found[len(cache.bodies):])}
+        return [(b, struct.unpack('<3d', raw), tuple((ring, axes[ring[0]]) for ring in b[5])) for b, raw in zip(cache.bodies, found)]
 
     found = _packet(session, work)
     if found is None:
         cache.system = None  # what was learned in a packet that failed can't be trusted
         return []
-    seen = [(b, _seen_from_ship(place, sensors.own_pos, sensors.own_axes)) for b, place in found]
+    seen = [(b, _seen_from_ship(place, sensors.own_pos, sensors.own_axes)) for b, place, _rings in found]
+    around = {b[1]: _rings_seen(rings, sensors.own_axes) for b, _place, rings in found}
     pairs = []
     for i, (x, y, z, star) in enumerate(marks):
         size = math.hypot(x, y, z)
@@ -672,8 +698,17 @@ def _find_bodies(session: Any, scanner_type: int, recipe: dict[str, Any], cache:
     for _fits, i, b, view in sorted(pairs, key=lambda p: -p[0]):
         if ('mark', i) not in used and ('body', b[1]) not in used:
             used |= {('mark', i), ('body', b[1])}
-            out.append(SpaceObject(('body', b[1]), b[2], view[0], view[1], name=b[3] or None, radius_m=b[4]))
+            out.append(SpaceObject(('body', b[1]), b[2], view[0], view[1], name=b[3] or None, radius_m=b[4], rings=around[b[1]]))
     return out
+
+
+def _rings_seen(rings: tuple, own: tuple[Vec3, Vec3, Vec3]) -> tuple[RingAround, ...]:
+    out = []
+    for (_k, number, name, inner, outer), v in rings:
+        axis, normal = (tuple(sum(x * y for x, y in zip(way, mine)) for mine in own) for way in (v[0:3], v[4:7]))
+        if all(0.98 < math.hypot(*way) < 1.02 for way in (axis, normal)):
+            out.append(RingAround(number, name or None, inner, outer, normal, axis))
+    return tuple(out)
 
 
 def _seen_from_ship(place: Vec3, own: Vec3, axes: tuple[Vec3, Vec3, Vec3]) -> tuple[float, Vec3] | None:

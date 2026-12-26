@@ -16,6 +16,8 @@ only passes is known from the game's model of the star system, which the object 
 that slows the ship down. The direction comes from the model too, or from the planet's sphere on the scanner. The size of that sphere is not to scale (measured
 2026-12-23: 13 degrees for a planet that covered 46), so it is not used. Whether something is hidden is our
 own calculation, because no mark of the game for it has been found. Vectors are right, forward, up.
+
+A planet or star with rings is one obstacle together with them. ``ring_guide`` plans the way past it.
 """
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ import math
 from typing import Any
 
 from ..i18n import t
+from .ring_guide import INSIDE, OUTSIDE, SEEN_FROM, Ring, RingGuide
 from .models import GuidedBeaconSolution, _angles_from_unit_vec, _clone_compass_snapshot
 
 Vec = tuple[float, float, float]
@@ -99,6 +102,8 @@ class PlanetFacts:
     star: bool = False
     only_passing: bool = False  # the game gives no height above the ground, so the ship is not about to land
     body: int | None = None  # the number of the star or planet, when the direction to it is known from the model
+    rings: tuple[Ring, ...] = ()
+    is_goal: bool = False  # the planet itself is the destination, so only its rings can be in the way
 
 
 @dataclass(frozen=True)
@@ -111,6 +116,24 @@ class Body:
     distance_m: float  # to its centre
     direction: Vec
     star: bool = False
+    rings: tuple[Ring, ...] = ()
+    is_goal: bool = False
+
+    @property
+    def matters(self) -> bool:
+        reach = max((SEEN_FROM * r.outer_m for r in self.rings), default=0.0)
+        return self.radius_m < self.distance_m <= max(IN_THE_WAY_RADII * self.radius_m, reach)
+
+
+def goal_beside(radius_m: float, rings: tuple[Ring, ...], down: Vec, centre_m: float, target: Vec, distance_m: float) -> tuple[Vec, float]:
+    """For a port on the ground, or the planet itself: the place above it, between the ground and the rings, where the approach begins."""
+    up = _mix(target, distance_m, down, -centre_m)
+    if math.sqrt(_dot(up, up)) < 0.5 * radius_m:
+        up = _mix(down, -1.0, down, 0.0)  # the planet itself, so the side that the ship is on
+    gap = min(r.inner_m * INSIDE for r in rings) / radius_m - 1.0
+    way = _mix(_unit(up) or up, radius_m * (1.0 + max(0.05, min(0.5, 0.5 * gap))), down, centre_m)
+    size = math.sqrt(_dot(way, way)) or 1.0
+    return (way[0] / size, way[1] / size, way[2] / size), size
 
 
 def body_in_the_way(bodies: tuple[Body, ...], target: Vec, distance_m: float, leading: int | None = None) -> Body | None:
@@ -119,7 +142,16 @@ def body_in_the_way(bodies: tuple[Body, ...], target: Vec, distance_m: float, le
     ``leading`` is the body that the beacon leads around already. It counts a little longer, so that two bodies do not take turns."""
     found = []
     for b in bodies:
-        if not b.radius_m < b.distance_m <= IN_THE_WAY_RADII * b.radius_m:
+        if not b.matters:
+            continue
+        wider = 1.25 if b.number == leading else 1.0
+        if b.is_goal:
+            place = goal_beside(b.radius_m, b.rings, b.direction, b.distance_m, target, distance_m) if b.rings else None
+            if place is not None and RingGuide.blocks(b.rings, b.direction, b.distance_m, *place, wider=wider):
+                found.append((b.distance_m, b))
+            continue
+        if RingGuide.blocks(b.rings, b.direction, b.distance_m, target, distance_m, wider=wider):
+            found.append((b.distance_m, b))
             continue
         along = b.distance_m * _dot(b.direction, target)
         if not 0.0 < along < distance_m:
@@ -200,6 +232,8 @@ class PlanetGuide:
         self._said_stage: str | None = None
         self._said_about: PlanetFacts | None = None
         self._was_hidden = False
+        self._ring_guide = RingGuide()
+        self._around_ratio = AROUND_HEIGHT_RATIO
         self.body: int | None = None  # the number of the star or planet that the guide decides about
         self._facts: PlanetFacts | None = None
         self._facts_at = self._seen_at = -math.inf
@@ -223,6 +257,7 @@ class PlanetGuide:
             self._hidden = self._leaving = False
             self._ground, self._ground_doubts = None, 0
             self._changed = True
+            self._ring_guide.reset()
         if facts is not None:
             self._facts, self._facts_at, self.body = facts, now, facts.body
         elif now - self._facts_at <= BRIDGE_GAP_S:
@@ -237,7 +272,7 @@ class PlanetGuide:
         from_centre = _mix(target, distance, down, -centre)
         above_ground = math.sqrt(_dot(from_centre, from_centre)) / radius - 1.0
         tolerance = GROUND_TOLERANCE + GROUND_TOLERANCE_FAR * distance / radius
-        if above_ground < -3.0 * tolerance:  # deep underground: the scanner's sphere is another body
+        if above_ground < -3.0 * tolerance and not facts.is_goal:  # deep underground: the scanner's sphere is another body
             return None
         far = above_ground > FAR_BEYOND_RATIO
         # Something in a low orbit can belong to the same planet as a port, so the game's word is only a hint.
@@ -254,6 +289,8 @@ class PlanetGuide:
                 blocked_deg = max(blocked_deg, math.degrees(math.asin(min(1.0, room.closest_pass * radius / centre))) + 2.0)
             hidden = apart_deg < blocked_deg + (3.0 if self._hidden else 0.0)
         self._hidden, self._far = hidden, far
+        gap = min((r.inner_m * INSIDE for r in facts.rings), default=math.inf) / radius - 1.0
+        self._around_ratio = min(AROUND_HEIGHT_RATIO, max(0.05, 0.6 * gap))  # below the ring, on the way to a port
         away_exit = room.away_exit if far or facts.star else NEAR_AWAY_EXIT_RATIO
         self._leaving = (far or facts.star or (facts.only_passing and not on_ground)) and hidden and (
             centre < radius * (away_exit if self._leaving else room.away_enter))
@@ -261,14 +298,39 @@ class PlanetGuide:
         if self._leaving:
             stage, vector = 'away', (-down[0], -down[1], -down[2])
         elif hidden:
-            stage, vector = 'around', self._around(radius, centre, down, target, room.wide_height if far or facts.star else AROUND_HEIGHT_RATIO)
+            stage, vector = 'around', self._around(radius, centre, down, target, room.wide_height if far or facts.star else self._around_ratio)
         elif on_ground and not facts.only_passing:
             stage, vector = self._approach(facts, down, target, from_centre)
         else:
             stage, vector = 'direct', target
-        text, came_into_view = self._speak(stage, facts, on_ground, now)
+        said_about = facts
+        if facts.rings:
+            planned = self._past_the_rings(facts, room, down, target, centre, on_ground, now)
+            if planned is not None:
+                stage, vector = planned
+                self._hidden = self._leaving = False
+                ring = self._ring_guide.label
+                if stage != 'direct' and ring is not None:
+                    said_about = replace(facts, planet=ring.name or t('고리', 'A ring'), body=ring.number)
+                    self._far = True  # so that the ring is called by its name
+        text, came_into_view = self._speak(stage, said_about, on_ground, now)
         self.stage = stage
         return PlanetStep(stage, vector, text, came_into_view)
+
+    def _past_the_rings(self, facts: PlanetFacts, room: Room, down: Vec, target: Vec, centre: float, on_ground: bool, now: float) -> tuple[str, Vec] | None:
+        """The way past a planet with rings, or None where they do not matter: below the rings on the way to a port."""
+        guide, distance = self._ring_guide, facts.distance_m
+        if on_ground or facts.is_goal:
+            place, distance = goal_beside(facts.radius_m, facts.rings, down, centre, target, distance)
+            ball = min(room.closest_pass, 1.0 + 0.4 * self._around_ratio)
+            in_the_way = RingGuide.blocks(facts.rings, down, centre, place, distance) is not None or (
+                # outside the inner edge the usual way around the planet could lead through the ring
+                centre > min(r.inner_m * INSIDE for r in facts.rings) and RingGuide.hidden(ball * facts.radius_m, down, centre, place, distance))
+            if not guide.leading and not in_the_way:
+                return ('direct', target) if facts.is_goal else None
+            step = guide.step(facts.rings, facts.radius_m, ball, down, centre, place, distance, now)
+            return step if step[0] != 'direct' else ('direct', target) if facts.is_goal else None
+        return guide.step(facts.rings, facts.radius_m, room.closest_pass, down, centre, target, distance, now)
 
     def _settle_ground(self, looks_grounded: bool) -> bool:
         """Keep to the first answer until enough readings in a row speak against it."""

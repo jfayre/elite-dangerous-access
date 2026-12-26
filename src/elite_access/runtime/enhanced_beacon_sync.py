@@ -16,6 +16,7 @@ from ..enhanced_beacon import (
     ship_angular_speed_deg_s,
 )
 from ..enhanced_beacon.planet_guide import AROUND, AWAY, GATE, IN_THE_WAY_RADII, STAR_ROOM, Body, body_in_the_way
+from ..enhanced_beacon.ring_guide import Ring
 from ..flight_monitor import parse_distance_km
 from ..i18n import pick
 from ..scoop_target_filter import ScoopTargetFilter, fresh_scoop_reference, is_scoop_reading
@@ -432,7 +433,9 @@ class EnhancedBeaconSyncMixin:
     def _bodies_seen(objects: Any) -> tuple[Body, ...]:
         """The stars, planets and moons in the list of objects, with their real sizes."""
         return tuple(
-            Body(o.key[1] >> BODY_NUMBER_SHIFT, o.name, o.radius_m, o.distance_m, (o.unit_ruf[0], o.unit_ruf[2], o.unit_ruf[1]), o.kind == 'star')
+            Body(o.key[1] >> BODY_NUMBER_SHIFT, o.name, o.radius_m, o.distance_m, (o.unit_ruf[0], o.unit_ruf[2], o.unit_ruf[1]), o.kind == 'star',
+                 tuple(Ring(r.number >> BODY_NUMBER_SHIFT, r.name, r.inner_m, r.outer_m, (r.normal_ruf[0], r.normal_ruf[2], r.normal_ruf[1]),
+                            (r.axis_ruf[0], r.axis_ruf[2], r.axis_ruf[1])) for r in getattr(o, 'rings', ())))
             for o in objects or ()
             if o.key[0] == 'body' and getattr(o, 'radius_m', None) is not None and o.unit_ruf is not None)
 
@@ -468,14 +471,20 @@ class EnhancedBeaconSyncMixin:
         name = name.strip() if isinstance(name, str) and name.strip() else None
         same = lambda a, b: isinstance(a, str) and isinstance(b, str) and a.strip().casefold() == b.strip().casefold()
         dest, shown_m = getattr(self, '_status_dest_body_id', None), distance_km * 1000.0
+        targeted = getattr(getattr(self, '_latest_ship_state_snapshot', lambda: None)(), 'nav_target', None)
+        exact_m = getattr(targeted, 'best_distance_m', None)  # the display rounds to 1.5 megameters from far away
+        if isinstance(exact_m, (int, float)) and abs(exact_m - shown_m) <= max(0.03 * shown_m, 3.1e6 if shown_m > 2.9e7 else 0.0):
+            shown_m = float(exact_m)
 
         def is_goal(b: Body) -> bool:
             """By name, or by number and distance, because an unscanned planet can be shown under another name. A port has the number too."""
             rounding = max(0.01 * b.distance_m, 1.6e6 if b.distance_m > 2.9e7 else 0.0)  # the display says 0.16Ls
             return same(b.name, name) or (dest == b.number and abs(b.distance_m - shown_m) <= rounding)
 
-        # The destination itself is never in the way, and a star may be left to the older detour.
-        bodies = tuple(b for b in bodies if not is_goal(b) and (not b.star or self._star_is_ours(b, scooping)))
+        # The destination itself is never in the way, but its rings can be. A star may be left to the older detour.
+        bodies = tuple(
+            replace(b, is_goal=is_goal(b), rings=tuple(r for r in b.rings if not same(r.name, name)))
+            for b in bodies if (b.rings or not is_goal(b)) and (not b.star or self._star_is_ours(b, scooping)))
         self._bodies_checked = True
         last = getattr(getattr(self, 'planet_guide', None), 'body', None)
         found = body_in_the_way(bodies, tuple(compass.vector), shown_m, last)
@@ -483,17 +492,24 @@ class EnhancedBeaconSyncMixin:
         landable = next((b for b in bodies if same(b.name, body_name)), None) if (
             getattr(self, '_status_planet_radius_m', None) is not None and isinstance(height, (int, float))) else None
         if found is None and landable is None:  # stay with the last one until something else matters, so that "Path clear" is said
-            found = next((b for b in bodies if b.number == last and b.radius_m < b.distance_m <= NEAR_BODY_RADII * b.radius_m), None)
-        if found is None or (landable is not None and found.number == landable.number):
+            found = next((b for b in bodies if b.number == last and b.matters), None)
+        if found is None and landable is not None and landable.is_goal and landable.number == last:
+            found = landable  # the planet itself is the destination, and only its rings were in the way
+        if found is None or (landable is not None and found.number == landable.number and not found.is_goal):
             facts = nearest()  # close to a planet to land on, the game gives the height above its ground
             same_one = next((b for b in bodies if facts is not None and facts.planet is not None and same(b.name, facts.planet)), None)
-            return facts if same_one is None else replace(facts, body=same_one.number, planet=self._shown_name(same_one))
+            if same_one is None:
+                return facts
+            facts = replace(facts, body=same_one.number, planet=self._shown_name(same_one))
+            return facts if not same_one.rings else replace(
+                facts, rings=self._shown_rings(same_one), distance_m=shown_m,
+                on_ground=False if dest is not None and dest != same_one.number else facts.on_ground)
         return PlanetFacts(
             found.radius_m, found.distance_m - found.radius_m, shown_m, name,
             # A port on the ground has the number of its planet, and a station has one of its own.
             False if found.star or found.radius_m >= NO_GROUND_RADIUS_M or (dest is not None and dest != found.number) else None,
             planet=self._shown_name(found), star=found.star,
-            only_passing=not found.star, body=found.number)
+            only_passing=not found.star, body=found.number, rings=self._shown_rings(found), is_goal=found.is_goal)
 
     def _shown_name(self, body: Body) -> str:
         """Its name, or only its kind where the pilot can't know the name yet."""
@@ -501,6 +517,12 @@ class EnhancedBeaconSyncMixin:
         if body.name and (not callable(known) or known(body.name)):
             return body.name
         return pick('항성', 'The star') if body.star else pick('행성', 'The planet')
+
+    def _shown_rings(self, body: Body) -> tuple[Ring, ...]:
+        known = getattr(self, '_name_is_known', None)
+        if body.name and (not callable(known) or known(body.name)):
+            return body.rings
+        return tuple(replace(r, name=None) for r in body.rings)
 
     def _star_is_ours(self, star: Any, scooping: bool) -> bool:
         """With room enough, scooping and the arrival after a jump are left to the older detour, and so is a way around that it has begun."""
@@ -612,7 +634,11 @@ class EnhancedBeaconSyncMixin:
         body = self._ball_of_the_planet(radar)
         # The model of the star system has the exact direction, also when the scanner's largest ball is another body.
         number = getattr(facts, 'body', None)
-        exact = next((b.direction for b in self._bodies_seen(getattr(radar, 'surroundings', None)) if b.number == number), None)
+        seen = next((b for b in self._bodies_seen(getattr(radar, 'surroundings', None)) if b.number == number), None)
+        exact = seen.direction if seen is not None else None
+        if seen is not None and facts.rings:  # the ship has turned since the facts were read
+            turned = {r.number: r for r in seen.rings}
+            facts = replace(facts, rings=tuple(replace(r, normal=turned[r.number].normal, axis=turned[r.number].axis) for r in facts.rings if r.number in turned))
         if number is not None and exact is None:  # the body is missing in this reading, so take the ball where it just was
             held = getattr(self, '_direction_held', None)
             if held is not None and held[0] == number and now - held[1] <= BODIES_HELD_S:
