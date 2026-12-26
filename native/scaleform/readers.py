@@ -9,7 +9,7 @@ and add it here.
 """
 from __future__ import annotations
 
-from native.scaleform.blocks import page_around
+from native.scaleform.blocks import page_around, system_faction
 from native.scaleform.dom import _TABULAR_CONTAINER_CLASSES, _collect_named_texts, _collect_structured_texts
 from native.scaleform.focus_format import _order_and_clean_texts
 from native.scaleform.labels import _STEPPER_CLASSES
@@ -67,7 +67,7 @@ FIRST_TEXTS: dict[str, Reader] = {
     **dict.fromkeys(_STEPPER_CLASSES, stepper),
     'MissionCategoryItem': mission_category,
 }
-ROWS: dict[str, Reader] = OUTFITTING_ROWS
+ROWS: dict[str, Reader] = {**OUTFITTING_ROWS, 'SystemFaction': system_faction}
 
 # By the class of the screen, in the order they run.
 SCREENS: dict[str | None, tuple[Reader, ...]] = {

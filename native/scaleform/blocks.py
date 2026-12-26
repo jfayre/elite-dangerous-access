@@ -11,16 +11,24 @@ To read a new page, add the class around it to ``PAGES`` and the blocks it lacks
 """
 from __future__ import annotations
 
+import re
+import struct
 from typing import Any
 
+from elite_access.native_client import NativeReadError
+from native.as3_catalog import BUILD_ID
+from native.menu_watch_probe import PacketAnchorChanged
+from native.movie_timeline import read_movie_timeline
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_fields_fast
-from native.scaleform.models import UISessionCache
+from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, named_texts, texts_below, texts_by_name
+from native.scaleform.screens._batch import (
+    _batch_from_display, _children, _class_of, _find_class, named_texts, texts_below, texts_by_name,
+)
 from native.scaleform.screens.outfitting_reading import panel_details
 
 PAGES = ('HomePanel', 'StatusPanel', 'CommanderScreen')
@@ -32,8 +40,44 @@ _ROW_LABELS = ('label', 'title', 'labelField')
 _MAX_PARTS = 1500  # Home has about 170
 
 
+_WORD_RE = re.compile(r'(?<=[a-z])(?=[A-Z])|_')
+_TRENDS = {'up': ('상승', 'rising'), 'positive': ('상승', 'rising'), 'down': ('하락', 'falling'), 'negative': ('하락', 'falling')}
+
+_FACTION_MARKS = (('chosenFactionIcon', '선택한 세력', 'chosen faction'), ('opponentFactionIcon', '상대 세력', 'opponent faction'))
+
+
 class _NotKnown(Exception):
     """A page that can't be read whole."""
+
+
+def frame_label(graph: Any, node: dict) -> str | None:
+    """The name of the frame a picture stands on, such as 'Boom' for the icon of a state. All pictures of a kind share their names."""
+    address, slot = node['address'], node['owner_slot']
+    known = getattr(graph, 'frame_labels', None)
+    if known is None:
+        known = graph.frame_labels = {}  # the graph lives for one reading, so nothing here gets old
+    try:
+        definition, _state, frame = struct.unpack('<QII', graph.io.read(address + 0x110, 16, slot, address, 0x120))
+        if definition not in known:
+            known[definition] = read_movie_timeline(
+                graph.io.read, build_id=BUILD_ID, module_base=graph.base, display=address, display_owner_slot=slot)['labels']
+    except (NativeReadError, UIReadAborted, PacketAnchorChanged):
+        raise
+    except Exception:
+        return None
+    passed = [row['label'] for row in known[definition] if row['frame_zero_based'] <= frame]
+    return passed[-1] if passed else None
+
+
+def _shown(graph: Any, node: dict | None) -> dict[str, dict]:
+    """The visible parts right inside a part, by name."""
+    kids = _children(graph, node) if node is not None and node.get('kind') == 'container' else ()
+    return {kid.get('name') or '': kid for kid in kids if kid.get('own_visible') is not False}
+
+
+def _trend(graph: Any, arrow: dict | None) -> list[str]:
+    words = _TRENDS.get(frame_label(graph, arrow) or '') if arrow is not None else None
+    return [_pick(*words)] if words else []
 
 
 def _row(graph: Any, node: dict) -> str:
@@ -48,13 +92,15 @@ def _row(graph: Any, node: dict) -> str:
             values.append(text)
     if not label and len(values) > 1:  # where the texts have no names, the label comes first
         label = values.pop(0)
+    parts = _shown(graph, node)
+    values += _trend(graph, parts.get('arrow') or _shown(graph, parts.get('bar')).get('arrow'))
     return ': '.join(part for part in (label, ', '.join(values)) if part)
 
 
 def _rank(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> str:
     """'Trade rank: Peddler, 97%'. The progress is a bar, and a locked rank has a picture in place of both."""
     drawn = texts_by_name(graph, node)
-    parts = {kid.get('name') for kid in _children(graph, node) if kid.get('own_visible') is not False}
+    parts = _shown(graph, node)
     fields = _read_fields_fast(graph, obj, (('_locked', 'boolean'), ('_progress', 'number')), cache)
     values = [drawn.get('rankLabel')]
     if fields.get('_locked') is True:
@@ -66,7 +112,49 @@ def _rank(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> st
     return f"{drawn.get('titleLabel', '')}: {', '.join(value for value in values if value)}"
 
 
-DRAWN = {'RankIndicator': _rank}
+def _state(graph: Any, icon: dict) -> str:
+    """'Civil Unrest'. The game has these names on the frames of the icon and nowhere as a text."""
+    name = frame_label(graph, icon)
+    return _WORD_RE.sub(' ', name.removeprefix('Pseudo_')) if name else _pick('알 수 없음', 'not known')
+
+
+def _faction_bar(graph: Any, bar: dict | None, cache: UISessionCache | None) -> list[str]:
+    """The state that a bar stands on, and where it is heading."""
+    if bar is None:
+        return []
+    states = [_state(graph, icon) for icon, _obj in _find_class(graph, bar, 'FactionStateIcon', cache, depth=1)]
+    return states + [word for arrow, _obj in _find_class(graph, bar, 'TrendIcon', cache, depth=1) for word in _trend(graph, arrow)]
+
+
+def faction_texts(graph: Any, node: dict, cache: UISessionCache | None) -> tuple[str, ...]:
+    """The name of a faction and its five columns. The captions have no names, so they are said in our words."""
+    drawn, parts = texts_by_name(graph, node), _shown(graph, node)
+    states = parts.get('currentStatesIconContainer')
+    facts = (
+        (_pick('평판', 'Reputation'), [drawn.get('reputation', '')]),
+        (_pick('현재 상태', 'Current States'), [
+            _state(graph, icon) for icon in (_children(graph, states) if states else ()) if icon.get('own_visible') is not False]),
+        (_pick('영향력', 'Influence'), [drawn.get('influenceField', ''), *_trend(graph, parts.get('influenceTrendIcon'))]),
+        (_pick('치안', 'Security'), _faction_bar(graph, parts.get('securityBar'), cache)),
+        (_pick('경제', 'Economy'), _faction_bar(graph, parts.get('economyBar'), cache)),
+    )
+    marks = [_pick(ko, en) for name, ko, en in _FACTION_MARKS if name in parts]
+    return tuple(text for text in (
+        drawn.get('label', ''), *marks, *(f"{label}: {', '.join(values)}" for label, values in facts if values and values[0])) if text)
+
+
+def _faction(graph: Any, node: dict, _obj: dict, cache: UISessionCache | None) -> str:
+    return ', '.join(faction_texts(graph, node, cache))
+
+
+def system_faction(focus: Focus, reading: Reading) -> None:
+    """A row of System Factions. The arrows read its facts one at a time."""
+    texts = faction_texts(focus.graph, focus.node, focus.cache)
+    if len(texts) > 1:
+        reading.texts, reading.lines, reading.description = texts, texts, None
+
+
+DRAWN = {'RankIndicator': _rank, 'SystemFaction': _faction}
 
 
 def _lines(graph: Any, node: dict, cls: str, cache: UISessionCache | None, count: list[int]) -> list[str]:

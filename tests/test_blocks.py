@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
 from native.scaleform import cuts
-from native.scaleform.blocks import page_around, page_lines
+from native.scaleform.blocks import page_around, page_lines, system_faction
 from native.scaleform.models import UISessionCache
 from reader_calls import read
 from scaleform_tree import Tree
@@ -78,9 +78,49 @@ class BlockTests(unittest.TestCase):
         self.assertEqual(page_lines(t, self.box(*stats)), ('Systems visited: 7', 'Nothing yet'))
 
     def test_a_page_with_an_unknown_block_is_left_alone_and_noted(self):
-        strange = self.tree.part(None, [self.tree.text(None, 'Influence')], 'components.status::SystemFaction')
+        strange = self.tree.part(None, [self.tree.text(None, 'Influence')], 'components.status::Strange')
         self.assertEqual(page_lines(self.tree, self.home(strange)), ())
-        self.assertEqual(cuts.take_limit_notes(), [{'reader': 'unknown_block', 'part': 'SystemFaction', 'limit': 0}])
+        self.assertEqual(cuts.take_limit_notes(), [{'reader': 'unknown_block', 'part': 'Strange', 'limit': 0}])
+
+    def picture(self, frame, cls=None, name=None, visible=True):
+        node = self.tree.part(name, (), cls, visible)
+        self.frames[node['address']] = frame
+        return node
+
+    def faction(self, *, economy='Boom', trend='up', influence='negative', states=('CivilUnrest', 'Election'), more=()):
+        t = self.tree
+        bars = [t.part(name, [self.picture(state, 'x::FactionStateIcon'), self.picture(way, 'x::TrendIcon')], 'x::FactionStateBarCompact')
+                for name, state, way in (('economyBar', economy, trend), ('securityBar', 'None', 'none'))]
+        icons = [self.picture(state) for state in states] + [self.picture('Lockdown', visible=False)]
+        captions = [t.text(None, text) for text in ('Reputation', 'Current States', 'Influence', 'Security', 'Economy')]
+        return t.part(None, [
+            *captions, t.text('label', 'Matet Union'), t.text('influenceField', '61.5%'), self.picture(influence, name='influenceTrendIcon'),
+            t.text('reputation', 'Friendly'), t.part('currentStatesIconContainer', icons), *bars, *more], 'components.status::SystemFaction')
+
+    FACTION = ('Matet Union', 'Reputation: Friendly', 'Current States: Civil Unrest, Election', 'Influence: 61.5%, falling',
+               'Security: None', 'Economy: Boom, rising')
+
+    def named_frames(self):
+        self.frames = {}
+        self.enterContext(patch('native.scaleform.blocks.frame_label', lambda _graph, node: self.frames.get(node['address'])))
+
+    # Reading the frames themselves is tested in native/test_movie_timeline.py and on the recordings.
+    def test_a_faction_says_each_column_with_its_value(self):
+        self.named_frames()
+        reading = read(system_faction, self.tree, self.faction(), 'SystemFaction', texts=('Matet Union', 'Reputation', '61.5%'))
+        self.assertEqual((reading.texts, reading.lines), (self.FACTION, self.FACTION))
+        self.assertEqual(page_lines(self.tree, self.box(self.faction())), (', '.join(self.FACTION),))
+
+    def test_a_state_that_can_not_be_read_is_not_made_up(self):
+        self.named_frames()
+        texts = read(system_faction, self.tree, self.faction(economy=None, trend=None, more=(self.picture(None, name='chosenFactionIcon'),))).texts
+        self.assertEqual((texts[1], texts[-1]), ('chosen faction', 'Economy: not known'))
+
+    def test_a_drawn_arrow_is_said_and_a_hidden_one_is_not(self):
+        self.named_frames()
+        rows = [self.tree.part(None, [self.tree.text('label', 'Balance'), self.tree.text('info', '5 Cr'),
+                                      self.picture('positive', name='arrow', visible=visible)], 'x::TableRow') for visible in (True, False)]
+        self.assertEqual(page_lines(self.tree, self.box(*rows)), ('Balance: 5 Cr, rising', 'Balance: 5 Cr'))
 
     def around(self, page, texts=('Squadrons',), cache=None, **given):
         return read(page_around, self.tree, {'address': 1}, 'ButtonWithNotification', ((page, 'components.home::HomePanel'),),
