@@ -123,6 +123,12 @@ class SlotTests(unittest.TestCase):
         with use_language('en'):
             return reading.slot_texts(texts)
 
+    def test_a_slot_that_is_offered_for_a_swap(self):
+        with use_language('en'):
+            self.assertEqual(reading.swap_texts(('Class 1', 'Current 1G Pulse Laser (Loaned)', 'Replace')),
+                             ('Pulse Laser (Loaned)', '1G', 'class 1 slot', 'Replace'))
+            self.assertEqual(reading.swap_texts(('Class 2', 'Empty', 'Install here')), ('Empty', 'class 2 slot', 'Install here'))
+
     def test_an_empty_slot_on_the_screen(self):
         screen = _Outfitting('Optional Internal')
         with use_language('en'):

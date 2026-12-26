@@ -30,6 +30,7 @@ _LINE_FIRST_SECONDS, _PANEL_KEPT_SECONDS = 0.12, 3.0
 # Outfitting is read several times a second while it is open, so a longer gap means that it was left.
 _LEFT_SCREEN_SECONDS = 1.5
 _CLASS_RE = re.compile(r'^Class\s+(\d+)$', re.IGNORECASE)
+_CURRENT_RE, _CLASS_AND_NAME_RE = re.compile(r'^(?:Current|현재) (.+)$'), re.compile(r'^(\d[A-Z]) (.+)$')
 _FOR_SALE_RE = re.compile(r'^(?:\d+ available for |크레딧 \d|머크 코인 \d)')
 _PAGE_RE = re.compile(r'^(\d+)\s*/\s*(\d+)$')
 _MOUNT_ICON_RE = re.compile(r'^WeaponMode(\w+?)Icon(?:Owned)?$')
@@ -57,6 +58,19 @@ def slot_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
            for text in texts if not _CLASS_RE.match(text)]
     if size:
         out.append(_t('클래스 {} 슬롯', 'class {} slot', size))
+    return tuple(out)
+
+
+def swap_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
+    """'Class 1', 'Current 1G Pulse Laser', 'Replace' in the order of a normal slot, with what happens last."""
+    size = next((found[1] for found in map(_CLASS_RE.match, texts) if found), None)
+    out: list[str] = []
+    for text in (text for text in texts if not _CLASS_RE.match(text)):
+        current = _CURRENT_RE.match(text)
+        module = current and _CLASS_AND_NAME_RE.match(current[1])
+        out += [module[2], module[1]] if module else [current[1] if current else text]
+    if size and out:
+        out.insert(-1, _t('클래스 {} 슬롯', 'class {} slot', size))
     return tuple(out)
 
 

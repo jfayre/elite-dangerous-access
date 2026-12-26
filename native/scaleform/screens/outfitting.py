@@ -169,7 +169,7 @@ def _resolve_outfitting_section_context(
         if short_cls == 'ItemSlotGroupButton':
             if equip_mode:
                 lbl = (
-                    _t('슬롯 선택, 장착 대상 {}, 슬롯 그룹', 'Select slot, equipping {}, slot groups', eq_mod)
+                    _t('슬롯 선택, 장착 대상 {}, 슬롯 그룹', 'Select slot for {}, slot groups', eq_mod)
                     if eq_mod
                     else _pick('슬롯 선택, 슬롯 그룹', 'Select slot, slot groups')
                 )
@@ -178,9 +178,9 @@ def _resolve_outfitting_section_context(
         if short_cls == 'ItemSlot':
             if equip_mode:
                 if grp and eq_mod:
-                    lbl = _t('슬롯 선택, {}, 장착 대상 {}', 'Select slot, {}, equipping {}', grp, eq_mod)
+                    lbl = _t('슬롯 선택, {}, 장착 대상 {}', 'Select slot for {1}, {0}', grp, eq_mod)
                 elif eq_mod:
-                    lbl = _t('슬롯 선택, 장착 대상 {}', 'Select slot, equipping {}', eq_mod)
+                    lbl = _t('슬롯 선택, 장착 대상 {}', 'Select slot for {}', eq_mod)
                 elif grp:
                     lbl = _t('슬롯 선택, {}', 'Select slot, {}', grp)
                 else:
@@ -191,12 +191,7 @@ def _resolve_outfitting_section_context(
             return 'outfitting_slots', _pick('슬롯 목록', 'Module slots')
         if node_name in _SLOT_ACTION_BUTTONS:
             if equip_mode:
-                lbl = (
-                    _t('슬롯 선택 모드, 장착 대상 {}', 'Select slot mode, equipping {}', eq_mod)
-                    if eq_mod
-                    else _pick('슬롯 선택 모드', 'Select slot mode')
-                )
-                return f'outfitting_equip_actions:{eq_mod or ""}', lbl
+                return f'outfitting_equip_actions:{eq_mod or ""}', _pick('슬롯 선택 모드', 'Select slot mode')
             return 'outfitting_actions', _pick('보관 및 구매', 'Storage and shop')
         return None, None
 

@@ -3474,7 +3474,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         ):
             with self.subTest(case='empty', lang=lang), use_language(lang):
                 hit = _walk_focus_tree(g, nodes[0x01], root_class='Outfitting3App')
-                self.assertEqual(hit['texts'], ('Class 2', empty_lbl, act_lbl))
+                self.assertEqual(hit['texts'], (empty_lbl, ('클래스 2 슬롯' if lang == 'ko' else 'class 2 slot'), act_lbl))
                 self.assertEqual(hit['slot_id'], 4300)
                 self.assertIn(sec_tok, hit['section_label'])
                 self.assertIn('Optional Internal', hit['section_label'])
@@ -3490,12 +3490,12 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         texts[0x12] = '4'
         texts[0x22] = '4E Shield Generator'
         for lang, cur_lbl, rep_lbl in (
-            ('ko', '현재 4E Shield Generator', '교체'),
-            ('en', 'Current 4E Shield Generator', 'Replace'),
+            ('ko', 'Shield Generator', '교체'),
+            ('en', 'Shield Generator', 'Replace'),
         ):
             with self.subTest(case='occupied_diff', lang=lang), use_language(lang):
                 hit = _walk_focus_tree(g, nodes[0x01], root_class='Outfitting3App')
-                self.assertEqual(hit['texts'], ('Class 4', cur_lbl, rep_lbl))
+                self.assertEqual(hit['texts'], (cur_lbl, '4E', ('클래스 4 슬롯' if lang == 'ko' else 'class 4 slot'), rep_lbl))
                 self.assertEqual(hit['slot_id'], 4100)
                 self.assertIn('Optimal Mass: 285 T', hit['description'])
 
@@ -3513,7 +3513,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         ):
             with self.subTest(case='disabled_occupied', lang=lang), use_language(lang):
                 hit = _walk_focus_tree(g, nodes[0x01], root_class='Outfitting3App')
-                self.assertEqual(hit['texts'], ('Class 1', occ_lbl, inc_lbl))
+                self.assertEqual(hit['texts'], (occ_lbl, ('클래스 1 슬롯' if lang == 'ko' else 'class 1 slot'), inc_lbl))
                 self.assertEqual(hit['slot_id'], 4500)
                 self.assertIsNone(hit['description'])
 
@@ -3525,7 +3525,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         ):
             with self.subTest(case='disabled_empty', lang=lang), use_language(lang):
                 hit = _walk_focus_tree(g, nodes[0x01], root_class='Outfitting3App')
-                self.assertEqual(hit['texts'], ('Class 1', empty_lbl, inc_lbl))
+                self.assertEqual(hit['texts'], (empty_lbl, ('클래스 1 슬롯' if lang == 'ko' else 'class 1 slot'), inc_lbl))
                 self.assertEqual(hit['slot_id'], 4600)
                 self.assertIsNone(hit['description'])
 

@@ -56,7 +56,7 @@ from native.scaleform.screens.options_controls import _peek_options_context
 from native.scaleform.screens.outfitting import _resolve_outfitting_section_context
 from native.scaleform.screens.outfitting_reading import (
     group_state, lines_or_note, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
-    store_button, store_row, stored_only, switch_state, with_mount, without_icons,
+    store_button, store_row, stored_only, swap_texts, switch_state, with_mount, without_icons,
 )
 from native.scaleform.screens.outfitting_helpers import (
     _peek_outfitting_group_label, _peek_outfitting_popup_context,
@@ -220,8 +220,8 @@ def _extract_focused_node_hit(
             outfitting_slot_in_equip_mode = slot_res['in_equip_mode']
             outfitting_slot_known_normal_mode = slot_res['known_normal_mode']
             reader_lines = stat_lines(texts, slot_res['details'], cache)
-            if not outfitting_slot_in_equip_mode:
-                texts = with_mount(graph, node, slot_texts(texts), cache)
+            texts = swap_texts(texts) if outfitting_slot_in_equip_mode else slot_texts(texts)
+            texts = with_mount(graph, node, texts, cache)
 
     if root_class == 'Outfitting3App':
         texts, description = _peek_outfitting_popup_context(
