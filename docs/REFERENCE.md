@@ -153,6 +153,10 @@ At the last or first line, the same line is read again. Focus stays on the pop-u
 
 The Contacts tab lists the ships and things around you. After the name you hear "friendly", "targeted" or a bounty if that applies. `Left Alt + Down Arrow` reads what the panel shows about the ship, which is its name and ID, faction, rank, bounty, hull and shield. "Unidentified Vessel" means that you have not scanned it yet. In open play, a ship with "No faction" can be another player.
 
+## Starport Services
+
+On the main screen of the starport services, `Left Alt + Down Arrow` reads what is shown around the buttons. You hear the station and its operational status, the faction with its state and influence, your local reputation, the landing pad, the state of your ship and your balance. A better reputation brings better missions. If the station does not operate normally, the mod says so when you open the screen.
+
 ## Contacts in a station
 
 **Contacts** in the starport services is a list of people. The **Administrative Contact** handles fines, bounties and vouchers, and **Search and Rescue** takes things such as escape pods.

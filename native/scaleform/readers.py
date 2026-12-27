@@ -34,6 +34,7 @@ from native.scaleform.screens.new_commander import _NEW_COMMANDER_WIZARD_ROOTS, 
 from native.scaleform.screens.options_controls import options
 from native.scaleform.screens.outfitting_rows import OUTFITTING_ROWS, outfitting, outfitting_wording
 from native.scaleform.screens.ship_shop import ship_shop
+from native.scaleform.screens.station_header import station_header
 from native.scaleform.screens.station_services import (
     ship_shop_context, station_contact, station_contacts_window, station_menu, station_unavailable,
 )
@@ -95,6 +96,7 @@ SCREENS: dict[str | None, tuple[Reader, ...]] = {
 LAST: dict[str | None, tuple[Reader, ...]] = {
     **dict.fromkeys(('CockpitInternalPanelApp', 'CodexApp'), (page_around,)),
     'Outfitting3App': (outfitting_wording,),
+    'StationMenu2App': (station_header,),
 }
 LAST_ROWS: dict[str, Reader] = {
     'LocationRow': navigation_row, **dict.fromkeys(('TargetListRow', 'TargetDemandButton'), contact),
