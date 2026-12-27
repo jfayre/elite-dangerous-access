@@ -46,6 +46,7 @@ from .glide_start import GlideStartMixin
 from .drive_prompt import DrivePromptMixin
 from .enhanced_beacon_sync import EnhancedBeaconSyncMixin
 from .game_attach import GameAttachMixin
+from .galaxy_walk_keys import GalaxyWalkMixin
 from .hotkeys import HotkeysMixin
 from .lifecycle import LifecycleMixin
 from .monitors_flight import FlightMonitorsMixin
@@ -79,6 +80,7 @@ class ProductWorker(
     DrivePromptMixin,
     FssSyncMixin,
     ObjectTrackingMixin,
+    GalaxyWalkMixin,
 ):
     JOURNAL_POLL_INTERVAL_S = 0.15
     STATUS_POLL_INTERVAL_S = 0.05

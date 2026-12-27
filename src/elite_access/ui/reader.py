@@ -331,6 +331,13 @@ class _DefaultScaleformReader:
             return None
         return snap, events, time.monotonic_ns()
 
+    def read_galaxy_map(self, context: ProductContext, **wanted):
+        """Read the camera of the Galaxy Map and the stars around a place."""
+        session, _cache = self._ensure_session(context)
+        snap = self._ensure_data_hub().read_galaxy_map(session, {
+            'pid': context.pid, 'creation': context.creation, 'path': context.executable, 'build_id': context.build_id}, **wanted)
+        return None if snap is None else (snap, time.monotonic_ns())
+
     def read_docking_pad(
         self,
         context: ProductContext,

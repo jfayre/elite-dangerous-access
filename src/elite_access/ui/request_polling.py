@@ -378,20 +378,24 @@ class RequestPollingMixin:
                     pass
             self._combat_done_event.set()
             return True
-        if self._survival_req_event.is_set():
-            self._survival_req_event.clear()
-            srv_fn = getattr(reader, 'read_survival_hud', None)
-            if callable(srv_fn):
-                try:
-                    sres = srv_fn(self._context)
-                    if sres is not None:
-                        ssnap, sns = sres
-                        with self._lock:
-                            self._last_survival_snapshot = ssnap
-                            self._last_survival_ns = sns
-                            self._survival_read_seq += 1
-                except Exception:
-                    pass
-            self._survival_done_event.set()
-            return True
-        return False
+        return (self._serve_request('survival', getattr(reader, 'read_survival_hud', None))
+                or self._serve_request('galaxy_map', getattr(reader, 'read_galaxy_map', None), getattr(self, '_galaxy_map_wanted', {})))
+
+    def _serve_request(self, name: str, read, wanted: dict | None = None) -> bool:
+        """Do one reading that ``_request_fresh`` asked for. Returns whether there was one to do."""
+        asked = getattr(self, f'_{name}_req_event')
+        if not asked.is_set():
+            return False
+        asked.clear()
+        if callable(read):
+            try:
+                result = read(self._context, **(wanted or {}))
+                if result is not None:
+                    with self._lock:
+                        setattr(self, f'_last_{name}_snapshot', result[0])
+                        setattr(self, f'_last_{name}_ns', result[1])
+                        setattr(self, f'_{name}_read_seq', getattr(self, f'_{name}_read_seq') + 1)
+            except Exception:
+                pass
+        getattr(self, f'_{name}_done_event').set()
+        return True

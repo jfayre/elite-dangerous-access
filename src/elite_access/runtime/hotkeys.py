@@ -16,6 +16,7 @@ from ..i18n import pick, t
 from ..line_reader import LineReader
 from ..reader_hint import ReaderHint
 from ..ui import UIProvider
+from .galaxy_walk_keys import WALK_TOPICS
 from .monitors_flight import WARNING_FROM
 from .object_tracking import OBJECT_TOPICS
 
@@ -761,6 +762,9 @@ class HotkeysMixin:
             return
         if topic in OBJECT_TOPICS:
             self._handle_object_hotkey(topic)
+            return
+        if topic in WALK_TOPICS:
+            self._handle_walk_hotkey(topic)
             return
         if topic == 'compass_beacon':
             self._handle_compass_beacon_toggle()

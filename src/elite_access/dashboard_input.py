@@ -64,6 +64,15 @@ OBJECT_KEY_MAP: dict[tuple[int, str], str] = {
     (VK_HOME, ''): 'object_track', (VK_END, ''): 'object_where',
 }
 
+# Walking from star to star, with Ctrl. Claimed only while the Galaxy Map is open and nobody types there.
+WALK_KEY_MAP: dict[tuple[int, str], str] = {
+    (VK_UP, 'ctrl'): 'walk_centre', (VK_DOWN, 'ctrl'): 'walk_rim',
+    (VK_LEFT, 'ctrl'): 'walk_left', (VK_RIGHT, 'ctrl'): 'walk_right',
+    (VK_PRIOR, 'ctrl'): 'walk_up', (VK_NEXT, 'ctrl'): 'walk_down',
+    (VK_HOME, 'ctrl'): 'walk_ship', (VK_END, 'ctrl'): 'walk_where',
+    (VK_RETURN, 'ctrl'): 'walk_go',
+}
+
 
 class DashboardKeyGate:
     """Thread-safe modal key filter for the '/' dashboard, flight hotkeys, and boost safety guard."""
@@ -78,6 +87,7 @@ class DashboardKeyGate:
         self._text_input_blocked = False
         self._line_reader_active = False
         self._object_keys_active = False
+        self._walk_keys_active = False
         self._toggle_vk = toggle_vk
         self._require_alt = require_alt
         self._held_modifiers: set[int] = set()
@@ -108,6 +118,7 @@ class DashboardKeyGate:
                 'text_input_blocked': self._text_input_blocked,
                 'line_reader_active': self._line_reader_active,
                 'object_keys_active': self._object_keys_active,
+                'walk_keys_active': self._walk_keys_active,
                 'toggle_attempts': self._toggle_attempts,
                 'last_reject_reason': self._last_reject_reason,
                 'boost_guard_enabled': self._boost_guard_enabled,
@@ -129,10 +140,13 @@ class DashboardKeyGate:
                   text_input_blocked: bool | None = None,
                   in_game_blocked: bool | None = None,
                   line_reader_active: bool | None = None,
-                  object_keys_active: bool | None = None) -> None:
+                  object_keys_active: bool | None = None,
+                  walk_keys_active: bool | None = None) -> None:
         with self._lock:
             if object_keys_active is not None:
                 self._object_keys_active = bool(object_keys_active)
+            if walk_keys_active is not None:
+                self._walk_keys_active = bool(walk_keys_active)
             if line_reader_active is not None:
                 self._line_reader_active = bool(line_reader_active)
             if toggle_vk is not None:
@@ -215,7 +229,7 @@ class DashboardKeyGate:
             self._held_flight_repeat_vks.clear()
             self._flight_repeat_active = False
             self._line_reader_active = False
-            self._object_keys_active = False
+            self._object_keys_active = self._walk_keys_active = False
             self._boost_override_until = 0.0
         if was_open:
             self.commands.put('force_close')
@@ -279,9 +293,12 @@ class DashboardKeyGate:
             if is_toggle:
                 self._toggle_attempts += 1
 
-            if (self._object_keys_active and not self._open and not alt_down and not (ctrl_down and shift_down)
-                    and not self._in_game_blocked and not self._text_input_blocked):
-                topic = OBJECT_KEY_MAP.get((vk, 'ctrl' if ctrl_down else 'shift' if shift_down else ''))
+            # Letters are always left to the Galaxy Map, so there the walk's own flag says whether somebody types.
+            special_keys = (WALK_KEY_MAP if self._walk_keys_active
+                            else OBJECT_KEY_MAP if self._object_keys_active and not self._text_input_blocked else None)
+            if (special_keys and not self._open and not alt_down and not (ctrl_down and shift_down)
+                    and not self._in_game_blocked):
+                topic = special_keys.get((vk, 'ctrl' if ctrl_down else 'shift' if shift_down else ''))
                 if topic is not None:
                     if vk not in self._suppressed_vks:  # a held key counts once
                         self._suppressed_vks.add(vk)
