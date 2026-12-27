@@ -29,20 +29,24 @@ from .launcher_controller import (
 from .launcher_settings import VALID_LANGUAGES, VALID_VERBOSITIES
 from .launcher_tabs import EliteLauncherTabs
 from .launcher_uia_proxy import LauncherUiaProxy
+from .single_copy import (
+    WINDOW_TITLE_EN,
+    WINDOW_TITLE_KO,
+    WINDOW_TITLES,
+    SingleInstanceMutex,
+    ask_windowless_to_stop,
+    find_launcher_window,
+    take_over,
+)
 from . import updater as _updater
+from .updater_apply import wait_for_pid_exit
 from .updater_dialog import (
     UpdateDialog,
     consume_temp_update_result,
     prompt_uac_confirmation,
     update_button_label,
 )
-
-
-WINDOW_TITLE_KO = 'Elite Dangerous 접근성 실행기'
-WINDOW_TITLE_EN = 'Elite Dangerous Accessibility Launcher'
-WINDOW_TITLES: tuple[str, ...] = (WINDOW_TITLE_KO, WINDOW_TITLE_EN)
-SINGLE_INSTANCE_MUTEX = 'Local\\EliteDangerousAccessLauncherMutex'
-_ERROR_ALREADY_EXISTS = 183
+from .windowless import say_still_running, start_windowless
 
 
 def window_title(*, lang: str | None = None) -> str:
@@ -55,27 +59,6 @@ def __getattr__(name: str):
     raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
-def wait_for_pid_exit(pid: int, *, timeout: float = 10.0) -> bool:
-    """Wait up to ``timeout`` seconds for a previous launcher PID to exit (hot restart)."""
-    if os.name != 'nt' or pid <= 0 or pid == os.getpid():
-        return True
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.OpenProcess.argtypes = [W.DWORD, W.BOOL, W.DWORD]
-    kernel.OpenProcess.restype = W.HANDLE
-    kernel.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
-    kernel.WaitForSingleObject.restype = W.DWORD
-    kernel.CloseHandle.argtypes = [W.HANDLE]
-    kernel.CloseHandle.restype = W.BOOL
-    handle = kernel.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
-    if not handle:
-        return True
-    try:
-        ms = max(0, min(30_000, int(timeout * 1000)))
-        return kernel.WaitForSingleObject(handle, ms) == 0
-    finally:
-        kernel.CloseHandle(handle)
-
-
 def _activate_existing_window(titles: str | Sequence[str] | None = None) -> bool:
     if os.name != 'nt':
         return False
@@ -85,54 +68,17 @@ def _activate_existing_window(titles: str | Sequence[str] | None = None) -> bool
         search_titles = (titles,)
     else:
         search_titles = tuple(titles)
+    hwnd = find_launcher_window(search_titles)
+    if not hwnd:
+        return False
     user = ctypes.WinDLL('user32', use_last_error=True)
-    user.FindWindowW.argtypes = [W.LPCWSTR, W.LPCWSTR]
-    user.FindWindowW.restype = W.HWND
     user.ShowWindow.argtypes = [W.HWND, ctypes.c_int]
     user.ShowWindow.restype = W.BOOL
     user.SetForegroundWindow.argtypes = [W.HWND]
     user.SetForegroundWindow.restype = W.BOOL
-    for candidate in search_titles:
-        hwnd = user.FindWindowW(None, candidate)
-        if hwnd:
-            user.ShowWindow(hwnd, 9)  # SW_RESTORE
-            user.SetForegroundWindow(hwnd)
-            return True
-    return False
-
-
-class _SingleInstanceMutex:
-    """Process-scoped named Windows mutex preventing duplicate launcher windows."""
-
-    def __init__(self, name: str = SINGLE_INSTANCE_MUTEX) -> None:
-        self._name = name
-        self._handle: int | None = None
-        self.already_running = False
-
-    def acquire(self) -> bool:
-        if os.name != 'nt':
-            return True
-        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-        kernel.CreateMutexW.argtypes = [W.LPVOID, W.BOOL, W.LPCWSTR]
-        kernel.CreateMutexW.restype = W.HANDLE
-        handle = kernel.CreateMutexW(None, False, self._name)
-        err = ctypes.get_last_error()
-        if not handle:
-            return True
-        self._handle = handle
-        if err == _ERROR_ALREADY_EXISTS:
-            self.already_running = True
-            self.release()
-            return False
-        return True
-
-    def release(self) -> None:
-        if self._handle is not None and os.name == 'nt':
-            kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-            kernel.CloseHandle.argtypes = [W.HANDLE]
-            kernel.CloseHandle.restype = W.BOOL
-            kernel.CloseHandle(self._handle)
-            self._handle = None
+    user.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user.SetForegroundWindow(hwnd)
+    return True
 
 
 class ShortcutHelpDialog(wx.Dialog):
@@ -189,6 +135,7 @@ class LauncherFrame(wx.Frame):
         self._closing = False
         self._restart_on_close = False
         self._updating_on_close = False
+        self.mod_was_on = False
         self._last_status_text = ''
         self._last_raw_status_text = ''
         self._update_banner_text = ''
@@ -745,6 +692,8 @@ class LauncherFrame(wx.Frame):
         if self._closing:
             return
         self._closing = True
+        self.mod_was_on = (self.controller.snapshot().active_or_waiting
+                           and not self._restart_on_close and not self._updating_on_close)
         self._update_cancel_event.set()
         self.launcher_tabs.mark_closing()
         self.controller.set_on_update(None)
@@ -775,13 +724,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.path.insert(0, project_root)
 
     if args.wait_pid > 0:
-        wait_for_pid_exit(args.wait_pid, timeout=10.0)
+        wait_for_pid_exit(args.wait_pid, 10.0)
         time.sleep(0.1)
 
-    mutex = _SingleInstanceMutex()
+    mutex = SingleInstanceMutex()
+    go_on_windowless = False
     if not mutex.acquire():
-        _activate_existing_window(WINDOW_TITLES)
-        return 0
+        if not ask_windowless_to_stop():
+            _activate_existing_window(WINDOW_TITLES)
+            return 0
+        go_on_windowless = True
+        if not take_over(mutex, ask_windowless_to_stop):
+            say_still_running(args.project.resolve())
+            return 1
 
     try:
         start_companion(args.project.resolve())
@@ -790,9 +745,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         frame = LauncherFrame(controller, auto_start=True, update_result_file=args.update_result_file)
         frame.Show()
         app.MainLoop()
-        return 0
+        go_on_windowless = go_on_windowless and frame.mod_was_on
     finally:
         mutex.release()
+    if go_on_windowless:
+        start_windowless(args.project.resolve(), args.install_root)
+    return 0
 
 
 if __name__ == '__main__':

@@ -139,6 +139,7 @@ uv run python scripts/check_pr_hygiene.py --base origin/main --head HEAD
 ```
 
 ### Live Testing Against a Running Game
+- Run the mod without a window via `EliteDangerousAccess-NoWindow.bat`. It closes a running copy first, so running it again also loads changed `.py` files. `--stop` only closes the running copy.
 - Launch the GUI launcher via `EliteDangerousAccess.bat` or `uv run python access_gui.py`.
 - CLI alternative (`start`, `stop`, `restart`, `status`, `preset {status|apply|restore}`, `gui`):
   ```powershell

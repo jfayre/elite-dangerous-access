@@ -60,6 +60,8 @@ No extra software or programming tools are required:
 2. Extract the ZIP to any folder on Windows 10/11 (64-bit).
 3. Start **NVDA** and double-click `EliteDangerousAccess.bat`. From the **Elite Launcher** tab, open Frontier Launcher via Steam, choose your game version (select **Elite Dangerous: Horizons** if your account owns Odyssey), and press Play—or let the mod attach automatically if Elite Dangerous is already running.
 
+Your settings are in that window. If you don't need them, start `EliteDangerousAccess-NoWindow.bat` instead. The mod then runs without a window, so it is not in the `Alt + Tab` list. Start the same file again to restart the mod. It ends by itself when the game and Frontier Launcher are both closed.
+
 When you are finished, press `Ctrl + Alt + F12` or close the launcher window (`Alt + F4`). Elite Dangerous stays open and untouched.
 
 ### Updating
