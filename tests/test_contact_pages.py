@@ -20,8 +20,9 @@ class _Contact(Tree):
     def box(self, *kids, cls='x::VBox', name=None, **values):
         return self.part(name, [self.part(None, kids)], cls, **values)
 
-    def show(self, cls, greeting, *page, beside=None):
-        tip = self.part('tabToolTip', [self.part('titleContainer', [self.text('label', beside or 'label')])], 'x::ButtonToolTip', beside is not None)
+    def show(self, cls, greeting, *page, beside=None, more=None):
+        tip = self.part('tabToolTip', [self.part('titleContainer', [self.text('label', beside or 'label')]),
+                                        *([self.part('subtitleContainer', [self.text('label', more)])] if more else [])], 'x::ButtonToolTip', beside is not None)
         layout = self.box(self.box(self.box(name='categories', cls='x::VDataPane')), self.box(*page, name='content', cls='x::Canvas'), tip, cls=f'x::{cls}')
         header = self.part('header', [self.part('quoteFieldContainer', [self.text('quoteField', greeting)]), self.text('titleField', 'Contact'),
                                        self.text('balanceField', '915,572 Cr'), self.text('balanceTitleField', 'Balance')])
@@ -91,6 +92,33 @@ class ContactPageTests(unittest.TestCase):
         self.assertEqual(reading.section_label, 'Contact, Neal Taylor. Travel 20+ lightyears away')
         self.assertEqual(reading.lines, ('Check out Universal Cartographics.', 'Tarnkappe A: L (brown dwarf) star, 2,003 Cr',
                                          'Travel 20+ lightyears away.', 'Balance: 915,572 Cr'))
+
+    def test_repairs_say_the_category_and_read_the_parts_with_the_arrows(self):
+        t = self.t
+        parts = [t.part(None, [t.text('valueBackground', f'0{value}'), t.text('valueLabel', value), t.part('labelField', [t.text('label', name)])], 'x::ShipRepair')
+                 for name, value in (('Ship Integrity', '95%'), ('Paintwork', '96%'))]
+        button = t.box(t.text('labelField', 'Repair All'), t.text('valueField', '23 Cr'), cls='x::LabelValueDSButton', name='repairAllBtn')
+        t.show('AdvancedMaintenanceLayout', '', t.part(None, [t.part('schematic', parts, 'x::ShipRepairSchematic'),
+                                                              t.label('repairLabel', 'Paintwork'), t.label('costLabel', '5 Cr'), button], 'x::ShipRepairPanel'))
+        reading = t.on('CategoryTabButton', ('095%', 'Paintwork'), _iconFrame='ship', _toggled=True, _selectable=True)
+        self.assertEqual(reading.texts, ('Ship Repairs', 'Repair All: 23 Cr'))
+        self.assertEqual(reading.lines, ('Ship Integrity: 95%', 'Paintwork: 96%', 'Balance: 915,572 Cr'))
+        self.assertIsNone(t.on('LabelValueDSButton', ('Repair All', 'Complete'), _selectable=False).enabled)
+
+    def test_fuel(self):
+        t = self.t
+        bar = t.part('progressBar', [t.text('label', 'Current fuel'), t.part('value', [t.text('valueLabel', '100%')])], 'x::LabelProgressBar')
+        stats = t.part('stats', [t.text('canisterCapacityLabel', 'Fuel Capacity'), t.text('jumpValuesLabel', 'Jump Range'),
+                                 t.text('canisterCapacity', '2/2'), t.text('jumpValues', '8Ly')], 'x::FuelManagementStats')
+        t.show('AdvancedMaintenanceLayout', '', bar, stats)
+        reading = t.on('CategoryTabButton', _iconFrame='refuel', _toggled=True, _selectable=True)
+        self.assertEqual(reading.texts, ('Refuel', 'Current fuel: 100%'))
+        self.assertEqual(reading.lines, ('Current fuel: 100%', 'Fuel Capacity: 2/2', 'Jump Range: 8Ly', 'Balance: 915,572 Cr'))
+
+    def test_an_explanation_beside_the_icon_is_said_unless_it_repeats_the_name(self):
+        for name, more, spoken in (('Refuel', 'Refuel your ship.', ('Refuel', 'Refuel your ship.')), ('Restock Modules', 'Restock Modules.', ('Restock Modules',))):
+            self.t.show('AdvancedMaintenanceLayout', '', beside=name, more=more)
+            self.assertEqual(self.t.on('CategoryTabButton', _iconFrame='x', _selectable=True).texts, spoken)
 
     def test_other_pages_are_left_alone(self):
         reading = read(contact_page, self.t, {}, 'Button', (), ('Repair all',))

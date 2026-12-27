@@ -162,6 +162,8 @@ The button **Clear all tier 1 records** pays your fines, and `Space` on a single
 
 **Universal Cartographics** buys what you scanned in other systems. Each row is a system with what its data is worth. "Too close to sell" means that the station is less than 20 light years from that system, so keep the data and sell it farther away. `Space` opens a system, and `Left Alt + Down Arrow` reads its stars and planets with their values. If your ship is destroyed, you lose the data you have not sold.
 
+**Advanced Maintenance** in the starport services repairs single parts and restocks supplies. An open category says the most useful fact, such as "Ship Repairs, Repair All Structural Elements: 23 Cr" or "Refuel, Current fuel: 100%". `Left Alt + Down Arrow` reads the condition of every part, or the fuel and the jump range.
+
 ## Reading a mission
 
 In the list of the Mission Board, each mission says its name, destination, and reward. Press `Space` to open one.
