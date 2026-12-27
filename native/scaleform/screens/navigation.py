@@ -1,4 +1,4 @@
-"""Navigation tab (LocationRow) states the game shows only as icons and colours."""
+"""Rows of the External Panel: what the Navigation and Contacts tabs show only as icons and colours, or beside the list."""
 from __future__ import annotations
 
 import struct
@@ -6,14 +6,18 @@ import struct
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
-from native.scaleform._i18n import _pick
-from native.scaleform.dom import _safe_from_display
+from native.scaleform._i18n import _pick, _t
+from native.scaleform.blocks import row_line
+from native.scaleform.cuts import note_limit
+from native.scaleform.dom import _find_ancestor, _safe_from_display
 from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import (
     _AS3_ARRAY_VTABLE_RVA, _AS3_USER_LIMIT, _read_dynamic_object_strings, _read_plain_ref_ptr,
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens._batch import parts_by_name
+from native.scaleform.screens.outfitting_reading import panel_details
 
 # LocationRow._data.type is an icon number. Build b1e9c86c picks it from the location type in the
 # function at RVA 0x4700370. Its case order matches the $TDType_* names chosen at RVA 0x2b0a0xx.
@@ -162,3 +166,68 @@ def navigation_row(focus: Focus, reading: Reading) -> None:
             reading.texts = (*reading.texts, _pick('임무 목표', 'mission objective'))
     # LocationRow never sets _toggled, so the locked destination has to come from the row data.
     reading.toggled = True if data.get('isTargetLocation') is True else None
+
+
+# The Contacts tab. Build b1e9c86c, recorded on 2026-12-26. The details beside the list follow the ship under the focus a moment later.
+# Until then its own data has most of them. Hostile, wanted and targeted contacts have not been recorded.
+_RELATIONS = {0: ('우호적', 'friendly'), 1: None, 3: None}  # 1 is neutral, 3 are things such as wakes
+_COMBAT_RANKS = (('무해함', 'Harmless'), ('대체로 무해함', 'Mostly Harmless'), ('초보자', 'Novice'), ('유능함', 'Competent'), ('전문가', 'Expert'),
+                 ('달인', 'Master'), ('위험함', 'Dangerous'), ('치명적', 'Deadly'), ('엘리트', 'Elite'))
+_BESIDE = ('target', 'shipType', 'shipName', 'shipID', 'faction', 'rank', 'status', 'hull', 'shields', 'squadronName', 'notorietyField')
+
+
+def _contact_facts(focus: Focus) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """What follows the name on the row, and all facts as lines."""
+    graph, obj, cache = focus.graph, focus.obj, focus.cache
+    flags = _read_dynamic_object_strings(graph, obj, '_data', ('relationship', 'targetLock', 'targetType'), cache, scalars=True)
+    names = _read_dynamic_object_strings(graph, obj, '_data', ('shipName', 'shipID', 'faction'), cache)
+    found = _read_dynamic_object_strings(graph, obj, '_data', ('listData',), cache, objects=True).get('listData')
+    more: dict = {}
+    if isinstance(found, dict):  # a stand-in for the game
+        more = found
+    elif found:
+        for how in ({'scalars': True}, {}, {'raw_text': True}):
+            wanted = ('rank',) if 'raw_text' in how else ('bounty', 'faction')
+            more.update(_read_dynamic_object_strings(graph, obj, '_data', wanted, cache, obj_ref=found, **how))
+    relation, bounty = flags.get('relationship'), more.get('bounty')
+    if relation is not None and relation not in _RELATIONS:
+        note_limit('contact_relation', {'name': str(relation)}, 0)
+    has_bounty = type(bounty) in (int, float) and bounty > 0
+    after = (
+        _pick('타겟', 'targeted') if flags.get('targetLock') is True else '',
+        _pick(*_RELATIONS[relation]) if _RELATIONS.get(relation) else '',
+        _t('현상금 {} 크레딧', 'bounty {} credits', f'{int(bounty):,}') if has_bounty else '')
+    rank = str(more.get('rank') or '')
+    place = int(rank[len('$Rank_Type1_'):-1]) if rank.startswith('$Rank_Type1_') and rank[len('$Rank_Type1_'):-1].isdigit() else -1
+    facts = (
+        (_pick('함선 이름', 'Ship name'), names.get('shipName')), ('ID', (names.get('shipID') or '').lstrip('&')),
+        (_pick('세력', 'Faction'), more.get('faction') or names.get('faction')),
+        (_pick('등급', 'Rank'), _pick(*_COMBAT_RANKS[place]) if 0 <= place < len(_COMBAT_RANKS) else ''),
+        (_pick('현상금', 'Bounty'), '' if bounty is None else f'{int(bounty):,} Cr' if has_bounty else _pick('기록 없음', 'No record')))
+    return tuple(text for text in after if text), tuple(f'{label}: {value}' for label, value in facts if value)
+
+
+def _details_beside(focus: Focus) -> dict[str, str]:
+    """The details that the game shows beside the list, each by the name of its part."""
+    panel = _find_ancestor(focus.ancestors, classes=('TargetListPanel',))
+    details = parts_by_name(focus.graph, panel[0], ('detailsContainer',), skip=('_list',), depth=4).get('detailsContainer') if panel else None
+    parts = parts_by_name(focus.graph, details, _BESIDE, depth=2) if details is not None else {}
+    drawn = {name: row_line(focus.graph, part) for name, part in parts.items()}
+    named = {'shipName': _pick('함선 이름', 'Ship name'), 'shipID': 'ID'}
+    return {name: f'{named[name]}: {drawn[name]}' if name in named else drawn[name].replace(' | ', ': ') for name in _BESIDE if drawn.get(name)}
+
+
+def contact(focus: Focus, reading: Reading) -> None:
+    """A row of the Contacts tab, or a button beside it once Space has opened the contact."""
+    # The row is spoken before the details are read.
+    beside = dict(panel_details(focus.cache, ('contact', focus.node.get('address'), reading.texts), quick=dict, full=lambda: _details_beside(focus)))
+    if focus.short_cls == 'TargetListRow':
+        after, facts = _contact_facts(focus)
+        reading.lines = facts
+        if beside.get('shipID') in facts:
+            beside.pop('shipType', None)  # the row says it
+            reading.lines = tuple(beside.values())
+        reading.texts = (*reading.texts, *after)
+    else:
+        reading.lines = tuple(beside.values())
+    reading.lines = reading.lines or (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)

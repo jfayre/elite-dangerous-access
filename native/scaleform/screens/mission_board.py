@@ -12,6 +12,7 @@ from typing import Any
 from native.scaleform._i18n import _pick
 from native.scaleform.blocks import page_lines, row_line
 from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node, _safe_from_display
+from native.scaleform.memory import _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _find_class, field_text, texts_below
@@ -26,6 +27,20 @@ _SCAN_SECONDS, _SETTLED_SECONDS = 1.0, 10.0
 def _texts(graph: Any, node: dict | None, *, max_nodes: int = 32) -> list[str]:
     """Texts below a part in the order they are drawn, without sorting."""
     return [text for text in texts_below(graph, node, max_nodes=max_nodes) if text != '+']
+
+
+# Icons on a row. The key at the bottom of the board has the words for the first three.
+_MARKS = (('_isWantedDestination', '목적지에서 수배 중', 'wanted at destination'), ('_showThreat', '높은 위협', 'high threat'),
+          ('_showWing', '팀 임무', 'team mission'), ('_isWantedFaction', '이 세력에게 수배 중', 'wanted by this faction'),
+          ('_showIllegal', '불법', 'illegal'))
+
+
+def mission_marks(graph: Any, obj: dict | None, cache: UISessionCache | None) -> tuple[str, ...]:
+    """What the icons of a row warn of. None of them was switched on in the recordings of 2026-12-26."""
+    if obj is None:
+        return ()
+    shown = _read_fields_fast(graph, obj, tuple((field, 'boolean') for field, _ko, _en in _MARKS), cache)
+    return tuple(_pick(ko, en) for field, ko, en in _MARKS if shown.get(field) is True)
 
 
 def mission_row_texts(graph: Any, node: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
@@ -120,6 +135,7 @@ def mission_board(focus: Focus, reading: Reading) -> None:
     graph, ancestors, short_cls = focus.graph, focus.ancestors, focus.short_cls
     if short_cls == 'MissionListButton':
         reading.texts = mission_row_texts(graph, focus.node, reading.texts, focus.cache)
+        reading.texts = (*reading.texts[:1], *mission_marks(graph, focus.obj, focus.cache), *reading.texts[1:])
     elif short_cls == 'ScrollPane' and _find_ancestor(ancestors, classes=('FactionInformationPanel',)):
         reading.texts = page_lines(graph, focus.node, focus.cache, kinds=_CONTACT_KINDS, strict=False) or reading.texts
     on_briefing = short_cls == 'Box' and _find_ancestor(ancestors, classes=tuple(_MISSION_DETAILS_CLASSES)) is not None

@@ -149,6 +149,10 @@ The **Knowledge Base** and the **Pilot's Handbook** are lists of topics, and eac
 
 At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
 
+## Contacts on the External Panel
+
+The Contacts tab lists the ships and things around you. After the name you hear "friendly", "targeted" or a bounty if that applies. `Left Alt + Down Arrow` reads what the panel shows about the ship, which is its name and ID, faction, rank, bounty, hull and shield. "Unidentified Vessel" means that you have not scanned it yet. In open play, a ship with "No faction" can be another player.
+
 ## Contacts in a station
 
 **Contacts** in the starport services is a list of people. The **Administrative Contact** handles fines, bounties and vouchers, and **Search and Rescue** takes things such as escape pods.
@@ -166,7 +170,7 @@ The button **Clear all tier 1 records** pays your fines, and `Space` on a single
 
 ## Reading a mission
 
-In the list of the Mission Board, each mission says its name, destination, and reward. Press `Space` to open one.
+In the list of the Mission Board, each mission says its name, destination, and reward. A mission with a warning icon says it right after the name, such as "wanted at destination", "high threat", "team mission" or "illegal". Press `Space` to open one.
 
 On the mission's page, `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the whole mission one line at a time. You hear the tasks, the threat level, the time left, the place, the cargo, and the reward. This works from every button on the page, including **Accept Mission**. Missions without a reward, such as "Conflict Training Area", have no details panel to move to, so these keys are the only way to read them.
 

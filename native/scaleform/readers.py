@@ -29,7 +29,7 @@ from native.scaleform.screens.map_ui import map_drawer, map_screen
 from native.scaleform.screens.market import market
 from native.scaleform.screens.mission_board import mission_board
 from native.scaleform.screens.missions_and_codex import codex_sections, livery, mission_category, mission_context
-from native.scaleform.screens.navigation import navigation_row
+from native.scaleform.screens.navigation import contact, navigation_row
 from native.scaleform.screens.new_commander import _NEW_COMMANDER_WIZARD_ROOTS, new_commander
 from native.scaleform.screens.options_controls import options
 from native.scaleform.screens.outfitting_rows import OUTFITTING_ROWS, outfitting, outfitting_wording
@@ -96,7 +96,10 @@ LAST: dict[str | None, tuple[Reader, ...]] = {
     **dict.fromkeys(('CockpitInternalPanelApp', 'CodexApp'), (page_around,)),
     'Outfitting3App': (outfitting_wording,),
 }
-LAST_ROWS: dict[str, Reader] = {'LocationRow': navigation_row, **dict.fromkeys(('PowerListRow', 'PowerListPriority'), module_row)}
+LAST_ROWS: dict[str, Reader] = {
+    'LocationRow': navigation_row, **dict.fromkeys(('TargetListRow', 'TargetDemandButton'), contact),
+    **dict.fromkeys(('PowerListRow', 'PowerListPriority'), module_row),
+}
 STATES: dict[str | None, tuple[Reader, ...]] = {'MapUIApp': (map_drawer,), 'StationMenu2App': (station_unavailable,)}
 
 

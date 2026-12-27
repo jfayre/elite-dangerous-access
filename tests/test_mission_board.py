@@ -123,6 +123,15 @@ class MissionBoardTests(unittest.TestCase):
         row = tree.part(None, [skin], 'x::MissionListButton', _isFocused=True)
         self.assertEqual(tree.hit(row)['texts'], ('Mine 7 Units of Cobalt', 'Destination Dromi', '62,347 Cr'))
 
+    def test_the_icons_of_a_row_are_said_after_its_name(self):
+        t = _Board()
+        for flags, marks in (({}, ()), ({'_isWantedDestination': True, '_showThreat': True}, ('wanted at destination', 'high threat')),
+                             ({'_showWing': True, '_isWantedFaction': True, '_showIllegal': True}, ('team mission', 'wanted by this faction', 'illegal'))):
+            row = t.part(None, [], 'x::MissionListButton')
+            reading = read(mission_board.mission_board, t, row, 'MissionListButton', (), ('Mine Cobalt', 'Destination', 'Dromi'),
+                           obj={'values': flags, 'class': 'x'})
+            self.assertEqual(reading.texts, ('Mine Cobalt', *marks, 'Destination Dromi'))
+
     def test_the_mission_giver_reads_labels_before_values(self):
         t = _Board()
 
