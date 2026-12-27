@@ -28,6 +28,7 @@ from native.scaleform._i18n import _pick
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens.livery import livery_item, livery_slot
 from native.scaleform.screens._batch import _children, _read_refs_or_child_texts_batch
 from native.scaleform.screens.mission_depot import _peek_mission_depot_context
 
@@ -190,7 +191,7 @@ def _text_of(graph: Any, node: dict) -> str:
 
 
 def livery(focus: Focus, reading: Reading) -> None:
-    """Extract LiveryApp BrowseItemsScreen itemInfoPanel, ConfirmPurchasePopup, ChangeNamePopup, FiltersPopup."""
+    """Extract LiveryApp BrowseItemsScreen itemInfoPanel, ConfirmPurchasePopup, ChangeNamePopup, FiltersPopup, and the items and slots."""
     graph, node, short_cls, ancestors, cache = focus.graph, focus.node, focus.short_cls, focus.ancestors, focus.cache
     # 1. ConfirmPurchasePopup (ARX purchase safety: item, cost, wallet, warnings)
     cp = _find_ancestor(ancestors, classes=('ConfirmPurchasePopup',), names=('confirmPurchasePopup',))
@@ -266,54 +267,11 @@ def livery(focus: Focus, reading: Reading) -> None:
                 reading.texts = (nf,)
         return
 
-    # 4. BrowseItemsScreen ItemButton / PackItemButton -> sibling Content.itemInfoPanel
-    if short_cls in ('ItemButton', 'PackItemButton') or _find_ancestor(
-        ancestors, classes=('BrowseItemsScreen',), names=('browseItemsScreen',),
-    ) is not None:
-        content = _find_ancestor(ancestors, classes=('Content',))
-        if content is None and ancestors:
-            content = ancestors[0]
-        if content is not None:
-            c_node, _ = content
-            c_obj = _safe_from_display(graph, c_node)
-            info_obj, info_node = _read_ref_or_child_node(
-                graph, c_obj, c_node, 'itemInfoPanel', cache, max_depth=3,
-            )
-            if info_obj is not None or info_node is not None:
-                merged = list(reading.texts)
-                tag_flds = ('onSaleTag', 'itemsPackLabelContainer', 'notificationLabelContainer', 'odysseyContentContainer')
-                desc_flds = ('descriptionText', 'infoDescriptionLabel')
-                info_txts = _read_refs_or_child_texts_batch(
-                    graph, info_obj, info_node,
-                    ('nameLabel', 'priceLabelField', 'priceLabel', *tag_flds, *desc_flds),
-                    cache, max_depth=2,
-                )
-                nm = info_txts['nameLabel']
-                if nm is None:
-                    nm = _read_ref_or_child_text(graph, info_obj, info_node, 'nameLabel', cache, max_depth=3)
-                if nm and nm not in merged:
-                    merged.insert(0, nm)
-                price_obj, price_node = _read_ref_or_child_node(graph, info_obj, info_node, 'price', cache, max_depth=2)
-                price_txt = (
-                    _read_ref_or_child_text(graph, price_obj, price_node, 'priceLabelField', cache, max_depth=2)
-                    or info_txts['priceLabelField']
-                    or info_txts['priceLabel']
-                )
-                if price_txt is None:
-                    price_txt = _read_ref_or_child_text(graph, info_obj, info_node, 'priceLabelField', cache, max_depth=3)
-                if price_txt and price_txt not in merged:
-                    merged.append(price_txt)
-                for tag_fld in tag_flds:
-                    tag_txt = info_txts[tag_fld]
-                    if tag_txt and tag_txt not in merged:
-                        merged.append(tag_txt)
-                desc_parts: list[str] = []
-                for dfld in desc_flds:
-                    dt = info_txts[dfld]
-                    if dt and dt not in merged and dt not in desc_parts:
-                        desc_parts.append(dt)
-                reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, desc_parts)
-                return
+    # 4. The items and slots
+    if short_cls in ('ItemButton', 'PackItemButton'):
+        livery_item(focus, reading)
+    elif short_cls == 'SlotButton':
+        livery_slot(focus, reading)
 
 
 def codex_sections(focus: Focus, reading: Reading) -> None:

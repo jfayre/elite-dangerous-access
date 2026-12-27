@@ -1028,7 +1028,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         hit = _walk_focus_tree(g, nodes[0x01], root_class='LiveryApp')
         self.assertIsNotNone(hit)
         self.assertEqual(hit['texts'], ('Midnight Black', '3,250 ARX', '20% OFF', 'Requires Odyssey'))
-        self.assertIn('Stealth matte finish', hit['description'])
+        self.assertIn('Stealth matte finish for Sidewinder.', hit['reader_lines'])
 
         # 2. ConfirmPurchasePopup (ARX safety!)
         cnodes = {
