@@ -2180,7 +2180,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
             {0x02: 'Occupied Escape Pod', 0x03: 'Hand in salvaged escape pods for reward.', 0x05: 'Turn In'},
         )
         sar_hit = _walk_focus_tree(sar_g, sar_nodes[0x01], root_class='StationContactApp')
-        self.assertIn('Occupied Escape Pod', sar_hit['description'])
+        self.assertEqual((sar_hit['texts'], sar_hit['description']), (('Turn In',), None))  # tests/test_contact_pages.py has the page
 
         # 3. MissionBoardApp PassengerHubPanel + PassengerShipInfo, PassengerProfilePopup, AcceptMissionPopup, MissionDepotButton, MissionRewardPanel
         ph_nodes = {
@@ -2446,8 +2446,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         )
         sar_hit = _walk_focus_tree(sar_g, sar_nodes[0x10], root_class='StationMenu2App')
         self.assertEqual(sar_hit['texts'], ('Occupied Escape Pod',))
-        self.assertIn('Search and Rescue', sar_hit['description'])
-        self.assertIn('escape pods', sar_hit['description'])
+        self.assertEqual(sar_hit['section_name'], 'station_contact')
 
     def test_shared_slider_stepper_and_combobox_subclasses(self):
         # 1. SliderItemRenderer (_currValue + sibling label), NavSlider (_currValue + _label), SliderOption (_value + text fallback)

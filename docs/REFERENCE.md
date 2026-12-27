@@ -149,6 +149,17 @@ The **Knowledge Base** and the **Pilot's Handbook** are lists of topics, and eac
 
 At the last or first line, the same line is read again. Focus stays on the pop-up's button, so `Space` still activates it. These two keys also read the open mission on the Mission Board, the goods in the Commodities Market, the modules in Outfitting and the summary on the Fire Groups tab, all described below. Everywhere else the game receives them.
 
+## Contacts in a station
+
+**Contacts** in the starport services is a list of people. The **Administrative Contact** handles fines, bounties and vouchers, and **Search and Rescue** takes things such as escape pods.
+
+1. When you open one, you hear the greeting once. It is the only hint before you open anything, for example "It appears you have a fine that needs settling".
+2. The focus is on **Back** or on a category. The categories are above **Back**. Each says its name, and "unavailable" if you have nothing for it.
+3. `Space` opens a category. You then hear what is in it, such as "Tier 1 criminal records, Raven Corsairs: 1,000 Cr".
+4. `Left Alt + Down Arrow` reads the greeting and the open page one line at a time.
+
+The button **Clear all tier 1 records** pays your fines.
+
 ## Reading a mission
 
 In the list of the Mission Board, each mission says its name, destination, and reward. Press `Space` to open one.

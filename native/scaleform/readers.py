@@ -20,6 +20,7 @@ from native.scaleform.screens.avatar_commander import (
 from native.scaleform.screens.cockpit_panels import help_popup, internal_panel, landing_popup
 from native.scaleform.screens.codex_discoveries import discoveries
 from native.scaleform.screens.codex_reading import codex_open, codex_page
+from native.scaleform.screens.contact_pages import contact_page
 from native.scaleform.screens.death_rebuy import death_insurance
 from native.scaleform.screens.engineers import engineers
 from native.scaleform.screens.fallbacks import SHARED
@@ -87,7 +88,7 @@ SCREENS: dict[str | None, tuple[Reader, ...]] = {
     'OptionScreen2App': (options,),
     'Outfitting3App': (outfitting,),
     'ShipShop2App': (ship_shop_context, ship_shop),
-    'StationContactApp': (station_contact,),
+    'StationContactApp': (station_contact, contact_page),
     'StationMenu2App': (station_contacts_window, station_menu),
     'TradeCargoMenu2App': (market,),
 }

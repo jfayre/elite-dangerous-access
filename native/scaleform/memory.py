@@ -583,6 +583,24 @@ def _read_as3_string_nodes_batch(
     return out
 
 
+def _read_boxed_string_fast(graph: DiscoveryPacket, item: dict | None, field_name: str, cache: UISessionCache | None) -> str | None:
+    """A text in a field that can hold anything, such as ``Button._iconFrame``. The first word of the box says what is in it."""
+    if item is None:
+        return None
+    io = getattr(graph, 'io', None)
+    if io is None or not hasattr(graph, 'ensure_catalog'):
+        value = (item.get('values') or {}).get(field_name)
+        return value if isinstance(value, str) else None
+    at = _resolve_slot_offset(graph, item, field_name, 'value_inline', cache)
+    if at is None:
+        return None
+    owner = item['as3']
+    kind, target = struct.unpack('<I12xQ8x', io.read(owner + at, 32, item['owner_slot'], owner, at + 32))
+    if kind & 0x1f != 0x0a or not 0 < target < _AS3_USER_LIMIT:
+        return None
+    return _read_as3_string_nodes_batch(io, [(target, owner + at + 16)], max_bytes=256)[0]
+
+
 def _read_dynamic_object_strings(
     graph: DiscoveryPacket,
     item: dict | None,

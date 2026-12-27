@@ -1,0 +1,90 @@
+"""Station contacts: the administrative contact and Search and Rescue.
+
+Build b1e9c86c, recorded on 2026-12-26. Both pages have icons without a text on the left and the page of the opened icon beside them.
+The icon's name is the name of its frame. The administrative contact shows a name beside an icon only while it is not the opened one.
+The greeting in the header is the only place that mentions a fine before its page is open. Combat Bond Contact has not been seen.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from elite_access.line_reader import split_lines
+from native.scaleform._i18n import _pick
+from native.scaleform.blocks import KINDS, page_lines, row_line
+from native.scaleform.cuts import spoken_part
+from native.scaleform.dom import _find_ancestor
+from native.scaleform.memory import _read_boxed_string_fast, _read_field_fast
+from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens._batch import _find_class, parts_by_name, text_below, texts_by_name
+from native.scaleform.screens.outfitting_reading import panel_details
+
+_LAYOUTS = ('AuthorityLayout', 'SearchAndRescuePanel')
+_TABS = ('CategoryTabButton', 'TogglableDisabledCategoryTab')
+# Frames that are called something else than the text beside the icon. The others only need spaces.
+_NAMES = {'fines': ('1단계 범죄 기록', 'Tier 1 criminal records'), 'contact_combat': ('2단계 범죄 기록', 'Tier 2 criminal records'),
+          'surrender': ('자수', 'Hand yourself in')}
+_WORD_RE = re.compile(r'(?<=[a-z])(?=[A-Z])|_')
+_SPOKEN_ROWS = 3
+
+
+def _sentences(graph: Any, node: dict, *_more: Any) -> tuple[str, ...]:
+    return split_lines(text_below(graph, node))
+
+
+_KINDS = {**KINDS, 'JurisdictionButton': row_line, 'HeadingItem': row_line, 'Label': _sentences, 'TextArea': _sentences}
+
+
+def _tab_name(focus: Focus, layout: dict) -> str:
+    """The text beside the icon, or the name of the icon while there is none."""
+    beside = parts_by_name(focus.graph, layout, ('tabToolTip',), skip=('categories', 'content'), depth=5).get('tabToolTip')
+    if beside is not None and (text := text_below(focus.graph, beside)):
+        return text
+    frame = _read_boxed_string_fast(focus.graph, focus.obj, '_iconFrame', focus.cache) or ''
+    if frame in _NAMES:
+        return _pick(*_NAMES[frame])
+    return _WORD_RE.sub(' ', frame[:1].upper() + frame[1:])
+
+
+def _open_page(focus: Focus, layout: dict) -> tuple[str, ...]:
+    """What the opened page is about in a few words: who wants how much, or that there is nothing."""
+    graph = focus.graph
+    rows = [row_line(graph, row) for row, _obj in _find_class(graph, layout, 'JurisdictionButton', focus.cache, depth=16)]
+    if rows:
+        return spoken_part(graph, rows, _SPOKEN_ROWS)
+    empty = text_below(graph, parts_by_name(graph, layout, ('emptyHeader',), skip=('categories',)).get('emptyHeader'))
+    return (empty,) if empty else ()
+
+
+def contact_page(focus: Focus, reading: Reading) -> None:
+    """An icon, Back or a button of the page. The arrows read the greeting and the page. Runs after station_contact."""
+    graph, cache = focus.graph, focus.cache
+    layout = _find_ancestor(focus.ancestors, classes=_LAYOUTS)
+    if layout is None:
+        return
+    around = _find_ancestor(focus.ancestors, classes=('BasicPanel',))
+    header = parts_by_name(graph, around[0], ('header',), skip=('content',), depth=3).get('header') if around else None
+    greeting = texts_by_name(graph, header).get('quoteField', '')
+    # The icons, Back and the page count as one part of the screen, so the greeting is said once.
+    reading.section_name = 'station_contact'
+    reading.section_label = '. '.join(part for part in (reading.section_label, greeting.rstrip('.')) if part) or None
+    selectable = _read_field_fast(graph, focus.obj, '_selectable', 'boolean', cache) if focus.obj is not None else None
+    if focus.name == '_back':
+        reading.texts = (_pick('뒤로', 'Back'),)
+    elif focus.short_cls in _TABS:
+        is_open = _read_field_fast(graph, focus.obj, '_toggled', 'boolean', cache) is True
+        name = _tab_name(focus, layout[0])
+        reading.texts = (name,) if name else ()
+        if is_open and selectable is not False:
+            reading.texts = (*reading.texts, *_open_page(focus, layout[0]))
+    elif focus.short_cls == 'SubLabelButton' and selectable is False:
+        drawn = texts_by_name(graph, focus.node)
+        reading.texts = tuple(drawn[field] for field in ('labelField', 'valueField') if field in drawn) or reading.texts
+    if selectable is False:
+        reading.enabled = False
+    reading.description = None
+
+    def read() -> dict[str, Any]:
+        return {'lines': (*split_lines(greeting), *page_lines(graph, layout[0], cache, kinds=_KINDS, strict=False))}
+
+    reading.lines = panel_details(cache, ('contact', focus.node.get('address'), reading.texts), quick=read, full=read)['lines']

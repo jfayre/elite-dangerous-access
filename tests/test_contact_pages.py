@@ -1,0 +1,84 @@
+"""Station contacts: icons without a text, Back, the fine and the greeting, as recorded on 2026-12-26."""
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from elite_access.i18n import use_language
+from native.scaleform.screens.contact_pages import contact_page
+from reader_calls import read
+from scaleform_tree import Tree
+
+
+class _Contact(Tree):
+    def label(self, name, text):
+        return self.part(name, [self.part(None, [self.text(None, text)])], 'x::Label')
+
+    def box(self, *kids, cls='x::VBox', name=None, **values):
+        return self.part(name, [self.part(None, kids)], cls, **values)
+
+    def show(self, cls, greeting, *page, beside=None):
+        tip = self.part('tabToolTip', [self.part('titleContainer', [self.text('label', beside or 'label')])], 'x::ButtonToolTip', beside is not None)
+        layout = self.box(self.box(self.box(name='categories', cls='x::VDataPane')), self.box(*page, name='content', cls='x::Canvas'), tip, cls=f'x::{cls}')
+        header = self.part('header', [self.part('quoteFieldContainer', [self.text('quoteField', greeting)]), self.text('titleField', 'Contact')])
+        panel = self.part('content', [self.part('content', [layout], 'x::StationContentContainer'), header], 'x::BasicPanel')
+        self.around = ((panel, 'x::BasicPanel'), (layout, f'x::{cls}'))
+
+    def on(self, short_cls, texts=(), node=None, name=None, **values):
+        node = node or self.part(name)
+        return read(contact_page, self, node, short_cls, self.around, texts, obj={'values': values, 'class': 'x'}, section_label='Contact, Neal Taylor')
+
+
+class ContactPageTests(unittest.TestCase):
+    FINE = 'Always a pleasure, Commander. It appears you have a fine that needs settling.'
+
+    def setUp(self):
+        self.enterContext(use_language('en'))
+        self.t = _Contact()
+
+    def fines(self, **more):
+        t = self.t
+        row = t.box(t.text('labelField', 'Raven Corsairs'), t.text('valueField', '1,000 Cr'), cls='x::JurisdictionButton')
+        t.show('AuthorityLayout', self.FINE, t.part(None, [t.text('title', 'Tier 1 criminal records')], 'x::HeadingItem'), row,
+               t.box(t.text('labelField', 'Clear all'), cls='x::LabelValueDSButton'), **more)
+
+    def test_the_greeting_tells_of_the_fine_before_its_page_is_open(self):
+        self.fines()
+        reading = self.t.on('Button', name='_back')
+        self.assertEqual(reading.texts, ('Back',))
+        self.assertEqual(reading.section_label, f'Contact, Neal Taylor. {self.FINE[:-1]}')
+        self.assertEqual(self.t.on('CategoryTabButton', _iconFrame='fines').section_name, reading.section_name)  # so it is said once
+
+    def test_an_open_icon_says_who_wants_how_much(self):
+        self.fines()
+        reading = self.t.on('CategoryTabButton', ('No trade dividends detected',), _iconFrame='fines', _toggled=True, _selectable=True)
+        self.assertEqual(reading.texts, ('Tier 1 criminal records', 'Raven Corsairs: 1,000 Cr'))
+        self.assertEqual(reading.lines, ('Always a pleasure, Commander.', 'It appears you have a fine that needs settling.',
+                                         'Tier 1 criminal records', 'Raven Corsairs: 1,000 Cr'))
+
+    def test_the_text_beside_an_icon_comes_first(self):
+        self.fines(beside='Hand yourself in')
+        self.assertEqual(self.t.on('CategoryTabButton', _iconFrame='surrender', _selectable=True).texts, ('Hand yourself in',))
+
+    def test_each_icon_of_search_and_rescue_has_its_own_name(self):
+        t = self.t
+        button = t.part('offloadButton', [t.text('labelField', 'No Black Box'), t.text('valueField', 'Offload'),
+                                          t.part('rewardPerUnitLoc', [t.text(None, 'Reward Per Unit')])], 'x::SubLabelButton')
+        t.show('SearchAndRescuePanel', 'Welcome.', t.label('title', 'Black Box'), t.label('description', 'A flight computer. It was lost.'), button)
+        for frame, name in (('blackBox', 'Black Box'), ('thargoidPod', 'Thargoid Pod'), ('wreckage', 'Wreckage')):
+            reading = t.on('TogglableDisabledCategoryTab', ('Black Box', 'A flight computer.'), _iconFrame=frame, _toggled=frame == 'blackBox', _selectable=False)
+            self.assertEqual((reading.texts, reading.enabled, reading.description), ((name,), False, None))
+        self.assertEqual(reading.lines, ('Welcome.', 'Black Box', 'A flight computer.', 'It was lost.'))
+        reading = t.on('SubLabelButton', ('No Black Box', 'Offload', 'Reward Per Unit'), button, _selectable=False)
+        self.assertEqual((reading.texts, reading.enabled), (('No Black Box', 'Offload'), False))
+
+    def test_other_pages_are_left_alone(self):
+        reading = read(contact_page, self.t, {}, 'Button', (), ('Repair all',))
+        self.assertEqual((reading.texts, reading.lines, reading.section_name), (('Repair all',), (), None))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -26,6 +26,7 @@ from native.scaleform.memory import (
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens.contact_pages import contact_page
 from native.scaleform.screens._batch import (
     _read_refs_or_child_nodes_batch,
     _read_refs_or_child_texts_batch,
@@ -437,21 +438,6 @@ def station_contact(focus: Focus, reading: Reading) -> None:
         reading.description = _merge_desc(reading.description, jparts)
         return
 
-    # 9. SearchAndRescuePanel
-    sar = _find_ancestor(ancestors, classes=('SearchAndRescuePanel',))
-    if sar is not None:
-        sar_node, _ = sar
-        sar_obj = _safe_from_display(graph, sar_node)
-        sar_txts = _read_refs_or_child_texts_batch(graph, sar_obj, sar_node, ('title', 'description'), cache)
-        sar_parts: list[str] = []
-        for sfld in ('title', 'description'):
-            st = sar_txts[sfld]
-            if st and st not in reading.texts and st not in sar_parts:
-                sar_parts.append(st)
-        reading.description = _merge_desc(reading.description, sar_parts)
-        return
-
-
 
 def trade_cargo(focus: Focus, reading: Reading) -> None:
     """Fallback for the market's details area and list. screens/market.py reads them when they are as recorded."""
@@ -657,6 +643,7 @@ def station_contacts_window(focus: Focus, reading: Reading) -> None:
     if focus.short_cls in _STATION_CONTACT_POPUP_CLASSES or focus.name == 'contactsPopup' or _find_ancestor(
             focus.ancestors, classes=_STATION_CONTACT_POPUP_CLASSES, names=('contactsPopup',)) is not None:
         station_contact(focus, reading)
+        contact_page(focus, reading)
 
 
 def station_unavailable(focus: Focus, reading: Reading) -> None:
