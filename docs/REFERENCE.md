@@ -168,6 +168,12 @@ The button **Clear all tier 1 records** pays your fines, and `Space` on a single
 
 **Advanced Maintenance** in the starport services repairs single parts and restocks supplies. An open category says the most useful fact, such as "Ship Repairs, Repair All Structural Elements: 23 Cr" or "Refuel, Current fuel: 100%". `Left Alt + Down Arrow` reads the condition of every part, or the fuel and the jump range.
 
+In the **Livery** a slot says its name and what is in it, such as "Vessel Voice, COVAS Verity". An item says "in use", "owned", or its price in Arx, which is bought with real money. `Left Alt + Down Arrow` also reads how many Arx you have.
+
+## When your ship is destroyed
+
+On the rebuy screen, `Left Alt + Down Arrow` reads every cost and warning one at a time. The mod says "Warning: permanent loss of current ship" on a choice that gives you a free Sidewinder or sells your ship. Nobody has compared this screen with the running game yet, so listen to all of it before you press `Space`.
+
 ## Reading a mission
 
 In the list of the Mission Board, each mission says its name, destination, and reward. A mission with a warning icon says it right after the name, such as "wanted at destination", "high threat", "team mission" or "illegal". Press `Space` to open one.

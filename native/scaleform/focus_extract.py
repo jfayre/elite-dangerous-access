@@ -1,14 +1,16 @@
 """Turn the focused item into a reading: run its readers, then read its states."""
 from __future__ import annotations
 
+from dataclasses import fields, replace
 from typing import Any
 
 from native.menu_discovery import DiscoveryPacket
+from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor, _safe_from_display
 from native.scaleform.memory import _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.readers import readers_for, state_readers_for
-from native.scaleform.reading import Ancestors, Focus, Reading
+from native.scaleform.reading import Ancestors, Focus, Reader, Reading
 from native.scaleform.screens.fallbacks import says_something
 from native.scaleform.screens.text_input import _is_text_input_control
 
@@ -42,12 +44,12 @@ def _extract_focused_node_hit(
     reading = Reading(section_name=section_name, section_label=section_label, popup_label=popup_label,
                       focused_index=focused_index, is_text_input=is_text_input)
     for reader in readers_for(focus, reading):
-        reader(focus, reading)
+        _run(reader, focus, reading)
     if not says_something(focus, reading):
         return None
     _read_states(focus, reading)
     for reader in state_readers_for(focus):
-        reader(focus, reading)
+        _run(reader, focus, reading)
     return {
         'section_name': reading.section_name,
         'section_label': reading.section_label,
@@ -68,6 +70,20 @@ def _extract_focused_node_hit(
         'reader_lines': reading.lines,
         'aside': reading.aside,
     }
+
+
+def _run(reader: Reader, focus: Focus, reading: Reading) -> None:
+    """A fault in one reader must not silence the line. What the others found is still said, and the session log names the reader.
+
+    Faults of the memory itself go on to the caller, which reads the screen again.
+    """
+    before = replace(reading, states=dict(reading.states), found=dict(reading.found))
+    try:
+        reader(focus, reading)
+    except (TypeError, AttributeError, KeyError, IndexError) as fault:
+        for field in fields(reading):
+            setattr(reading, field.name, getattr(before, field.name))
+        note_limit('reader_failed', {'name': f'{reader.__name__}: {type(fault).__name__}'}, 0)
 
 
 def _state_fields(focus: Focus, reading: Reading) -> tuple[tuple[str, str], ...]:

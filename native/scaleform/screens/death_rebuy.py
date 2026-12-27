@@ -111,16 +111,17 @@ def _read_death_charges_table(
     parent_obj: dict | None,
     parent_node: dict | None,
     cache: UISessionCache | None,
-) -> tuple[list[str], list[str], str | None]:
-    """Read DeathInsuranceMenu2App ChargesTable -> (summary_parts, warning_texts, bankruptcy_text)."""
+) -> tuple[list[str], list[str], str | None, str]:
+    """Read DeathInsuranceMenu2App ChargesTable -> (summary_parts, warning_texts, bankruptcy_text, total_to_pay)."""
     ct_obj, ct_node = _read_ref_or_child_node(graph, parent_obj, parent_node, 'chargesTable', cache, max_depth=3)
     if ct_obj is None and ct_node is None:
-        return [], [], None
+        return [], [], None, ''
     if (ct_obj is not None and ct_obj.get('own_visible') is False) or (ct_node is not None and ct_node.get('own_visible') is False):
-        return [], [], None
+        return [], [], None, ''
     parts: list[str] = []
     warnings: list[str] = []
     bankruptcy_text: str | None = None
+    total = ''
 
     ct_flds = ('totalToPay', 'projectedBalance', 'remainingBalance')
     box_flds = ('bankruptcyBox', 'warningBox', 'insuranceBox', 'bundleBox')
@@ -141,6 +142,8 @@ def _read_death_charges_table(
             line_tokens.append(desc)
         if line_tokens:
             joined = ': '.join(line_tokens) if len(line_tokens) == 2 else ' '.join(line_tokens)
+            if fld == 'totalToPay':
+                total = joined
             if joined not in parts:
                 parts.append(joined)
 
@@ -174,7 +177,7 @@ def _read_death_charges_table(
             if txt not in warnings:
                 warnings.append(txt)
 
-    return parts, warnings, bankruptcy_text
+    return parts, warnings, bankruptcy_text, total
 
 
 def _read_death_loan_component(
@@ -211,6 +214,7 @@ def _detect_rebuy_permanent_loss_risk(
     warning_texts: list[str],
     bankruptcy_text: str | None,
     popup_texts: list[str],
+    popup_price: str,
     in_sell_ship_popup: bool,
     footer_is_bankruptcy: bool,
     focused_extra_warnings: list[str],
@@ -222,7 +226,8 @@ def _detect_rebuy_permanent_loss_risk(
     if focused_joined and _REBUY_SIDEWINDER_RE.search(focused_joined) and _REBUY_FREE_PRICE_RE.search(focused_joined):
         return True
     popup_joined = ' '.join(t for t in popup_texts if t)
-    if popup_joined and _REBUY_SIDEWINDER_RE.search(popup_joined) and _REBUY_FREE_PRICE_RE.search(popup_joined):
+    # Only the price counts. The owner of a Sidewinder pays for it, and a loan or a balance can be 0 Cr as well.
+    if popup_joined and _REBUY_SIDEWINDER_RE.search(popup_joined) and _REBUY_FREE_PRICE_RE.search(popup_price):
         return True
     for blob in (*focused_texts, *focused_extra_warnings, *warning_texts, *popup_texts):
         if blob and _REBUY_PERMANENT_LOSS_RE.search(blob):
@@ -243,6 +248,7 @@ def death_insurance(focus: Focus, reading: Reading) -> None:
     dparts: list[str] = []
     warning_texts: list[str] = []
     popup_texts: list[str] = []
+    popup_price = ''
     focused_extra_warnings: list[str] = []
     bankruptcy_text: str | None = None
     in_sell_ship_popup = False
@@ -337,7 +343,7 @@ def death_insurance(focus: Focus, reading: Reading) -> None:
                     popup_texts.append(cv)
                     _add_desc(cv)
                     break
-        ct_parts, ct_warns, ct_bk = _read_death_charges_table(graph, rp_obj, rp_node, cache)
+        ct_parts, ct_warns, ct_bk, popup_price = _read_death_charges_table(graph, rp_obj, rp_node, cache)
         for tok in ct_parts:
             popup_texts.append(tok)
             _add_desc(tok)
@@ -448,7 +454,7 @@ def death_insurance(focus: Focus, reading: Reading) -> None:
     if dash_anc is not None:
         dash_node, _ = dash_anc
         dash_obj = _safe_from_display(graph, dash_node)
-        ct_parts, ct_warns, ct_bk = _read_death_charges_table(graph, dash_obj, dash_node, cache)
+        ct_parts, ct_warns, ct_bk, _total = _read_death_charges_table(graph, dash_obj, dash_node, cache)
         for tok in ct_parts:
             _add_desc(tok)
         warning_texts.extend(ct_warns)
@@ -476,6 +482,7 @@ def death_insurance(focus: Focus, reading: Reading) -> None:
         warning_texts=warning_texts,
         bankruptcy_text=bankruptcy_text,
         popup_texts=popup_texts,
+        popup_price=popup_price,
         in_sell_ship_popup=in_sell_ship_popup,
         footer_is_bankruptcy=footer_is_bankruptcy,
         focused_extra_warnings=focused_extra_warnings,
@@ -485,3 +492,5 @@ def death_insurance(focus: Focus, reading: Reading) -> None:
             merged.insert(0, loss_warning)
 
     reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, dparts)
+    # Every cost and warning one at a time. Nobody has compared this screen with the running game yet.
+    reading.lines = (*merged, *dparts)
