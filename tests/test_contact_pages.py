@@ -23,7 +23,8 @@ class _Contact(Tree):
     def show(self, cls, greeting, *page, beside=None):
         tip = self.part('tabToolTip', [self.part('titleContainer', [self.text('label', beside or 'label')])], 'x::ButtonToolTip', beside is not None)
         layout = self.box(self.box(self.box(name='categories', cls='x::VDataPane')), self.box(*page, name='content', cls='x::Canvas'), tip, cls=f'x::{cls}')
-        header = self.part('header', [self.part('quoteFieldContainer', [self.text('quoteField', greeting)]), self.text('titleField', 'Contact')])
+        header = self.part('header', [self.part('quoteFieldContainer', [self.text('quoteField', greeting)]), self.text('titleField', 'Contact'),
+                                       self.text('balanceField', '915,572 Cr'), self.text('balanceTitleField', 'Balance')])
         panel = self.part('content', [self.part('content', [layout], 'x::StationContentContainer'), header], 'x::BasicPanel')
         self.around = ((panel, 'x::BasicPanel'), (layout, f'x::{cls}'))
 
@@ -57,7 +58,7 @@ class ContactPageTests(unittest.TestCase):
         reading = self.t.on('CategoryTabButton', ('No trade dividends detected',), _iconFrame='fines', _toggled=True, _selectable=True)
         self.assertEqual(reading.texts, ('Tier 1 criminal records', 'Raven Corsairs: 1,000 Cr'))
         self.assertEqual(reading.lines, ('Always a pleasure, Commander.', 'It appears you have a fine that needs settling.',
-                                         'Tier 1 criminal records', 'Raven Corsairs: 1,000 Cr'))
+                                         'Tier 1 criminal records', 'Raven Corsairs: 1,000 Cr', 'Balance: 915,572 Cr'))
 
     def test_the_text_beside_an_icon_comes_first(self):
         self.fines(beside='Hand yourself in')
@@ -71,7 +72,7 @@ class ContactPageTests(unittest.TestCase):
         for frame, name in (('blackBox', 'Black Box'), ('thargoidPod', 'Thargoid Pod'), ('wreckage', 'Wreckage')):
             reading = t.on('TogglableDisabledCategoryTab', ('Black Box', 'A flight computer.'), _iconFrame=frame, _toggled=frame == 'blackBox', _selectable=False)
             self.assertEqual((reading.texts, reading.enabled, reading.description), ((name,), False, None))
-        self.assertEqual(reading.lines, ('Welcome.', 'Black Box', 'A flight computer.', 'It was lost.'))
+        self.assertEqual(reading.lines, ('Welcome.', 'Black Box', 'A flight computer.', 'It was lost.', 'Balance: 915,572 Cr'))
         reading = t.on('SubLabelButton', ('No Black Box', 'Offload', 'Reward Per Unit'), button, _selectable=False)
         self.assertEqual((reading.texts, reading.enabled), (('No Black Box', 'Offload'), False))
 

@@ -156,9 +156,9 @@ At the last or first line, the same line is read again. Focus stays on the pop-u
 1. When you open one, you hear the greeting once. It is the only hint before you open anything, for example "It appears you have a fine that needs settling".
 2. The focus is on **Back** or on a category. The categories are above **Back**. Each says its name, and "unavailable" if you have nothing for it.
 3. `Space` opens a category. You then hear what is in it, such as "Tier 1 criminal records, Raven Corsairs: 1,000 Cr".
-4. `Left Alt + Down Arrow` reads the greeting and the open page one line at a time.
+4. `Left Alt + Down Arrow` reads the greeting, the open page and your balance one line at a time.
 
-The button **Clear all tier 1 records** pays your fines.
+The button **Clear all tier 1 records** pays your fines, and `Space` on a single fine pays that one. The game calls this "Redeem" and does not ask for confirmation.
 
 ## Reading a mission
 

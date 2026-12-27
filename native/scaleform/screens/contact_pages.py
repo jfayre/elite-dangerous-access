@@ -2,7 +2,7 @@
 
 Build b1e9c86c, recorded on 2026-12-26. Both pages have icons without a text on the left and the page of the opened icon beside them.
 The icon's name is the name of its frame. The administrative contact shows a name beside an icon only while it is not the opened one.
-The greeting in the header is the only place that mentions a fine before its page is open. Combat Bond Contact has not been seen.
+The greeting in the header is the only place that mentions a fine before its page is open. Combat Bond Contact is built the same way.
 """
 from __future__ import annotations
 
@@ -57,14 +57,16 @@ def _open_page(focus: Focus, layout: dict) -> tuple[str, ...]:
 
 
 def contact_page(focus: Focus, reading: Reading) -> None:
-    """An icon, Back or a button of the page. The arrows read the greeting and the page. Runs after station_contact."""
+    """An icon, Back or a button of the page. The arrows read the greeting, the page and the balance. Runs after station_contact."""
     graph, cache = focus.graph, focus.cache
     layout = _find_ancestor(focus.ancestors, classes=_LAYOUTS)
     if layout is None:
         return
     around = _find_ancestor(focus.ancestors, classes=('BasicPanel',))
     header = parts_by_name(graph, around[0], ('header',), skip=('content',), depth=3).get('header') if around else None
-    greeting = texts_by_name(graph, header).get('quoteField', '')
+    drawn = texts_by_name(graph, header)
+    greeting = drawn.get('quoteField', '')
+    balance = ': '.join(drawn[field] for field in ('balanceTitleField', 'balanceField') if field in drawn)
     # The icons, Back and the page count as one part of the screen, so the greeting is said once.
     reading.section_name = 'station_contact'
     reading.section_label = '. '.join(part for part in (reading.section_label, greeting.rstrip('.')) if part) or None
@@ -85,6 +87,7 @@ def contact_page(focus: Focus, reading: Reading) -> None:
     reading.description = None
 
     def read() -> dict[str, Any]:
-        return {'lines': (*split_lines(greeting), *page_lines(graph, layout[0], cache, kinds=_KINDS, strict=False))}
+        page = page_lines(graph, layout[0], cache, kinds=_KINDS, strict=False)
+        return {'lines': (*split_lines(greeting), *page, *((balance,) if balance else ()))}
 
     reading.lines = panel_details(cache, ('contact', focus.node.get('address'), reading.texts), quick=read, full=read)['lines']
