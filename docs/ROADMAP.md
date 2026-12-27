@@ -49,6 +49,8 @@ Everything below is available now in the Live ship game (**Elite Dangerous: Hori
    - Expanding manual docking cues (`Left Alt + L`) beyond landing-pad alignment to include lining up with the exterior of enclosed stations and flying through the mail slot without a Docking Computer.
 4. **Open-Terrain Planetary Landings:**
    - Tuning planetary surface landing cues so you can touch down safely on rough open terrain away from surface starports.
+   - First step: a key finds flat ground near the ship, and the beacon leads you there.
+   - Later: a list of several flat spots with distance and slope, so that you can choose one yourself, for example near a rock or a settlement.
 
 ---
 
