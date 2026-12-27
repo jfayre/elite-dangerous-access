@@ -296,7 +296,7 @@ Dock first if you can. Press `Escape` and choose **Exit to Main Menu** or **Exit
 
 ## Play without the mod's window
 
-Once your settings are right, you can start `EliteDangerousAccess-NoWindow.bat` instead of `EliteDangerousAccess.bat`. The mod then has no window and is not in the `Alt+Tab` list. You hear "Elite Dangerous Access is waiting for the game" if the game is not open yet, and "Elite Dangerous Access is on" when the mod has connected.
+Once your settings are right, you can start `StartMod.bat` instead of `EliteDangerousAccess.bat`. The mod then has no window and is not in the `Alt+Tab` list. You hear "Elite Dangerous Access is waiting for the game" if the game is not open yet, and "Elite Dangerous Access is on" when the mod has connected.
 
 - To restart the mod, start the same file again.
 - To turn the mod off, press `Ctrl+Alt+F12` while the game is running. It also ends by itself about ten seconds after you have closed both the game and Frontier's launcher.
@@ -304,6 +304,6 @@ Once your settings are right, you can start `EliteDangerousAccess-NoWindow.bat` 
 
 ## Update the mod
 
-If you installed the mod from its source, ask your assistant to update it, or run `git pull` in its folder. Then close the mod's launcher with `Alt+F4` and start it again, because the changes only work after that. If you play without the window, start `EliteDangerousAccess-NoWindow.bat` again. The game can stay open.
+If you installed the mod from its source, ask your assistant to update it, or run `git pull` in its folder. Then close the mod's launcher with `Alt+F4` and start it again, because the changes only work after that. If you play without the window, start `StartMod.bat` again. The game can stay open.
 
 The launcher looks for updates of the original mod, which is a different version. If it reports one, ignore it. You can switch the check off with **Auto-check for updates on startup** on the **Mod** tab.

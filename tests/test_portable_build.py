@@ -22,10 +22,10 @@ class PortableReleasePipelineTests(unittest.TestCase):
         self.assertIn('PYTHONUTF8=1', bat)
 
     def test_start_without_a_window_is_shipped_and_uses_the_portable_python_first(self):
-        bat = (REPO_ROOT / 'EliteDangerousAccess-NoWindow.bat').read_text(encoding='utf-8')
+        bat = (REPO_ROOT / 'StartMod.bat').read_text(encoding='utf-8')
         self.assertLess(bat.index(r'%ROOT%python\pythonw.exe'), bat.index(r'%ROOT%.venv\Scripts\pythonw.exe'))
         self.assertIn('-m elite_access.windowless', bat)
-        self.assertIn('EliteDangerousAccess-NoWindow.bat', (REPO_ROOT / 'scripts' / 'build_portable.ps1').read_text(encoding='utf-8'))
+        self.assertIn('StartMod.bat', (REPO_ROOT / 'scripts' / 'build_portable.ps1').read_text(encoding='utf-8'))
 
     def test_cpp_build_scripts_support_static_crt_and_cl_in_path(self):
         native_ps1 = (REPO_ROOT / 'native' / 'build.ps1').read_text(encoding='utf-8')

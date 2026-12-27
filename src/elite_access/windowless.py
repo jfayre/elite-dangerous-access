@@ -1,4 +1,4 @@
-"""Run the mod without a window. ``EliteDangerousAccess-NoWindow.bat`` starts this.
+"""Run the mod without a window. ``StartMod.bat`` starts this.
 
 A copy that is already running, with or without the launcher window, is closed first. Starting it again is therefore also how to
 load changed code. The game stays open. The program ends by itself when the game and Frontier's launcher are both closed, after
