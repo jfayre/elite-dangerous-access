@@ -10,6 +10,7 @@ from .. import runtime_common as common
 from ..fuel_estimate import format_fuel_runtime
 from ..i18n import pick
 from ..product_provider import ProviderStopProof
+from ..reader_hint import lines_here_text
 from ..ui import UIProvider
 from .constants import PRODUCT_RECOVERY, PRODUCT_STOPPED
 
@@ -81,6 +82,10 @@ class SpeechDeliveryMixin:
     def command_messages(self, command):
         messages = self.controller.handle_command(command)
         provider = getattr(self, 'provider', None)
+        if command == 'help' and callable(getattr(self, '_sync_line_reader', None)) and not self._hotkey_out_of_game_blocked():
+            # What the keys do on this very screen comes first.
+            here = lines_here_text(self._sync_line_reader().count)
+            messages = [replace(m, text=here + m.text) for m in messages]
         if command == 'verbosity' and callable(getattr(provider, 'set_verbosity', None)):
             provider.set_verbosity(self.controller.verbosity)
         if command == 'repeat' and self._is_managed_ui_provider(self.provider):

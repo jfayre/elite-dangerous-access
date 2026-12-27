@@ -29,6 +29,7 @@ In menus and panels:
 - The arrow keys move, and `Space` selects.
 - `Backspace` goes back.
 - `Q` and `E` switch between the tabs of a panel.
+- `Left Alt + Down Arrow` reads more about the screen you are on, one line at a time, and `Left Alt + Up Arrow` goes back a line. When in doubt, try it.
 - `1` opens the External Panel, which has the lists of places, missions and contacts. Press `Backspace` to close it.
 - `` ` ``, the key above `Tab`, opens the galaxy map.
 

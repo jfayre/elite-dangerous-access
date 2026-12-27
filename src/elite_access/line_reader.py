@@ -37,6 +37,10 @@ class LineReader:
         self._lines: tuple[str, ...] = ()
         self._index = -1
 
+    @property
+    def count(self) -> int:
+        return len(self._lines)
+
     def set_text(self, text: str | tuple[str, ...] | None) -> bool:
         """Follow the text now on screen, or ready-made lines, and return whether there is anything to read."""
         if text != self._text:

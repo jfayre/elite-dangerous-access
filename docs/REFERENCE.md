@@ -78,7 +78,7 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 
 ## Global keys
 
-- `Ctrl + Alt + F9`: Accessibility help.
+- `Ctrl + Alt + F9`: Accessibility help. On a screen with more to read, it first says how many lines `Left Alt + Down Arrow` has there.
 - `Ctrl + Alt + F10`: Repeat last announcement.
 - `Ctrl + Alt + F11`: Switch speech verbosity (quiet, normal, verbose).
 - `Ctrl + Alt + F12`: Stop the mod while keeping Elite Dangerous running.
@@ -130,6 +130,8 @@ Opening an entry in the Navigation list reads its facts and description in full.
 
 1. `Left Alt + Down Arrow`: Next line. A line is one fact, such as "Has Rings: Yes", or one sentence.
 2. `Left Alt + Up Arrow`: Previous line.
+
+If you rest on a screen for two seconds, the mod may say "Left Alt and Down Arrow for details". You hear this at most twice for each screen, and no more once you have used the keys there. In quiet mode it never comes.
 
 The same keys work wherever a line ends with "and 5 more", for example on the cards of the Galaxy Map. The spoken line names the first few facts, and these keys read all of them from the top.
 

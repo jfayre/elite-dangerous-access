@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
+from ..accessibility import INFO
 from ..combat_arbiter import format_beacon_mode_label
 from ..dashboard import SCOOPABLE_STAR_CLASSES
 from ..destination import build_destination_readout
@@ -12,6 +14,7 @@ from ..fuel_estimate import format_fuel_runtime
 from ..horizon_beacon import HorizonAudioBeacon
 from ..i18n import pick, t
 from ..line_reader import LineReader
+from ..reader_hint import ReaderHint
 from ..ui import UIProvider
 from .monitors_flight import WARNING_FROM
 from .object_tracking import OBJECT_TOPICS
@@ -720,10 +723,33 @@ class HotkeysMixin:
             self.dashboard_gate.configure(line_reader_active=active)
         return reader
 
+    def _reader_place(self) -> tuple | None:
+        return self.provider.reader_place() if isinstance(self.provider, UIProvider) else None
+
+    def _reader_hints(self) -> ReaderHint:
+        hints = getattr(self, '_reader_hint', None)
+        if hints is None:
+            hints = self._reader_hint = ReaderHint(Path(getattr(self, 'project', '.')) / 'runtime' / 'reader-hints.json')
+        return hints
+
+    def _offer_reader_hint(self, reader: LineReader) -> None:
+        """Say that there is more to read once the player rests here. It waits for the line before it, and any key ends it."""
+        place = self._reader_place()
+        if (getattr(getattr(self, 'controller', None), 'verbosity', 'normal') == 'quiet' or self._hotkey_out_of_game_blocked()
+                or not self._is_game_foreground()):
+            place = None
+        presses = getattr(getattr(getattr(self, 'input_observer', None), 'gate', None), 'keydown_press_seq', None)
+        text = self._reader_hints().offer(place, reader.count, presses() if callable(presses) else None, time.monotonic())
+        if text is not None:
+            self.deliver([self.engine.make_message(text, INFO, 'system:reader_hint', scope='status')])
+            self.record('system', 'reader_hint', {'screen': place[0]})
+
     def _handle_line_reader_hotkey(self, step: int) -> None:
         text = self._sync_line_reader().move(step)
         if text is None:
             return
+        place = self._reader_place()
+        self._reader_hints().used(place[0] if place else None)
         self.deliver([self.engine.make_message(text, 55, f'hud:line_reader:{time.monotonic_ns()}', scope='hud_query')])
         self.record('system', 'details_line_read', {'step': step, 'text': text})
 

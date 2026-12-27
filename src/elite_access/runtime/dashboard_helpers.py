@@ -625,7 +625,7 @@ class DashboardHelpersMixin:
     def _poll_dashboard(self):
         if self.dashboard is None or self.dashboard_gate is None or self.engine is None:
             return
-        self._sync_line_reader()
+        self._offer_reader_hint(self._sync_line_reader())
         sync_objects = getattr(self, '_sync_object_keys', None)
         if callable(sync_objects):
             sync_objects()

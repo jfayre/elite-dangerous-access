@@ -436,6 +436,7 @@ class RuntimeDashboardHotkeysPerfTests(unittest.TestCase):
             def _is_in_game_cockpit(self): return True
             def _refresh_owner_after_blocking_call(self): return True
             def _sync_line_reader(self): pass
+            def _offer_reader_hint(self, reader): pass
             def _read_valid_state(self, sid):
                 if sid == 'navigation.gui_focus':
                     return 0
