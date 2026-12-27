@@ -382,7 +382,7 @@ def station_contact(focus: Focus, reading: Reading) -> None:
                 reading.texts = et
                 return
 
-    # 6. CartographicsSystemLayout / CartographicsAftermathLayout
+    # 6. CartographicsAftermathLayout
     ca = _find_ancestor(ancestors, classes=('CartographicsAftermathLayout',))
     if ca is not None:
         ca_node, _ = ca
@@ -394,15 +394,6 @@ def station_contact(focus: Focus, reading: Reading) -> None:
                 reading.description = pdesc
         elif ptexts:
             reading.description = _merge_desc(reading.description, spoken_desc(graph, ptexts, 8))
-        return
-
-    cs = _find_ancestor(ancestors, classes=('CartographicsSystemLayout',))
-    if cs is not None:
-        cs_node, _ = cs
-        cs_obj = _safe_from_display(graph, cs_node)
-        warn = _read_ref_or_child_text(graph, cs_obj, cs_node, 'warning', cache)
-        if warn and warn not in reading.texts:
-            reading.description = _merge_desc(reading.description, [warn])
         return
 
     # 7. SurrenderSubPanel (critical detention warning context)

@@ -1,8 +1,11 @@
-"""Station contacts: the administrative contact and Search and Rescue.
+"""Station contacts: the administrative contact, combat bonds, Search and Rescue and Universal Cartographics.
 
 Build b1e9c86c, recorded on 2026-12-26. Both pages have icons without a text on the left and the page of the opened icon beside them.
 The icon's name is the name of its frame. The administrative contact shows a name beside an icon only while it is not the opened one.
 The greeting in the header is the only place that mentions a fine before its page is open. Combat Bond Contact is built the same way.
+
+Universal Cartographics has a list of systems, and a page for each with its bodies. Data can only be sold 20 light years away from its
+system. The list marks the others with a drawing (``_tooClose``), and the page says it in a sentence (``warning``).
 """
 from __future__ import annotations
 
@@ -14,12 +17,13 @@ from native.scaleform._i18n import _pick
 from native.scaleform.blocks import KINDS, page_lines, row_line
 from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import _find_ancestor
+from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import _read_boxed_string_fast, _read_field_fast
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _find_class, parts_by_name, text_below, texts_by_name
 from native.scaleform.screens.outfitting_reading import panel_details
 
-_LAYOUTS = ('AuthorityLayout', 'SearchAndRescuePanel')
+_LAYOUTS = ('AuthorityLayout', 'SearchAndRescuePanel', 'CartographicsHomeLayout', 'CartographicsSystemLayout')
 _TABS = ('CategoryTabButton', 'TogglableDisabledCategoryTab')
 # Frames that are called something else than the text beside the icon. The others only need spaces.
 _NAMES = {'fines': ('1단계 범죄 기록', 'Tier 1 criminal records'), 'contact_combat': ('2단계 범죄 기록', 'Tier 2 criminal records'),
@@ -29,10 +33,10 @@ _SPOKEN_ROWS = 3
 
 
 def _sentences(graph: Any, node: dict, *_more: Any) -> tuple[str, ...]:
-    return split_lines(text_below(graph, node))
+    return split_lines(text_below(graph, node)) if node.get('name') else ()  # those without a name are heads of columns
 
 
-_KINDS = {**KINDS, 'JurisdictionButton': row_line, 'HeadingItem': row_line, 'Label': _sentences, 'TextArea': _sentences}
+_KINDS = {**KINDS, 'JurisdictionButton': row_line, 'HeadingItem': row_line, 'BodyDataItem': row_line, 'WarningItem': row_line, 'Label': _sentences, 'TextArea': _sentences}
 
 
 def _tab_name(focus: Focus, layout: dict) -> str:
@@ -68,8 +72,11 @@ def contact_page(focus: Focus, reading: Reading) -> None:
     greeting = drawn.get('quoteField', '')
     balance = ': '.join(drawn[field] for field in ('balanceTitleField', 'balanceField') if field in drawn)
     # The icons, Back and the page count as one part of the screen, so the greeting is said once.
-    reading.section_name = 'station_contact'
-    reading.section_label = '. '.join(part for part in (reading.section_label, greeting.rstrip('.')) if part) or None
+    reading.section_name, news = 'station_contact', greeting
+    if _short_class_name(layout[1]) == 'CartographicsSystemLayout':  # the page of a system opens from the list, after the greeting
+        reading.section_name = 'cartographics_system'
+        news = text_below(graph, parts_by_name(graph, layout[0], ('warning',), skip=('hBox',), depth=5).get('warning'))
+    reading.section_label = '. '.join(part for part in (reading.section_label, news.rstrip('.')) if part) or None
     selectable = _read_field_fast(graph, focus.obj, '_selectable', 'boolean', cache) if focus.obj is not None else None
     if focus.name == '_back':
         reading.texts = (_pick('뒤로', 'Back'),)
@@ -79,6 +86,8 @@ def contact_page(focus: Focus, reading: Reading) -> None:
         reading.texts = (name,) if name else ()
         if is_open and selectable is not False:
             reading.texts = (*reading.texts, *_open_page(focus, layout[0]))
+    elif focus.short_cls == 'SystemButton' and _read_field_fast(graph, focus.obj, '_tooClose', 'boolean', cache) is True:
+        reading.texts = (*reading.texts, _pick('판매하기엔 너무 가까움', 'too close to sell'))
     elif focus.short_cls == 'SubLabelButton' and selectable is False:
         drawn = texts_by_name(graph, focus.node)
         reading.texts = tuple(drawn[field] for field in ('labelField', 'valueField') if field in drawn) or reading.texts

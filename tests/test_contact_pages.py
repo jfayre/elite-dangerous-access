@@ -76,6 +76,22 @@ class ContactPageTests(unittest.TestCase):
         reading = t.on('SubLabelButton', ('No Black Box', 'Offload', 'Reward Per Unit'), button, _selectable=False)
         self.assertEqual((reading.texts, reading.enabled), (('No Black Box', 'Offload'), False))
 
+    def test_data_that_can_not_be_sold_here_says_so_everywhere(self):
+        t = self.t
+        t.show('CartographicsHomeLayout', 'Check out Universal Cartographics.')
+        for close, spoken in ((True, ('Tarnkappe', '2,003 Cr', 'too close to sell')), (False, ('Tarnkappe', '2,003 Cr'))):
+            self.assertEqual(t.on('SystemButton', ('Tarnkappe', '2,003 Cr'), _tooClose=close, _selectable=True).texts, spoken)
+        self.assertFalse(t.on('LabelValueDSButton', ('Sell page', '0 Cr'), _selectable=False).enabled)
+        body = t.part(None, [t.text('labelField', 'Tarnkappe A'), t.text('classificationField', 'L (brown dwarf) star'),
+                             t.text('valueField', '2,003 Cr')], 'x::BodyDataItem')
+        warning = t.part('warning', [t.part('labelField', [t.text('_textField', 'Travel 20+ lightyears away.')], 'x::WarningField')], 'x::WarningItem')
+        t.show('CartographicsSystemLayout', 'Check out Universal Cartographics.', t.box(t.label(None, 'Body'), t.label(None, 'Value')), t.box(body), warning)
+        reading = t.on('LabelValueDSButton', ('Sell data', '2,003 Cr'), _selectable=False)
+        self.assertEqual((reading.texts, reading.enabled), (('Sell data', '2,003 Cr'), False))
+        self.assertEqual(reading.section_label, 'Contact, Neal Taylor. Travel 20+ lightyears away')
+        self.assertEqual(reading.lines, ('Check out Universal Cartographics.', 'Tarnkappe A: L (brown dwarf) star, 2,003 Cr',
+                                         'Travel 20+ lightyears away.', 'Balance: 915,572 Cr'))
+
     def test_other_pages_are_left_alone(self):
         reading = read(contact_page, self.t, {}, 'Button', (), ('Repair all',))
         self.assertEqual((reading.texts, reading.lines, reading.section_name), (('Repair all',), (), None))

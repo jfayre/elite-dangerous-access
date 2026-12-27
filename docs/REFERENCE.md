@@ -160,6 +160,8 @@ At the last or first line, the same line is read again. Focus stays on the pop-u
 
 The button **Clear all tier 1 records** pays your fines, and `Space` on a single fine pays that one. The game calls this "Redeem" and does not ask for confirmation.
 
+**Universal Cartographics** buys what you scanned in other systems. Each row is a system with what its data is worth. "Too close to sell" means that the station is less than 20 light years from that system, so keep the data and sell it farther away. `Space` opens a system, and `Left Alt + Down Arrow` reads its stars and planets with their values. If your ship is destroyed, you lose the data you have not sold.
+
 ## Reading a mission
 
 In the list of the Mission Board, each mission says its name, destination, and reward. Press `Space` to open one.
