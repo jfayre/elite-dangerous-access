@@ -606,6 +606,14 @@ class Bodies(unittest.TestCase):
         self.assertEqual(self.look(()), ())
         self.assertEqual(self.look(((0.0, 0.0, 5.1, False),)), ())  # a planet's icon in the direction of the star
 
+    def test_the_chosen_destination_is_listed_whether_it_is_a_planet_or_a_star(self):
+        """Its icon has a size of its own, so Matet 3 was missing and the beacon led around it (2026-12-26)."""
+        whole = self.look()
+        for chosen in range(len(self.MARKS)):
+            with self.subTest(chosen=chosen):
+                marks = tuple((*m[:3], None) if k == chosen else m for k, m in enumerate(self.MARKS))
+                self.assertEqual(self.look(marks), whole)
+
     def test_the_names_are_read_once_for_each_system(self):
         self.look()
         first, self.memory.calls = self.memory.calls, 0
@@ -617,17 +625,18 @@ class Bodies(unittest.TestCase):
 
     def test_the_marks_come_from_the_scanner_on_the_known_game_version_only(self):
         from native.radar_bridge import _parse_radar_inst
-        raw, icons = bytearray(0x300), bytearray(120)
+        raw, icons = bytearray(0x300), bytearray(180)
         raw[0x2F0] = raw[0x2D0] = 1
-        struct.pack_into('<3Q', raw, 0x198, 4, 2, 0xE00000)
+        struct.pack_into('<3Q', raw, 0x198, 4, 3, 0xE00000)
         struct.pack_into('<8f', icons, 0, 0.1, 0.1, 0.2, 1.0, 0.5, -0.5, 7.0, 1.25)
         struct.pack_into('<8f', icons, 60, 0.3, 0.1, 0.0, 1.0, -2.0, 0.0, 3.0, 0.75)
+        struct.pack_into('<8f', icons, 120, 1.0, 0.5, 0.0, 1.0, 0.25, 0.5, 3.5, 3.0)  # the chosen destination
         self.memory.add(0xDF0000, 0x300)
         self.memory.parts[0xDF0000][:] = raw
-        self.memory.add(0xE00000, 120)
+        self.memory.add(0xE00000, 180)
         self.memory.parts[0xE00000][:] = icons
         self.memory.packet_id = 1
-        for visible_at, marks in ((0x2F0, ((0.5, -0.5, 7.0, True), (-2.0, 0.0, 3.0, False))), (0x2D0, ())):
+        for visible_at, marks in ((0x2F0, ((0.5, -0.5, 7.0, True), (-2.0, 0.0, 3.0, False), (0.25, 0.5, 3.5, None))), (0x2D0, ())):
             self.assertEqual(_parse_radar_inst(self.memory, 0xDF0000, bytes(raw), radar_sys_addr=0, visible_offset=visible_at).body_marks, marks)
 
     def test_a_model_that_does_not_fit_gives_nothing(self):

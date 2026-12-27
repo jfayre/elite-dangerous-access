@@ -232,11 +232,12 @@ def _parse_radar_inst(
     blip_blobs = all_blobs[n_sp:n_sp + n_bl]
     bracket_blob = all_blobs[n_sp + n_bl] if bracket_req is not None else b''
 
-    body_marks: list[tuple[float, float, float, bool]] = []
+    body_marks: list[tuple[float, float, float, bool | None]] = []
     for k in range(marks_count if marks_count and len(all_blobs[-1]) >= marks_count * marks_stride else 0):
         mx, my, mz, msize = struct.unpack_from('<4f', all_blobs[-1], k * marks_stride + 16)
         if _finite_coords(mx, my, mz, max_abs=_MAX_SPHERE_COORD_ABS) and math.isfinite(msize):
-            body_marks.append((mx, my, mz, msize > 1.0))
+            # A star's icon has the size 1.25 and a planet's 0.75. The chosen destination has 3.0, whatever it is (Matet 3, 2026-12-26).
+            body_marks.append((mx, my, mz, msize > 1.0 if msize < 2.0 else None))
 
     for (cnt, kind, is_hazard, stride, _idx, req), bdata in zip(sphere_specs, sphere_blobs):
         if len(bdata) < req[1]:

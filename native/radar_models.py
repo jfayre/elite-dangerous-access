@@ -304,7 +304,7 @@ class RadarSnapshot:
     raw_blip_count: int = 0
     raw_sphere_count: int = 0
     raw_bracket_count: int = 0
-    body_marks: tuple[tuple[float, float, float, bool], ...] = ()  # right, up, forward, and whether it is a star
+    body_marks: tuple[tuple[float, float, float, bool | None], ...] = ()  # right, up, forward, and whether it is a star. None for the destination
     surroundings: tuple[Any, ...] | None = None  # native.surroundings.SpaceObject, nearest first. None when not read
 
     @property

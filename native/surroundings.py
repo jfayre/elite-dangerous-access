@@ -716,7 +716,7 @@ def _find_bodies(session: Any, scanner_type: int, recipe: dict[str, Any], cache:
     for i, (x, y, z, star) in enumerate(marks):
         size = math.hypot(x, y, z)
         for b, view in seen if size > 1e-6 else ():
-            if view is not None and star == (b[2] == STAR):
+            if view is not None and star in (None, b[2] == STAR):
                 fits = (x * view[1][0] + y * view[1][1] + z * view[1][2]) / size
                 if fits >= MARK_FITS:
                     pairs.append((fits, i, b, view))
