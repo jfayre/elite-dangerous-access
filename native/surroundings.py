@@ -20,6 +20,9 @@ Read-only, and only on builds whose places are known. Everything was found on 4.
 - ``VesselOwnership`` +0xA0 leads to the name of a computer pilot, such as "Joe O'Byrne", and the byte at +0xA9 is 1 then. For a human,
   +0x80 leads to a handle and +0xC8 there to the person, whose ``CharacterComponent`` has the name at +0x1B0 or else at +0x188. The game
   shows these names only after a scan, so whoever speaks them has to check that.
+  That a human flies a ship needs no scan, because the radar draws a hollow mark then. In three stretches of flight the two agreed at every
+  look but three, when the radar was off or a second human was just arriving (24 and 26 December 2026).
+- Every entity has its handle at +0x28, and +0xB0 there is the number of the ship, 64 bits. A row of the Contacts tab has the same number.
 - ``LevelRingCellManager`` +0x70 leads to a table. Its +0x288 is the first of a chain of blocks and +0x290 their number. A block
   starts with the address of the next one and its size, 0x2410. From +0x10 it holds 64 entries of 0x90 bytes. An entry has the
   address of its first rock at +0x0, or its own address when it has none. A rock has the next one of its entry at +0x18, and the
@@ -143,6 +146,7 @@ class SpaceObject:
     name_key: str | None = None  # where the game's own name, or what a canister holds, stands in its table of texts
     name: str | None = None  # the text itself, filled in by with_names
     pilot: str | None = None  # the name of a ship's pilot. A sighted pilot sees it only after scanning the ship
+    human: bool = False  # another player flies this ship
     own_name: bool = False  # the contents of the canister are its name, as with an escape pod
     depleted: bool = False  # a rock with nothing left, which the game has told the pilot
 
@@ -156,6 +160,7 @@ class SurroundingsCache:
     police: set[int] = field(default_factory=set)
     names: dict[int, tuple[str, bool]] = field(default_factory=dict)  # the key, and whether it stands alone
     pilots: dict[int, str] = field(default_factory=dict)
+    humans: set[int] = field(default_factory=set)  # ships that other players fly
     kinds_at: float = -1e9
     rocks: dict[int, Vec3] = field(default_factory=dict)
     slots: dict[int, int] = field(default_factory=dict)  # where the address of each rock was read
@@ -309,6 +314,26 @@ def _each(session: Any, rows: list[Row], read_one: Callable[[Row], Any]) -> dict
     return {entity: found for entity, found in together.items() if found}
 
 
+def _flown_by_a_human(session: Any, owner: Row) -> bool:
+    return not session.read(owner[1] + 0xA9, 1, *owner[3:])[0] and bool(_follow(session, owner, 0x80))
+
+
+def read_human_ships(session: Any, build_id: str | None) -> frozenset[int] | None:
+    """The numbers of all ships that humans fly, our own included. None when they could not be read."""
+    recipe = KNOWN_SURROUNDINGS_BY_BUILD.get(build_id or '')
+    owners = _packet(session, lambda: _entries(session, recipe['owners'])) if recipe is not None else None
+    if owners is None:
+        return None
+
+    def number(row: Row) -> int:
+        if not _flown_by_a_human(session, row):
+            return 0
+        entity = row[0]
+        handle = _pointer(session.read(entity + 0x28, 8, row[1] + _ENTITY, entity, 0x30))
+        return struct.unpack('<Q', session.read(handle + 0xB0, 8, entity + 0x28, handle, 0xB8))[0] if handle else 0
+    return frozenset(_each(session, owners, number).values())
+
+
 def _learn_details(session: Any, recipe: dict[str, Any], entities: set[int], cache: SurroundingsCache) -> None:
     """Which kind of wake or limpet something is, and the keys of names. These are extras, so they are read apart from the kinds."""
     kinds = recipe['kinds']
@@ -319,6 +344,7 @@ def _learn_details(session: Any, recipe: dict[str, Any], entities: set[int], cac
         cache.types = {e: t for e, t in cache.types.items() if e in entities}
         cache.names = {e: n for e, n in cache.names.items() if e in entities}
         cache.pilots = {e: p for e, p in cache.pilots.items() if e in entities}
+        cache.humans &= entities
         return
 
     def wake(row: Row) -> str | None:
@@ -365,6 +391,7 @@ def _learn_details(session: Any, recipe: dict[str, Any], entities: set[int], cac
             people.update({r[0]: r for r in _entries(session, recipe['people'])})
         person = people.get(_pointer(session.read(handle + 0xC8, 8, row[1] + 0x80, handle, 0xD0)))
         return (_key(session, person, 0x1B0) or _key(session, person, 0x188)) if person else None
+    cache.humans = set(_each(session, rows['owners'], lambda row: _flown_by_a_human(session, row)))
     # Texts such as "$ShipName_Police_Independent;" are no names of people.
     cache.pilots = {e: p for e, p in _each(session, rows['owners'], pilot).items() if not p.startswith('$')}
     cache.types = {**_each(session, rows[WAKE], wake), **_each(session, rows[LIMPET], limpet)}
@@ -733,6 +760,7 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
         _learn_kinds(session, recipe, entities, cache)
     if not entities:  # the game may use an address again for another thing
         cache.kinds, cache.models, cache.contents, cache.types, cache.names, cache.pilots = {}, {}, {}, {}, {}, {}
+        cache.humans = set()
     details = {SHIP: cache.models, CHUNK: cache.contents}
     out = []
     for c in contacts:
@@ -746,7 +774,8 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
         out.append(SpaceObject(
             key=('contact', c.handle_obj), kind=kind, distance_m=c.distance_m, unit_ruf=c.unit_xyz,
             model=details.get(kind, cache.types).get(c.entity), police=c.entity in cache.police, affiliation=(affiliations or {}).get(c.handle_obj), is_target=c.is_locked,
-            name_key=name_key, own_name=own_name, pilot=cache.pilots.get(c.entity) if kind == SHIP else None))
+            name_key=name_key, own_name=own_name, pilot=cache.pilots.get(c.entity) if kind == SHIP else None,
+            human=kind == SHIP and c.entity in cache.humans))
     axes = getattr(sensors, 'own_axes', None)
     scanner = KNOWN_SENSOR_RECIPES_BY_BUILD[build_id or '']['sensor_vtable_rva']
     if axes is not None and body_marks:

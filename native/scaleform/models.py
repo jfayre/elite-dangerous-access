@@ -151,6 +151,9 @@ class UISessionCache:
         self.ship_specs_seen = 0.0
         self.ship_specs_turned: tuple = (None, None)  # the page seen last, and what had the focus when the player turned to it
         self.market_careful: str | None = None  # the last focused goods, when a mission needs them and they are on board
+        # Numbers of the ships that humans fly, for the Contacts tab, and when they were read (ui/reader.py).
+        self.human_ships: frozenset[int] = frozenset()
+        self.human_ships_at = float('-inf')
         # Scoped trait-ownership tracking: root_display -> holder, traits -> {holders}, pending traits -> root.
         self._root_to_holder: dict[int, int] = {}
         self._trait_holders: dict[int, set[int]] = {}

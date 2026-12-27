@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -38,10 +39,10 @@ class ContactRowTests(unittest.TestCase):
         panel = t.part('targetListPanel', [t.part('_list'), t.part('targetDetails', [details], 'x::TargetDetailsPanelContainer')])
         self.around = ((panel, 'x::TargetListPanel'),)
 
-    def row(self, name='Orca', **data):
+    def row(self, name='Orca', cache=None, **data):
         data = {'shipName': 'Bloom', 'shipID': '&JA-29O', 'relationship': 1, 'targetLock': False,
                 'listData': {'bounty': 0, 'faction': 'No Chianga Fortune Corp.', 'rank': '$Rank_Type1_4;'}, **data}
-        return read(contact, self.t, {'address': 1}, 'TargetListRow', self.around, (name,), obj={'values': {'_data': data}, 'class': 'x'})
+        return read(contact, self.t, {'address': 1}, 'TargetListRow', self.around, (name,), obj={'values': {'_data': data}, 'class': 'x'}, cache=cache)
 
     def test_the_arrows_read_the_details_beside_the_list(self):
         reading = self.row()
@@ -55,6 +56,14 @@ class ContactRowTests(unittest.TestCase):
         self.assertEqual(self.row(relationship=0, targetLock=True).texts, ('Orca', 'targeted', 'friendly'))
         reading = self.row(listData={'bounty': 12500, 'faction': 'A', 'rank': ''}, shipID='&X')
         self.assertEqual((reading.texts, reading.lines[-1]), (('Orca', 'bounty 12,500 credits'), 'Bounty: 12,500 Cr'))
+
+    def test_a_ship_that_another_player_flies(self):
+        cache = SimpleNamespace(human_ships=frozenset({(2770 << 32) + 0xCDA6B55D}), kept_panel=None)
+        number = {'high': 2770, 'low': 0xCDA6B55D}
+        self.assertEqual(self.row(cache=cache, id=number, targetLock=True).texts, ('Orca', 'player', 'targeted'))
+        self.assertEqual(self.row(cache=cache, id={**number, 'low': 0xCDA6B55D - (1 << 32)}).texts, ('Orca', 'player'))
+        self.assertEqual(self.row(cache=cache, id={**number, 'low': 5}).texts, ('Orca',))
+        self.assertEqual(self.row(cache=cache).texts, ('Orca',))
 
     def test_an_unknown_relation_is_noted_and_not_guessed(self):
         self.assertEqual(self.row(relationship=2).texts, ('Orca',))

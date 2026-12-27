@@ -135,7 +135,8 @@ def direction(unit_ruf: Sequence[float] | None) -> str | None:
 
 
 def describe(o: Any, *, tracked: bool = False) -> str:
-    parts = [label(o), None if o.affiliation == 'unresolved' else o.pilot, distance_text(o.distance_m), direction(o.unit_ruf)]
+    seen = o.affiliation != 'unresolved'
+    parts = [label(o), pick('플레이어', 'player') if seen and o.human else None, o.pilot if seen else None, distance_text(o.distance_m), direction(o.unit_ruf)]
     if o.is_target:
         parts.append(pick('표적', 'your target'))
     if tracked:

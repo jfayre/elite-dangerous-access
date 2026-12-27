@@ -12,6 +12,9 @@ from ..product_provider import ProductContext, ProviderStopProof
 from . import collector_loader as _loader
 from .collector_loader import _accepts_kwarg
 
+EXTERNAL_PANEL = 2  # GuiFocus
+HUMAN_SHIPS_EVERY_S = 1.0  # our own choice
+
 
 class _DefaultScaleformReader:
     """Owns one read-only ModuleWatchSession + UISessionCache on the provider worker thread."""
@@ -83,12 +86,30 @@ class _DefaultScaleformReader:
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
+        if gui_focus == EXTERNAL_PANEL:
+            self._note_human_ships(session, context, cache)
         snapshot = handler.read_active_ui_focus(
             session, game=game, gui_focus=gui_focus, cache=cache, should_abort=should_abort,
         )
         if snapshot is None:
             return None
         return snapshot, time.monotonic_ns()
+
+    @staticmethod
+    def _note_human_ships(session, context, cache) -> None:
+        """For the Contacts tab. It is a reading of its own, so that the row is spoken also when this one fails."""
+        now = time.monotonic()
+        if now - cache.human_ships_at < HUMAN_SHIPS_EVERY_S:
+            return
+        cache.human_ships_at = now
+        try:
+            from native.surroundings import read_human_ships
+
+            found = read_human_ships(session, context.build_id)
+        except Exception:
+            return
+        if found is not None:
+            cache.human_ships |= found  # a number belongs to one ship for good, so one missed reading takes nothing away
 
     @staticmethod
     def _format_ship_state_speed_text(speed_m_s: float | None) -> str | None:

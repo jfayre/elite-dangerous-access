@@ -104,7 +104,7 @@ The cockpit display has a line in the middle that says what the ship is waiting 
 
 ## Object list
 
-The object list has everything a sighted pilot can notice around the ship. That is what the scanner shows, such as ships, stations, wakes, canisters, mining fragments and limpets, and the rocks of a ring, which the scanner never shows. Most things have the name that the game gives them, such as "High Energy FSD Wake" or "Canister (Gold)", and stations are called by their own name. Once you have scanned a ship to the end, you also hear its pilot, as in "Viper Mk IV, Joe O'Byrne, 1.4 km, ahead". In supercruise the list has the ships on the scanner and the stars, planets and moons that the scanner marks, as in "Sharur A 4, planet, 634 light seconds, ahead". Distances are in light seconds, or in megameters when something is close. In a system without population, a planet or moon that you have not scanned is listed without its name. It works on game version 4.5.0.2, while no panel is open.
+The object list has everything a sighted pilot can notice around the ship. That is what the scanner shows, such as ships, stations, wakes, canisters, mining fragments and limpets, and the rocks of a ring, which the scanner never shows. Most things have the name that the game gives them, such as "High Energy FSD Wake" or "Canister (Gold)", and stations are called by their own name. Once you have scanned a ship to the end, you also hear its pilot, as in "Viper Mk IV, Joe O'Byrne, 1.4 km, ahead". A ship that another player flies is called "Eagle, player" without a scan, because the radar shows sighted pilots the same with a hollow mark. In supercruise the list has the ships on the scanner and the stars, planets and moons that the scanner marks, as in "Sharur A 4, planet, 634 light seconds, ahead". Distances are in light seconds, or in megameters when something is close. In a system without population, a planet or moon that you have not scanned is listed without its name. It works on game version 4.5.0.2, while no panel is open.
 
 1. `Page Down` and `Page Up`: Next and previous object, nearest first. You hear what it is, how far away it is and roughly where, such as "Large rock, 800 m, ahead, right and above, 2 of 14". A rock that your ship has mined out is called "Depleted large rock". So is one that was already empty when you hit it, once the game has told you.
 2. `Ctrl + Page Down` and `Ctrl + Page Up`: Next and previous category. Empty ones are skipped.
@@ -153,7 +153,7 @@ At the last or first line, the same line is read again. Focus stays on the pop-u
 
 ## Contacts on the External Panel
 
-The Contacts tab lists the ships and things around you. After the name you hear "friendly", "targeted" or a bounty if that applies. `Left Alt + Down Arrow` reads what the panel shows about the ship, which is its name and ID, faction, rank, bounty, hull and shield. "Unidentified Vessel" means that you have not scanned it yet. In open play, a ship with "No faction" can be another player.
+The Contacts tab lists the ships and things around you. After the name you hear "friendly", "targeted" or a bounty if that applies. `Left Alt + Down Arrow` reads what the panel shows about the ship, which is its name and ID, faction, rank, bounty, hull and shield. "Unidentified Vessel" means that you have not scanned it yet. A ship that another player flies has "player" after its name, as in "Sidewinder, player".
 
 ## Starport Services
 

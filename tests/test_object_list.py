@@ -221,6 +221,13 @@ class PilotNames(English):
         ship._note_scanned_pilot('SupercruiseEntry', {})
         self.assertNotIn('Joe', self.said(ship))
 
+    def test_a_player_is_called_so_without_a_scan(self):
+        player = replace(self.KAZ, human=True)
+        ship = _Ship((player,))
+        self.assertIn('Eagle, player, 1.5 km', self.said(ship))
+        self.assertNotIn('Kaz', ship.spoken[-1])
+        self.assertNotIn('player', describe(replace(player, affiliation='unresolved')))
+
     def test_a_ship_the_scanner_lost_is_not_named(self):
         self.assertNotIn('Joe', describe(replace(self.JOE, affiliation='unresolved')))
 

@@ -191,8 +191,15 @@ def _contact_facts(focus: Focus) -> tuple[tuple[str, ...], tuple[str, ...]]:
     relation, bounty = flags.get('relationship'), more.get('bounty')
     if relation is not None and relation not in _RELATIONS:
         note_limit('contact_relation', {'name': str(relation)}, 0)
+    number = _read_dynamic_object_strings(graph, obj, '_data', ('id',), cache, objects=True).get('id')
+    if number and not isinstance(number, dict):
+        number = _read_dynamic_object_strings(graph, obj, '_data', ('high', 'low'), cache, scalars=True, obj_ref=number)
+    halves = [(number or {}).get(half) for half in ('high', 'low')]
+    humans = getattr(cache, 'human_ships', ())
+    is_human = None not in halves and (halves[0] & 0xFFFFFFFF) << 32 | halves[1] & 0xFFFFFFFF in humans
     has_bounty = type(bounty) in (int, float) and bounty > 0
     after = (
+        _pick('플레이어', 'player') if is_human else '',
         _pick('타겟', 'targeted') if flags.get('targetLock') is True else '',
         _pick(*_RELATIONS[relation]) if _RELATIONS.get(relation) else '',
         _t('현상금 {} 크레딧', 'bounty {} credits', f'{int(bounty):,}') if has_bounty else '')

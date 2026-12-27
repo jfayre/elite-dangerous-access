@@ -9,7 +9,7 @@ from native.radar_models import RadarBridgeCache
 from native.sensor_bridge import SensorContact, SensorSnapshot
 from native.sensor_recipes import KNOWN_SENSOR_RECIPES_BY_BUILD
 from native.surroundings import (
-    DEPLETED_EVERY_S, FIELD_EVERY_S, KNOWN_SURROUNDINGS_BY_BUILD, ROCK_BOX_SHARE, ROCK_LIMIT_M, SurroundingsCache, chunk_contents, NAME_AGAIN_S, is_police, read_surroundings, ship_model, with_names,
+    DEPLETED_EVERY_S, FIELD_EVERY_S, KNOWN_SURROUNDINGS_BY_BUILD, ROCK_BOX_SHARE, ROCK_LIMIT_M, SurroundingsCache, chunk_contents, NAME_AGAIN_S, is_police, read_human_ships, read_surroundings, ship_model, with_names,
 )
 
 BUILD, RECIPE = next(iter(KNOWN_SURROUNDINGS_BY_BUILD.items()))
@@ -425,7 +425,27 @@ class GameNames(unittest.TestCase):
         m.put(0x7500C8, '<Q', 0xB06000)
         self.key(0x720080 + RECIPE['people'][1] + 0x188, 0x760000, 'Zoë'.encode())
         self.assertEqual([o.pilot for o in self.look(npc, human, police, flags=0x81)], ["Joe O'Byrne", 'Zoë', None])
+        self.assertEqual([o.human for o in self.look(npc, human, police, flags=0x81)], [False, True, False])
         self.assertEqual([o.pilot for o in self.look(npc, now=20.0)], [None])
+
+    def test_the_numbers_of_ships_that_humans_fly(self):
+        m, (npc, human, nobody) = self.memory, (0xB00000, 0xB01000, 0xB02000)
+        m.components(RECIPE['owners'], 0x710000, [npc, human, nobody])
+        size = RECIPE['owners'][1]
+        m.put(0x710080 + 0xA9, '<B', 1)
+        m.put(0x710080 + size + 0x80, '<Q', 0x750000)
+        for i, entity in enumerate((npc, human, nobody)):
+            m.add(entity, 0x40)
+            m.add(0x770000 + i * 0x1000, 0x100)
+            m.put(entity + 0x28, '<Q', 0x770000 + i * 0x1000)
+            m.put(0x7700B0 + i * 0x1000, '<Q', (2770 << 32) + i)
+        self.assertEqual(read_human_ships(m, BUILD), {(2770 << 32) + 1})
+        self.assertIsNone(read_human_ships(m, 'another build'))
+
+        def moved(_at):
+            raise PacketAnchorChanged('moved')
+        m.before_read = moved
+        self.assertIsNone(read_human_ships(m, BUILD))
 
     def test_the_pilot_of_a_wake_is_named_only_after_a_scan(self):
         for i, scanned in ((0, 0), (1, 1)):
