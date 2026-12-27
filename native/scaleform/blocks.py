@@ -12,7 +12,6 @@ To read a new page, add the class around it to ``PAGES`` and the blocks it lacks
 from __future__ import annotations
 
 from dataclasses import dataclass
-import re
 import struct
 from typing import Any
 
@@ -24,6 +23,7 @@ from native.scaleform._i18n import _pick, _t
 from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor
 from native.scaleform.focus_format import _clean_text_token
+from native.scaleform.labels import _split_words
 from native.scaleform.memory import _read_fields_fast
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
@@ -43,7 +43,6 @@ _ROW_LABELS = ('label', 'title', 'labelField')
 _MAX_PARTS = 1500  # Home has about 170
 
 
-_WORD_RE = re.compile(r'(?<=[a-z])(?=[A-Z])|_')
 _TRENDS = {'up': ('상승', 'rising'), 'positive': ('상승', 'rising'), 'down': ('하락', 'falling'), 'negative': ('하락', 'falling')}
 
 _FACTION_MARKS = (('chosenFactionIcon', '선택한 세력', 'chosen faction'), ('opponentFactionIcon', '상대 세력', 'opponent faction'))
@@ -127,7 +126,7 @@ def _rank(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> st
 def _state(graph: Any, icon: dict) -> str:
     """'Civil Unrest'. The game has these names on the frames of the icon and nowhere as a text."""
     name = frame_label(graph, icon)
-    return _WORD_RE.sub(' ', name.removeprefix('Pseudo_')) if name else _pick('알 수 없음', 'not known')
+    return _split_words(name.removeprefix('Pseudo_')).replace('_', ' ') if name else _pick('알 수 없음', 'not known')
 
 
 def _faction_bar(graph: Any, bar: dict | None, cache: UISessionCache | None) -> list[str]:

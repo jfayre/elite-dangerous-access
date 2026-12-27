@@ -5,11 +5,9 @@ Build b1e9c86c, recorded on 2026-12-26 at a station in normal operation. The arr
 """
 from __future__ import annotations
 
-from typing import Any
-
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import panel_details, parts_by_name, text_below
+from native.scaleform.screens._batch import panel_details, parts_by_name, text_below, texts_by_name
 
 _LISTS = ('navigation', 'newsCycler', 'topButtons', 'bottomButtons', 'welcomeContainer')  # the player reaches these with the focus
 _FACTS = (
@@ -18,11 +16,6 @@ _FACTS = (
     'influenceValueLabel', 'localRepHeadingLabel', 'localRepValueLabel', 'landingPadLabel', 'shipNameLabel', 'shipIDLabel',
     'repairStatusComp', 'fuelStatusComp', 'creditsLabel', 'arxLabel', 'mercCoinsLabel')
 _NORMAL = ('normal', '정상')
-
-
-def _percent(graph: Any, part: dict | None) -> str:
-    """A copy of the number stands behind it."""
-    return text_below(graph, parts_by_name(graph, part, ('valueLabel',), depth=3).get('valueLabel')) if part is not None else ''
 
 
 def _header_lines(focus: Focus) -> tuple[str, ...]:
@@ -39,6 +32,9 @@ def _header_lines(focus: Focus) -> tuple[str, ...]:
     def named(words: str, value: str | None) -> str:
         return f'{words}: {value}' if value else ''
 
+    def percent(gauge: str) -> str | None:
+        return texts_by_name(graph, parts.get(gauge)).get('valueLabel')  # a copy of the number stands behind it
+
     money = ', '.join(text for text in (
         drawn.get('creditsLabel'), _t('{} 아크', '{} Arx', drawn['arxLabel']) if drawn.get('arxLabel') else '',
         _t('{} 머크 코인', '{} Merc Coins', drawn['mercCoinsLabel']) if drawn.get('mercCoinsLabel') else '') if text)
@@ -47,8 +43,8 @@ def _header_lines(focus: Focus) -> tuple[str, ...]:
         together('locationNameLabel', 'locationSubLabel', 'locationAdditionalInfoLabel'), named(_pick('세력', 'Faction'), drawn.get('infoLabel')),
         pair('factionStateLocLabel', 'factionStateValueLabel'), pair('systemInfluenceLocLabel', 'influenceValueLabel'),
         pair('localRepHeadingLabel', 'localRepValueLabel'), (drawn.get('landingPadLabel') or '').capitalize(),
-        named(_pick('함선', 'Ship'), together('shipNameLabel', 'shipIDLabel')), named(_pick('수리 상태', 'Repair'), _percent(graph, parts.get('repairStatusComp'))),
-        named(_pick('연료', 'Fuel'), _percent(graph, parts.get('fuelStatusComp'))), named(_pick('잔액', 'Balance'), money))
+        named(_pick('함선', 'Ship'), together('shipNameLabel', 'shipIDLabel')), named(_pick('수리 상태', 'Repair'), percent('repairStatusComp')),
+        named(_pick('연료', 'Fuel'), percent('fuelStatusComp')), named(_pick('잔액', 'Balance'), money))
     return tuple(line for line in lines if line)
 
 

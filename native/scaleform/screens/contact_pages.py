@@ -13,7 +13,6 @@ there keep what ``station_contact`` says about them.
 """
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from elite_access.line_reader import split_lines
@@ -21,7 +20,7 @@ from native.scaleform._i18n import _pick
 from native.scaleform.blocks import KINDS, page_lines, row_line
 from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import _find_ancestor
-from native.scaleform.labels import _short_class_name
+from native.scaleform.labels import _short_class_name, _split_words
 from native.scaleform.memory import _read_boxed_string_fast, _read_field_fast
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _find_class, panel_details, parts_by_name, text_below, texts_by_name
@@ -35,7 +34,6 @@ _NAMES = {'fines': ('1단계 범죄 기록', 'Tier 1 criminal records'), 'contac
           'surrender': ('자수', 'Hand yourself in'), 'ship': ('함선 수리', 'Ship Repairs'), 'internal': ('내부 수리', 'Internal Repairs'),
           'external': ('외부 수리', 'External Repairs'), 'restock': ('모듈 보급', 'Restock Modules'), 'vehicle': ('차량 보급', 'Restock Vehicles'),
           'fighter': ('함재기 보급', 'Restock Vessel'), 'limpet': ('림펫 보급', 'Restock Limpets')}
-_WORD_RE = re.compile(r'(?<=[a-z])(?=[A-Z])|_')
 _SPOKEN_ROWS = 3
 
 
@@ -70,7 +68,7 @@ def _tab_name(focus: Focus, layout: dict) -> tuple[str, ...]:
     frame = _read_boxed_string_fast(focus.graph, focus.obj, '_iconFrame', focus.cache) or ''
     if frame in _NAMES:
         return (_pick(*_NAMES[frame]),)
-    return (_WORD_RE.sub(' ', frame[:1].upper() + frame[1:]),) if frame else ()
+    return (_split_words(frame[:1].upper() + frame[1:]).replace('_', ' '),) if frame else ()
 
 
 def _open_page(focus: Focus, layout: dict) -> tuple[str, ...]:

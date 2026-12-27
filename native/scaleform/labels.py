@@ -122,6 +122,11 @@ _FRONTEND_SECONDARY_KINDS: frozenset[str] = frozenset({
 })
 
 
+def _split_words(name: str) -> str:
+    """'PlayPause' as 'Play Pause'. An underscore stays, because not every caller wants it as a space."""
+    return re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name)
+
+
 def _humanize_app_name(cls: str | None) -> str:
     """Convert an unknown Scaleform *App class name into a clean screen label."""
     short = _short_class_name(cls) if cls else ''
@@ -132,7 +137,7 @@ def _humanize_app_name(cls: str | None) -> str:
     stem = re.sub(r'\d+$', '', stem).strip('_')
     if not stem:
         stem = short
-    spaced = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', stem)
+    spaced = _split_words(stem)
     spaced = re.sub(r'(?<=[A-Z])(?=[A-Z][a-z])', ' ', spaced)
     spaced = spaced.replace('_', ' ').strip()
     return spaced or short

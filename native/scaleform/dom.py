@@ -14,7 +14,7 @@ from native.scaleform.focus_format import (
     _sanitize_scaleform_text,
     _text_priority,
 )
-from native.scaleform.labels import ICON_CLASS_LABELS, _short_class_name
+from native.scaleform.labels import ICON_CLASS_LABELS, _short_class_name, _split_words
 from native.scaleform import memory as _mem
 from native.scaleform.models import UIReadAborted, UISessionCache
 
@@ -35,7 +35,7 @@ def _label_from_slot_metadata(
         ):
             stem = short[:-4]
             if stem:
-                return re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', stem)
+                return _split_words(stem)
     group_raw = _mem._read_string_field_fast(graph, obj, '_groupName', cache)
     if group_raw:
         cleaned = group_raw.strip().strip('$').rstrip(';')
@@ -375,7 +375,7 @@ def _find_icon_labels(
                 ):
                     stem = short[:-4]
                     if stem:
-                        generic_candidate = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', stem)
+                        generic_candidate = _split_words(stem)
                 elif generic_candidate is None and short.startswith('RP_') and len(short) > 3:
                     generic_candidate = short[3:].replace('_', ' ').strip() or None
             except (NativeReadError, UIReadAborted, PacketAnchorChanged):
