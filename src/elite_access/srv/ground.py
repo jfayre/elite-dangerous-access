@@ -24,6 +24,7 @@ ORIGIN_STEP_M = 1.0
 LEAP_M = 100.0  # our own choice: after a step this long across a moved origin, the old ground is of no use
 AHEAD_M = (0.0, 12.0, 60.0, 150.0)  # where new ground has to be known before it replaces the old
 FARTHEST_POINT_M = 1e5
+_ROW = 1_000_003  # more than there are cells from one side to the other
 
 
 @dataclass(frozen=True)
@@ -91,34 +92,43 @@ def fit_turn(a: Pose, b: Pose) -> Turn | None:
 
 
 class HeightField:
-    """Points of the ground, gathered in cells. Points of several grids in one cell are averaged."""
+    """Points of the ground, gathered in cells. Points of several grids in one cell are averaged.
+
+    There are about 300,000 cells around the SRV, so each is a number that leads to its place in one long row of floats."""
 
     def __init__(self) -> None:
-        self._cells: dict[tuple[int, int], tuple[int, float, float, float]] = {}
+        self._cells: dict[int, int] = {}
+        self._sums = array('d')  # for each cell the number of points and the sums of x, z and y
 
     def add(self, grid: Grid) -> None:
-        cells, points = self._cells, grid.points
+        cells, sums, points = self._cells, self._sums, grid.points
         for n in range(0, len(points) - 2, 3):
             x, y, z = points[n], points[n + 1], points[n + 2]
             # A comparison with nan is never true, so broken numbers fall out here too.
             if not (-FARTHEST_POINT_M < x < FARTHEST_POINT_M and -FARTHEST_POINT_M < y < FARTHEST_POINT_M
                     and -FARTHEST_POINT_M < z < FARTHEST_POINT_M):
                 continue
-            key = (int(x // CELL_M), int(z // CELL_M))
-            old = cells.get(key)
-            cells[key] = (1, x, z, y) if old is None else (old[0] + 1, old[1] + x, old[2] + z, old[3] + y)
+            key = int(x // CELL_M) * _ROW + int(z // CELL_M)
+            at = cells.get(key)
+            if at is None:
+                at = len(sums)
+                sums.extend((1.0, x, z, y))
+                cells[key] = at  # last, because another thread may be looking
+            else:
+                n, sx, sz, sy = sums[at:at + 4]
+                sums[at:at + 4] = array('d', (n + 1.0, sx + x, sz + z, sy + y))  # all at once, for the same reason
 
     def height(self, x: float, z: float) -> float | None:
         """The height at a point, by the plane through the points around it. None where no grid was read."""
         i, k = math.floor(x / CELL_M - 0.5), math.floor(z / CELL_M - 0.5)
-        cells = self._cells
+        cells, sums = self._cells, self._sums
         w = wx = wz = wy = wxx = wzz = wxz = wxy = wzy = 0.0
         for a in range(i - 1, i + 3):
             for b in range(k - 1, k + 3):
-                cell = cells.get((a, b))
-                if cell is None:
+                at = cells.get(a * _ROW + b)
+                if at is None:
                     continue
-                n, dx, dz, y = cell
+                n, dx, dz, y = sums[at:at + 4]
                 dx, dz, y = dx / n - x, dz / n - z, y / n
                 near = 1.0 - math.sqrt(dx * dx + dz * dz) / REACH_M
                 if near <= 0.0:
