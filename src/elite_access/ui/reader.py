@@ -446,6 +446,15 @@ class _DefaultScaleformReader:
             return None
         return self._with_object_names(session, game, snapshot), time.monotonic_ns()
 
+    def read_srv(self, context: ProductContext):
+        """Where the SRV is and one new grid of the ground. Each is None when there is none."""
+        session, _cache = self._ensure_session(context)
+        return self._ensure_ship_hub().read_srv(session, {'pid': context.pid, 'creation': context.creation, 'build_id': context.build_id})
+
+    def read_srv_again(self) -> None:
+        if self._ship_hub is not None:
+            self._ship_hub.srv.read_again()
+
     def _with_object_names(self, session, game, snapshot):
         """Give the things around the ship the game's own names. The radar goes on without them when they cannot be read."""
         objects = getattr(snapshot, 'surroundings', None)

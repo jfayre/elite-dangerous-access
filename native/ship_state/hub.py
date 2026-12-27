@@ -24,6 +24,7 @@ from native.radar_bridge import (
     RadarSnapshot,
     read_radar_snapshot,
 )
+from native.srv_reader import SrvReader
 from native.status_bridge import LiveStatusSnapshot, NativeStatusBridge
 from native.ui_root import CobraPoolRegistry
 from .cockpit_reader import CockpitTelemetryMixin
@@ -64,6 +65,7 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         self._latest: ShipStateSnapshot | None = None
         self._zero_frame_drops: int = 0
         self._etds_subsystems: dict[str, int] = {}
+        self.srv = SrvReader()
 
     def invalidate(self) -> None:
         self.status_bridge.invalidate()
@@ -81,6 +83,7 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         self._latest = None
         self._zero_frame_drops = 0
         self._etds_subsystems.clear()
+        self.srv.invalidate()
 
     def _ensure_identity(self, session, game: dict[str, Any] | None) -> tuple[bool, str | None, int | None]:
         """Validate build_id/module_base and auto-invalidate all caches on process/build change."""
@@ -277,6 +280,12 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         if snap is not None:
             self._merge_latest(radar=snap)
         return snap
+
+    def read_srv(self, session, game: dict[str, Any]) -> tuple[Any, Any]:
+        """Where the SRV is and one grid of the ground that is new since the last call."""
+        ok, build_id, _mb = self._ensure_identity(session, game)
+        pose = self.srv.read_pose(session, build_id) if ok else None
+        return pose, self.srv.next_grid(session, build_id, pose)
 
     def read_ship_computer(
         self,

@@ -305,6 +305,9 @@ class MonitorPollingMixin:
                             pass
                 finally:
                     loop_state.last_cs_monitor_poll = time.monotonic()
+        if cockpit_monitors_allowed:
+            self._poll_srv(reader, loop_state)
+        srv_wait = self._srv_wait_s(loop_state) if cockpit_monitors_allowed else None
         if compass_streaming and cockpit_monitors_allowed:
             # Flight steering keys (I/K/A/D) are held continuously while aiming;
             # stream compass whenever the owned game window is foreground without
@@ -346,7 +349,8 @@ class MonitorPollingMixin:
                 return True
             loop_state.last_focus_poll = now_m
             loop_state.last_focus_epoch = input_epoch
-        elif (((orbital_monitor or docking_monitor) and cockpit_monitors_allowed)
+        elif (srv_wait is not None
+              or ((orbital_monitor or docking_monitor) and cockpit_monitors_allowed)
               or ((collision_monitor or radar_monitor) and heavy_3d_monitors_allowed)):
             fg_orb_wait = (
                 True
@@ -366,7 +370,7 @@ class MonitorPollingMixin:
             if (not can_focus
                     or (input_epoch == loop_state.last_focus_epoch
                         and (now_m - loop_state.last_focus_poll) < self.IDLE_POLL_SECONDS)):
-                waits: list[float] = []
+                waits: list[float] = [srv_wait] if srv_wait is not None else []
                 if orbital_monitor and cockpit_monitors_allowed:
                     waits.append(orbital_monitor_iv - (now_m - loop_state.last_orbital_monitor_poll))
                 if docking_monitor and cockpit_monitors_allowed:
