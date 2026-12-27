@@ -22,10 +22,8 @@ from .route_reader import (
 )
 from .star_index import NOT_REAL, IndexedStar, StarIndex, cell_of_system, cells_around
 
-GALAXY_MAP_VERIFIED_BUILD_ID = 'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae'
-
 KNOWN_GALAXY_MAP_POOLS_BY_BUILD: dict[str, tuple[CobraComponentPoolSpec, ...]] = {
-    GALAXY_MAP_VERIFIED_BUILD_ID: (
+    'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae': (
         CobraComponentPoolSpec('GalaxySystem', 0x60A6460, vtable_rva=0x55F1A58),
         CobraComponentPoolSpec('StellarForgeLiveManager', 0x60A71E0, vtable_rva=0x55F6178),
         CobraComponentPoolSpec('GalaxyMapCamera', 0x60A24C0, vtable_rva=0x55E3288),

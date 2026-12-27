@@ -6,10 +6,9 @@ import struct
 import unittest
 
 from elite_access.native_client import NativeReadError
-from native.as3_catalog import BUILD_ID as CURRENT_MENU_BUILD_ID
+from native.as3_catalog import BUILD_ID
 from native.data_flow import DataFlowHub
 from native.data_flow.galaxy_map_reader import (
-    GALAXY_MAP_VERIFIED_BUILD_ID as BUILD_ID,
     KNOWN_GALAXY_MAP_POOLS_BY_BUILD,
     NativeGalaxyMapReader,
     decode_system_address_coords,
@@ -97,7 +96,6 @@ class _FakeGalMapSession:
 class GalaxyMapMathAndNamingTests(unittest.TestCase):
     def test_fail_closed_on_unknown_build(self) -> None:
         self.assertTrue(is_galaxy_map_build_supported(BUILD_ID))
-        self.assertTrue(is_galaxy_map_build_supported(CURRENT_MENU_BUILD_ID))
         expected_pools = {'GalaxySystem', 'StellarForgeLiveManager', 'GalaxyMapCamera', 'GalaxyForgeNaming'}
         for bid, specs in KNOWN_GALAXY_MAP_POOLS_BY_BUILD.items():
             with self.subTest(build_id=bid):
