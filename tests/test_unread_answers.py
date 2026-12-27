@@ -11,6 +11,8 @@ from elite_access.dashboard import ShipDashboard
 from elite_access.docking_monitor import ManualDockingMonitor
 from elite_access.i18n import use_language
 from elite_access.radar_readouts import RADAR_UNREAD, format_hostile_status_readout, format_star_status_readout
+from elite_access.planetary_monitor import PlanetaryFlightMonitor
+from elite_access.runtime.glide_start import GlideStartMixin
 from elite_access.runtime.hotkeys import HotkeysMixin
 from elite_access.ship_computer_monitor import ShipComputerMonitor
 from elite_access.star_avoidance import StarAvoidanceAdvisor
@@ -18,6 +20,7 @@ from elite_access.ui import UIProvider
 from native.data_flow.datastore_views import parse_inventory_modules_view
 from native.data_flow.models import CargoItemView, DataFlowSnapshot
 from native.radar_bridge import RadarSnapshot
+from native.scaleform.models import OrbitalHudSnapshot
 
 
 class _Ship(HotkeysMixin):
@@ -131,6 +134,43 @@ class UnreadAnswers(unittest.TestCase):
         self.assertIn('Gold', said([gold, None], 700))  # one missed reading
         self.assertIn(unread, said([gold, None, None, None], 700))
         self.assertIn('Gold', said([None, None, None, gold], 1))
+
+
+class OverOpenGround(unittest.TestCase):
+    """Left Alt+L away from a landing pad. The readings are those of the landing on Matet 3 on 2026-12-26."""
+
+    def _ship(self, *, gear=True, height=60.0, sink=3.2, radius=5_404_913.0, granted=False, supercruise=False, **shown):
+        class Ship(GlideStartMixin, _Ship):
+            pass
+        ship = Ship(**{'position.altitude': height, 'controls.landing_gear': gear, 'flight.supercruise': supercruise})
+        ship._docking_granted_active, ship._status_planet_radius_m, ship.planetary_monitor = granted, radius, PlanetaryFlightMonitor()
+        ship.planetary_monitor._observed_descent_mps = sink
+        ship.provider.request_orbital_snapshot = lambda timeout: None if shown.pop('unread', False) else OrbitalHudSnapshot(
+            active=True, validated=True, altitude_text=f'{height:.0f}m', **{'landing_guide_shown': True, **shown})
+        return ship
+
+    def run(self, result=None):
+        with use_language('en'):
+            return super().run(result)
+
+    def test_it_says_whether_the_ground_is_fit_for_landing(self):
+        good = {'suitable_terrain': True, 'landing_locked': True}
+        for shown, text in (
+            ({**good, 'landing_guide_state': 1, 'landing_feedback': 'Alignment OK'}, 'Suitable terrain, Alignment OK, altitude 60 meters, sinking 3 meters per second'),
+            ({**good, 'landing_guide_state': 4, 'landing_feedback': 'Slow Down', 'sink': 60.0}, 'Suitable terrain, Slow Down, altitude 60 meters, sinking 60 meters per second'),
+            ({'suitable_terrain': True, 'sink': -2.0}, 'Suitable terrain, not aligned, altitude 60 meters, climbing 2 meters per second'),
+            ({'landing_guide_state': 3, 'landing_feedback': 'Unsuitable Terrain', 'sink': 0.0}, 'Unsuitable Terrain, altitude 60 meters, holding height'),
+            ({'landing_guide_shown': False, 'height': 219.0, 'sink': None}, 'Ground not checked yet, altitude 219 meters'),
+            ({'unread': True}, "The landing display can't be read right now, altitude 60 meters, sinking 3 meters per second"),
+            ({'gear': False}, 'Landing gear up, altitude 60 meters, sinking 3 meters per second'),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self._ship(**shown).press('docking_status'), text)
+
+    def test_at_a_port_or_away_from_a_planet_it_still_reads_the_pad(self):
+        for other in ({'granted': True}, {'radius': None}, {'height': 9e4, 'supercruise': True}):
+            with self.subTest(other):
+                self.assertIn('Landing pad alignment', self._ship(**other).press('docking_status'))
 
 
 if __name__ == '__main__':

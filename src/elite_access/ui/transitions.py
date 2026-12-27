@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from native.ui_root.formatters import is_mission_board_wait_snapshot
 
+from ..planetary_monitor import is_full_reading
 from ..protocol import SpeechLease, SpeechMessage
 from .collector_loader import _root_hub_mod
 
@@ -592,12 +593,4 @@ class TransitionsMixin:
             if self._wake.wait(min(remaining, 0.05)):
                 return
 
-    @staticmethod
-    def _is_full_orbital_snapshot(snap) -> bool:
-        return bool(
-            getattr(snap, 'altitude_text', None) is not None
-            or getattr(snap, 'gravity_g', None) is not None
-            or getattr(snap, 'landing_guide_shown', False)
-            or getattr(snap, 'rate_of_descent_shown', False)
-            or not getattr(snap, 'active', False)
-        )
+    _is_full_orbital_snapshot = staticmethod(is_full_reading)

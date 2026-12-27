@@ -750,4 +750,32 @@ def _landing_guide_text(snap: OrbitalHudSnapshot) -> str | None:
         return _pick('착륙 불가 속도 과다', 'unsuitable, speed too fast')
     if st == 5:
         return _pick('착륙 완료', 'touchdown')
-    return None
+    return _pick('착륙 가능 지형', 'suitable terrain')
+
+
+def format_landing(snap: OrbitalHudSnapshot | None, *, altitude_m: float, sink_mps: float | None, landing_gear: bool) -> str:
+    """Whether the ship can land here on open ground, for Left Alt+L. The ground comes first, then the ship, its height and how fast it sinks.
+
+    The game judges the ground only with the landing gear down and close to it. The first time was at 99 meters (Matet 3, 2026-12-26).
+    """
+    if not landing_gear:
+        parts = [_pick('착륙 장치 수납됨', 'Landing gear up')]
+    elif snap is None:
+        parts = [_pick('착륙 표시를 지금 읽을 수 없음', "The landing display can't be read right now")]
+    elif not snap.landing_guide_shown:
+        parts = [_pick('지면 아직 확인 안 됨', 'Ground not checked yet')]
+    else:
+        parts = [_pick('착륙 가능 지형', 'Suitable terrain') if snap.suitable_terrain else _pick('착륙 불가 지형', 'Unsuitable Terrain')]
+        own = ' '.join(snap.landing_feedback.split()) if isinstance(snap.landing_feedback, str) else ''
+        if own and own.casefold() != parts[0].casefold():
+            parts.append(own)
+        elif not own and snap.suitable_terrain and not snap.landing_locked:
+            parts.append(_pick('정렬 안 됨', 'not aligned'))
+    parts.append(_spoken_altitude(snap.altitude_text) if snap is not None and snap.altitude_text else _format_orbital_altitude_m(altitude_m))
+    if isinstance(sink_mps, (int, float)) and math.isfinite(sink_mps):
+        speed = int(round(abs(sink_mps)))
+        parts.append(
+            _pick('고도 유지 중', 'holding height') if speed == 0
+            else _t('초속 {}미터로 하강', 'sinking {} meters per second', speed) if sink_mps > 0
+            else _t('초속 {}미터로 상승', 'climbing {} meters per second', speed))
+    return ', '.join(parts)

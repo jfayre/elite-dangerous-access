@@ -76,7 +76,7 @@ _SHORTCUT_HELP_EN = (
     '- Left Alt + O: Repeat current objectives and tutorial prompts\n'
     '- Left Alt + P: Planetary altitude, gravity, pitch, roll, heading, and landing guide\n'
     '- Left Alt + A: Toggle horizon audio beacon\n'
-    '- Left Alt + L: Manual docking pad alignment status\n'
+    '- Left Alt + L: Position over the landing pad, or whether the ground below is fit for landing\n'
     '- Left Alt + T: Target (name, distance, and shields, hull and subsystem for a ship) and weapon/hardpoint status\n'
     '- Left Alt + B: 3D radar summary (nearby star/body and ship contacts)\n'
     '- Left Alt + F: Nearest star bearing and fuel-scoop status (hazard zone, heat, fuel, scoop rate)\n'

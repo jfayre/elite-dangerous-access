@@ -516,6 +516,29 @@ class HotkeysMixin:
             'status': self.state.get('horizon_beacon'),
         })
 
+    def _over_open_ground(self) -> bool:
+        """Near a planet to land on, in normal flight and without a landing pad."""
+        height = self._read_valid_state('position.altitude')
+        return (
+            isinstance(height, (int, float)) and getattr(self, '_status_planet_radius_m', None) is not None
+            and self._read_valid_state('position.altitude_mean_radius') is not True
+            and not any(self._flight_mode()[:2]) and self._docking_pad_number is None
+            and not getattr(self, '_docking_granted_active', False) and not getattr(self, '_docking_pad_live', False))
+
+    def _landing_text(self, landing_gear: bool) -> str | None:
+        """The answer of Left Alt+L over open ground, or None when the game was left while waiting."""
+        from native.scaleform.hud.orbital import format_landing
+
+        snap = None
+        if landing_gear and isinstance(self.provider, UIProvider):
+            snap = self.provider.request_orbital_snapshot(timeout=0.8)
+            if not self._refresh_owner_after_blocking_call():
+                return None
+        height = self._read_valid_state('position.altitude')
+        if not isinstance(height, (int, float)):
+            return pick('고도를 지금 읽을 수 없음', "The altitude can't be read right now")
+        return format_landing(snap, altitude_m=float(height), sink_mps=self.planetary_monitor.sink_mps, landing_gear=landing_gear)
+
     def _handle_docking_status_hotkey(self) -> None:
         if self._hotkey_out_of_game_blocked():
             return
@@ -535,6 +558,10 @@ class HotkeysMixin:
             text = pick('현재 도킹 완료 상태입니다.', 'Currently docked.')
         elif landed_now:
             text = pick('현재 착륙 완료 상태입니다.', 'Currently landed.')
+        elif self._over_open_ground():
+            text = self._landing_text(landing_gear_now)
+            if text is None:
+                return
         elif supercruise_now:
             text = self.docking_monitor.format_status_summary(
                 None,

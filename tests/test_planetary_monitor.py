@@ -439,6 +439,24 @@ class PlanetaryFlightMonitorTests(unittest.TestCase):
             r3 = mon.update(danger_snap, body_name='Achenar 3', altitude_m=120.0, landing_gear=True, now_mono=6.0)
             self.assertTrue(any(k == 'planet:rate_of_descent' and 'Excessive descent rate' in txt for txt, _, k in r3.alerts))
 
+    def test_the_ground_chime_is_steady_and_the_words_come_once(self):
+        """Every second reading is a quick one without the ground. The owner heard "Alignment OK" four times in five seconds."""
+        mon, chimes, said = PlanetaryFlightMonitor(), [], []
+        with use_language('en'):
+            for tick in range(61):
+                now, full = tick * 0.2, tick % 5 == 0
+                good = now < 9.0
+                snap = _orb(pitch=1.0, lg_shown=full, lg_state=(1 if good else 3) if full else 0, suitable=full and good, locked=full and good,
+                            landing_feedback=('Alignment OK' if good else 'Unsuitable Terrain') if full else None, gravity_g=0.83 if full else None)
+                res = mon.update(snap, body_name='Matet 3', altitude_m=25.0, landing_gear=True, now_mono=now)
+                chimes += [now] if res.terrain_ready_chime else []
+                said += [a[0] for a in res.alerts if a[2] == 'planet:landing_guide']
+        self.assertTrue(all(3.0 <= b - a <= 4.5 for a, b in zip(chimes, chimes[1:])), chimes)
+        self.assertGreaterEqual(len(chimes), 3)
+        self.assertLess(chimes[-1], 9.0)
+        self.assertEqual([s for s in said if s != 'Alignment OK'], ['Unsuitable Terrain'])
+        self.assertLessEqual(said.count('Alignment OK'), 1)
+
     def test_a_glide_to_the_planet_itself_ends_without_a_distance_or_docking(self):
         mon, hud = PlanetaryFlightMonitor(), _hud(cruise_dist='5.41Mm', speed='200m/s')
         with use_language('en'):
@@ -572,12 +590,12 @@ class PlanetaryFlightMonitorTests(unittest.TestCase):
                 self.assertFalse(r_none.terrain_ready_chime)
                 self.assertFalse(any(k == 'planet:landing_guide' for _, _, k in r_none.alerts))
 
-                # OrbitalHudApp recovers with identical suitable aligned terrain -> MUST NOT re-trigger chime or alert!
+                # OrbitalHudApp recovers with identical suitable aligned terrain -> the words are not repeated, the chime is
                 r_rec = mon.update(
                     _orb(pitch=0.0, lg_shown=True, lg_state=1, suitable=True, locked=True),
                     body_name='Dromi 3 a', altitude_m=33.0, landing_gear=True, now_mono=6.0,
                 )
-                self.assertFalse(r_rec.terrain_ready_chime)
+                self.assertTrue(r_rec.terrain_ready_chime)
                 self.assertFalse(any(k == 'planet:landing_guide' for _, _, k in r_rec.alerts))
 
     def test_landing_guide_transitions_within_cooldown_are_not_swallowed_ko_en(self):
@@ -689,7 +707,7 @@ class PlanetaryFlightMonitorTests(unittest.TestCase):
                     body_name='Dromi 3 a', altitude_m=40.0, landing_gear=True, now_mono=1.0,
                 )
                 self.assertTrue(r_ch1.terrain_ready_chime)
-                # Leave suitable terrain at t=2.0, re-enter at t=2.5 (1.5s < 2.5s chime cooldown)
+                # Leave suitable terrain at t=2.0, re-enter at t=2.5, sooner than three seconds after the last chime
                 mon_ch.update(
                     _orb(pitch=0.0, lg_shown=True, lg_state=3, suitable=False),
                     body_name='Dromi 3 a', altitude_m=40.0, landing_gear=True, now_mono=2.0,
@@ -699,10 +717,10 @@ class PlanetaryFlightMonitorTests(unittest.TestCase):
                     body_name='Dromi 3 a', altitude_m=40.0, landing_gear=True, now_mono=2.5,
                 )
                 self.assertFalse(r_ch_def.terrain_ready_chime)
-                # Once 2.5s chime cooldown expires at t=3.6, chime MUST fire!
+                # Three seconds after the last chime it comes again
                 r_ch_fire = mon_ch.update(
                     _orb(pitch=0.0, lg_shown=True, lg_state=1, suitable=True, locked=True),
-                    body_name='Dromi 3 a', altitude_m=40.0, landing_gear=True, now_mono=3.6,
+                    body_name='Dromi 3 a', altitude_m=40.0, landing_gear=True, now_mono=4.1,
                 )
                 self.assertTrue(r_ch_fire.terrain_ready_chime)
 

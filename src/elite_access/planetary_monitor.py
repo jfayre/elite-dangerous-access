@@ -33,6 +33,7 @@ CRITICAL = 80
 CLIMB_MILESTONES_M = (500.0, 1000.0, 1500.0)
 OC_APPROACH_MILESTONES_KM = (400.0, 300.0, 200.0, 150.0, 100.0)
 GLIDE_MILESTONES_M = (20000.0, 10000.0, 5000.0)
+TERRAIN_CHIME_EVERY_S = 3.0  # it repeats while the ground is good, so silence means that it no longer is (the owner's wish, 2026-12-26)
 GLIDE_MILESTONE_LATE_M = 2500.0  # a second of glide. A height passed longer ago is old news
 DROP_LINE_M = 30_000.0  # only while the game's own DRP mark is unknown
 GLIDE_NOSE_DEG = (-60.0, -5.0)  # the game's blue range in a glide, read on 2026-12-23
@@ -106,6 +107,17 @@ def line_height_text(metres: float) -> str:
         return t('{v}킬로미터', '{v} kilometers', v=round(km))
     km = 25 * round(km / 25.0)
     return t('{v}킬로미터', '{v} kilometers', v=km) if km < 1000 else t('{v:g}메가미터', '{v:g} megameters', v=km / 1000.0)
+
+
+def is_full_reading(snap: Any | None) -> bool:
+    """False for the quick readings in between, which have only the attitude. They say nothing about the height or the ground."""
+    return bool(
+        getattr(snap, 'altitude_text', None) is not None
+        or getattr(snap, 'gravity_g', None) is not None
+        or getattr(snap, 'landing_guide_shown', False)
+        or getattr(snap, 'rate_of_descent_shown', False)
+        or not getattr(snap, 'active', False)
+    )
 
 
 def says_glide(snap: Any | None) -> bool:
@@ -204,6 +216,11 @@ class PlanetaryFlightMonitor:
         self._lines_ratio = 0.0
         self._reset_flight_state()
 
+    @property
+    def sink_mps(self) -> float | None:
+        """How fast the ship comes down, negative while it climbs, or None when that is not known."""
+        return self._observed_descent_mps
+
     def leave_orbit(self) -> None:
         """The ship climbs out of orbital cruise, still near the same planet."""
         self._reset_flight_state()
@@ -240,7 +257,6 @@ class PlanetaryFlightMonitor:
         self._prev_lg_shown = False
         self._prev_lg_state: int | None = None
         self._prev_lg_feedback: str | None = None
-        self._prev_suitable = False
         self._last_lg_announce_at = -999.0
         self._last_terrain_chime_at = -999.0
 
@@ -396,7 +412,6 @@ class PlanetaryFlightMonitor:
             self._prev_lg_shown = lg_shown
             self._prev_lg_state = lg_state if lg_shown else None
             self._prev_lg_feedback = (lg_feedback or None) if lg_shown else None
-            self._prev_suitable = suitable if lg_shown else False
             if alt_m is not None:
                 for m in CLIMB_MILESTONES_M:
                     if alt_m >= m:
@@ -790,16 +805,10 @@ class PlanetaryFlightMonitor:
 
         # 7. Manual surface landingGuide transitions + flat-terrain chime
         if lg_shown:
-            if not suitable:
-                self._prev_suitable = False
-            elif not self._prev_suitable and (now - self._last_terrain_chime_at) >= 2.5:
+            if suitable and (now - self._last_terrain_chime_at) >= TERRAIN_CHIME_EVERY_S:
                 self._last_terrain_chime_at = now
-                self._prev_suitable = True
                 terrain_chime = True
             eff_state = 1 if (suitable and lg_locked and lg_state == 0) else lg_state
-            if eff_state == 1 and eff_state != self._prev_lg_state and (now - self._last_terrain_chime_at) >= 2.5:
-                self._last_terrain_chime_at = now
-                terrain_chime = True
             cooldown_ok = (not self._prev_lg_shown or (now - self._last_lg_announce_at) >= 1.5)
             if lg_feedback:
                 if eff_state == 1:
@@ -864,11 +873,10 @@ class PlanetaryFlightMonitor:
                 else:
                     self._prev_lg_shown = True
                     self._prev_lg_feedback = None
-        elif orbital_active:
+        elif orbital_active and is_full_reading(orbital_snap):
             self._prev_lg_shown = False
             self._prev_lg_state = None
             self._prev_lg_feedback = None
-            self._prev_suitable = False
 
         self._prev_alt_m = alt_m
         self._prev_target_dist_km = target_dist_km

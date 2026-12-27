@@ -22,13 +22,14 @@ This page describes every key and feature of the mod in full. If you are new to 
 16. [Supercruise by hand](#supercruise-by-hand)
 17. [A planet or star in the way](#a-planet-or-star-in-the-way)
 18. [Around a planet](#around-a-planet)
-19. [Docking](#docking)
-20. [Obstacles](#obstacles)
-21. [Interdictions](#interdictions)
-22. [Fire groups](#fire-groups)
-23. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-24. [Combat](#combat)
-25. [Full Spectrum Scanner](#full-spectrum-scanner)
+19. [Landing on open ground](#landing-on-open-ground)
+20. [Docking](#docking)
+21. [Obstacles](#obstacles)
+22. [Interdictions](#interdictions)
+23. [Fire groups](#fire-groups)
+24. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+25. [Combat](#combat)
+26. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -69,7 +70,7 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 9. `Left Alt + O`: Active objectives and mission prompts.
 10. `Left Alt + P`: How the ship is near a planet: altitude, nose, tilt of the wings, landing guide, heading, and gravity. The nose is given in degrees above or below the horizon, which means the same whether the ship is upright or upside down. Above orbital cruise the game hides both, so the mod works them out from where the scanner shows the planet. With the nose steeper than 70 degrees you hear "tilt not clear", and "nose and tilt not shown yet" when the scanner gives nothing. Nose, tilt, and heading are not spoken by themselves. Only being upside down is.
 11. `Left Alt + A`: Toggle the horizon sounds near a planet: a tone while the ship is upside down, and a chime when it is level again.
-12. `Left Alt + L`: Manual landing-pad alignment status (inside stations and on exterior pads once docking is granted).
+12. `Left Alt + L`: How the ship lies above the landing pad once docking is granted, inside stations and on exterior pads. Over open ground on a planet it says whether you can land there, as described under [Landing on open ground](#landing-on-open-ground).
 13. `Left Alt + T`: Target (name, distance, and shields, hull and subsystem for a ship) and weapon/hardpoint/fire-group status.
 14. `Left Alt + B`: Nearby stars/bodies and 3D radar contacts summary (hostiles, armed ships, locked target, nearest contact).
 15. `Left Alt + F`: Nearest star neutral 3D bearing (matching `Left Alt + G` degrees) with hazard-zone status, heat, fuel, scoopable star class, and active scoop rate.
@@ -293,6 +294,18 @@ Two lines around a planet matter, and each planet has its own heights. On Dromi 
 1. Lock the surface settlement from Navigation and approach in Supercruise.
 2. Follow the beacon (`Left Alt + C` if you switched it off). The mod says whether the port is on this side or on the far side of the planet. The beacon leads you around the planet if it must, and then to a point from which the descent has a good angle. At **"Descend now, beacon on Aitkins Hub"** it points down to the port. If you hear **"Ship inverted"**, roll the way it says until the tone stops, because upside down the beacon's "up" leads towards the ground. During Glide keep the nose between 7 and 57 degrees below the horizon. `Left Alt + P` reads your altitude and angles.
 3. At **"Glide complete"** the mod says how far the port is and where your nose points. Bring the nose up to about level, approach within 7.5 km if you are farther away, request docking in `1` Contacts, and let the Docking Computer land you on the surface pad.
+
+## Landing on open ground
+
+You can land away from ports on any planet or moon that is marked as landable in Navigation.
+
+1. After the glide, fly down to about 200 meters, level the ship and stop with `X`.
+2. Lower the landing gear with `Ctrl + L`. The game checks the ground only with the gear down and close to the ground. On the first landing this began at about 100 meters.
+3. Sink slowly with `F`. Three rising notes mean that the ground below is flat enough. They repeat every three seconds while it is, so silence means that the ground is not good or not checked. Two softer notes only mean that the ship is level again.
+4. `Left Alt + L` says what the ground is like, how the ship lies, the altitude and how fast you sink, such as "Suitable terrain, Alignment OK, altitude 60 meters, sinking 3 meters per second". Higher up it says "Ground not checked yet". "Slow Down" is the game's own warning, and `R` slows the ship.
+5. Over unsuitable terrain, slide with `A` or `D` until you hear the notes.
+
+To take off, hold `R` and then raise the gear.
 
 ## Docking
 
