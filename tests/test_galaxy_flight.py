@@ -99,6 +99,18 @@ class Flight(unittest.TestCase):
                 self.assertTrue(game.go().startswith('Did not reach Sin, '))
                 self.assertEqual((len(game.presses), game.held), (1, 0.02))
 
+    def test_a_star_far_away_takes_its_time_and_says_how_far_it_still_is(self):
+        far = SimpleNamespace(star_system='Far', system_address=7, star_pos=(-90.0, -90.0, -260.0))
+        game = Map(stars=((7, far.star_pos), (8, (0.0, 0.0, -100.0))))
+        self.assertEqual(game.go(far), 'Far, press Space to open it')
+        self.assertGreater(game.now, 30.0)
+        self.assertRegex(game.flight.take_result(), r'^\d+ light years left$')
+
+    def test_gives_up_when_it_comes_no_nearer(self):
+        game = Map()
+        game.camera = lambda real=game.camera: (setattr(game, 'at', [0.0, 0.0, 0.0]) if len(game.presses) % 2 == 0 else None, real())[1]
+        self.assertTrue(game.go().startswith('Did not reach Sin, '))
+
     def test_says_what_went_wrong(self):
         self.assertTrue(Map(speed=0.0).go().startswith('Did not reach Sin, the map does not move, '))
         self.assertTrue(Map(stars=()).go().startswith('Did not reach Sin, the game does not catch the star, '))

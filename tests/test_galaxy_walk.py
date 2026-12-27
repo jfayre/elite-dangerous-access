@@ -410,6 +410,11 @@ class WatchTheMap(unittest.TestCase):
             self.now += 0.5
             self.w._sync_walk_keys()
         self.assertEqual(self.said(), [])
+        far = ['150 light years left']
+        self.w._galaxy_flight.take_result = lambda: far.pop() if far else None
+        self.w._sync_walk_keys()
+        self.w._sync_walk_keys()
+        self.assertEqual(self.said(), ['150 light years left'])
         results = ['Right, press Space to open it']
         self.w._galaxy_flight = SimpleNamespace(running=False, take_result=lambda: results.pop() if results else None)
         for _ in range(4):

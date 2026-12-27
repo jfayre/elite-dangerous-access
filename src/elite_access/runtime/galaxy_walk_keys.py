@@ -1,6 +1,7 @@
 """The keys that walk from star to star on the Galaxy Map."""
 from __future__ import annotations
 
+import math
 import time
 
 from ..galaxy_flight import GalaxyFlight, map_keys
@@ -28,13 +29,13 @@ class GalaxyWalkMixin:
             self._is_game_foreground() and self._is_in_game_cockpit() and self._on_galaxy_map()
             and not (callable(typing) and typing())))
         flight = getattr(self, '_galaxy_flight', None)
-        if flight is not None and flight.running:
-            self._map_watch = None  # the stars on the way are not said
-            return
         said = flight.take_result() if flight is not None else None
         if said:
             self._map_watch = None
             self._say_walk(said)
+        if flight is not None and flight.running:
+            self._map_watch = None  # the stars on the way are not said
+            return
         self._answer_walk_keys()
         self._watch_map()
 
@@ -109,14 +110,15 @@ class GalaxyWalkMixin:
         snapshot = self.provider.request_galaxy_map_snapshot(timeout=1.0)
         return snapshot.camera if snapshot is not None else None
 
-    def _go_to_star(self, star) -> str:
+    def _go_to_star(self, star, camera) -> str:
         if getattr(self, '_galaxy_flight', None) is None:
             self._galaxy_flight = GalaxyFlight(
                 camera=self._map_camera, may_press=self._may_move_map, menu=self._in_map_menu, on_map=self._on_galaxy_map,
                 press=self._send_align_key, human=self._human_input_probe,
                 note=lambda d: self.record('system', 'galaxy_flight', d))
         self._galaxy_flight.start(star, map_keys(self.bindings))
-        return t('{name}(으)로 이동 중', 'Going to {name}', name=star.star_system)
+        return t('{name}(으)로 이동 중, {far:.0f}광년', 'Going to {name}, {far:.0f} light years', name=star.star_system,
+                 far=math.dist(camera.pivot_pos, star.star_pos))
 
     def _handle_walk_hotkey(self, topic: str) -> None:
         """Put the key in line. The stars are read elsewhere meanwhile, so that no warning has to wait for them."""
@@ -145,7 +147,7 @@ class GalaxyWalkMixin:
             return
         way = WALK_TOPICS[topic]
         text = (unreadable() if not ready else walk.move(way) if way else walk.where() if topic == 'walk_where'
-                else self._go_to_star(walk.at) if topic == 'walk_go' else walk.to_ship())
+                else self._go_to_star(walk.at, snapshot.camera) if topic == 'walk_go' else walk.to_ship())
         if ready:
             waiting.pop(0)
         else:

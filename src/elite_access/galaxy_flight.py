@@ -23,7 +23,8 @@ SHORTEST_PRESS_S, LONGEST_PRESS_S, FIRST_PRESS_S = 0.03, 0.7, 0.15
 SHARE = 0.85  # of the way, so that it rather stops short than goes past
 CLOSE_LY = 0.15  # nearer than this no press helps
 STILL_LY = 0.02
-MOST_SECONDS = 25.0
+MOST_SECONDS = 25.0  # without getting nearer. A star 300 light years away takes most of a minute.
+SAY_EVERY_S = 10.0  # how far it still is, because the game also clicks at the stars on the way
 MOST_IN_VAIN = 5  # presses in a row that did not move the map, or moved it the wrong way
 
 
@@ -50,7 +51,7 @@ OTHER_WAY = {'forward': 'backward', 'right': 'left', 'up': 'down'}
 
 
 class GalaxyFlight:
-    """One flight at a time, on a thread of its own. The worker collects what there is to say with ``take_result``."""
+    """One flight at a time, on a thread of its own. The worker collects what there is to say with ``take_result``, also on the way."""
 
     def __init__(self, *, camera: Callable[[], Any], may_press: Callable[[], bool], menu: Callable[[], bool],
                  on_map: Callable[[], bool], press: Callable[[str, tuple[str, ...], float, Callable[[], bool]], bool],
@@ -90,7 +91,7 @@ class GalaxyFlight:
     def run(self, star: Any, keys: Keys) -> str:
         """Fly there and return what to say."""
         name, start = star.star_system, self._clock()
-        self._until = start + MOST_SECONDS
+        self._until, self._say_due, self._nearest = start + MOST_SECONDS, start + SAY_EVERY_S, math.inf
         while self._human()[0]:  # the keys that started this are still down
             if self._clock() - start > 2.0:
                 return t('{name}: 키를 놓고 다시 시도', '{name}: let go of the keys and try again', name=name)
@@ -140,12 +141,22 @@ class GalaxyFlight:
             last = camera or last
             self._sleep(0.05)
 
+    def _report(self) -> None:
+        now = self._clock()
+        if self._left <= self._nearest - 1.0:
+            self._nearest, self._until = self._left, now + MOST_SECONDS
+        if now >= self._say_due:
+            self._say_due = now + SAY_EVERY_S
+            with self._lock:
+                self._result = t('{left:.0f}광년 남음', '{left:.0f} light years left', left=self._left)
+
     def _fly(self, star: Any, keys: Keys) -> None:
         speeds: dict[str, float] = {}
         camera, in_vain, close = self._look(), 0, 0
         while camera.hovered_system_address != star.system_address:
             away = way_to(camera, star.star_pos)
             self._left = round(math.dist(camera.pivot_pos, star.star_pos), 1)
+            self._report()
             axis = max(away, key=lambda a: abs(away[a]))
             plane = 'up' if axis == 'up' else 'flat'  # up and down can be slower than the sides, so their speeds are learnt apart
             if abs(away[axis]) < max(CLOSE_LY, 0.6 * SHORTEST_PRESS_S * speeds.get(plane, 0.0)):
