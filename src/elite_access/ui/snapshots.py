@@ -365,25 +365,42 @@ class SnapshotsMixin:
             return snap
         return None
 
-    def request_survival_snapshot(self, *, timeout: float = 0.6):
-        """Request one fresh SurvivalHudSnapshot on the single collector worker."""
+    def _request_fresh(self, name: str, timeout: float):
+        """Ask the collector worker for one new reading of ``name`` and wait for it. ``_serve_request`` is the other end."""
+        done = getattr(self, f'_{name}_done_event')
         with self._lock:
             thread = self._thread
             if (thread is None or not thread.is_alive() or self._cancel.is_set()
                     or (self._host_stop is not None and self._host_stop.is_set())):
                 return None
-            start_seq = self._survival_read_seq
-            self._survival_done_event.clear()
-            self._survival_req_event.set()
+            start_seq = getattr(self, f'_{name}_read_seq')
+            done.clear()
+            getattr(self, f'_{name}_req_event').set()
             self._wake.set()
         if self._input_gate is not None:
             self._input_gate.wake_waiters()
-        if not self._survival_done_event.wait(timeout):
+        if not done.wait(timeout):
             return None
         with self._lock:
-            if self._survival_read_seq <= start_seq:
-                return None
-            return self._last_survival_snapshot
+            return getattr(self, f'_last_{name}_snapshot') if getattr(self, f'_{name}_read_seq') > start_seq else None
+
+    def request_survival_snapshot(self, *, timeout: float = 0.6):
+        """Request one fresh SurvivalHudSnapshot on the single collector worker."""
+        return self._request_fresh('survival', timeout)
+
+    def request_galaxy_map_snapshot(self, *, timeout: float = 1.5, **wanted):
+        """Request the Galaxy Map's camera, the stars within ``radius`` ``around`` a place, and ``systems`` by their address."""
+        self._galaxy_map_wanted = wanted
+        return self._request_fresh('galaxy_map', timeout)
+
+    def poll_galaxy_map(self):
+        """The last reading of the Galaxy Map, without waiting. Asks for a new one, which the next call gets."""
+        with self._lock:
+            if not self._galaxy_map_req_event.is_set():
+                self._galaxy_map_wanted = {}
+                self._galaxy_map_req_event.set()
+                self._wake.set()
+            return self._last_galaxy_map_snapshot
 
     def latest_survival_snapshot(self, *, max_age_s: float = 2.5):
         with self._lock:

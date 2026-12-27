@@ -194,6 +194,12 @@ class UIProvider(
         self._survival_read_seq = 0
         self._last_survival_snapshot = None
         self._last_survival_ns: int | None = None
+        self._galaxy_map_req_event = threading.Event()
+        self._galaxy_map_done_event = threading.Event()
+        self._galaxy_map_read_seq = 0
+        self._galaxy_map_wanted: dict = {}
+        self._last_galaxy_map_snapshot = None
+        self._last_galaxy_map_ns: int | None = None
         self._cs_monitor_enabled = False
         self._cs_monitor_callback = None
         self._cs_monitor_interval_s = 0.9
@@ -395,6 +401,12 @@ class UIProvider(
                 or getattr(self, '_prev_announced', None) is not None
             )
 
+    def focus_now(self):
+        """The newest reading of the focus, spoken or not. None right after a key, until it was read again."""
+        with self._lock:
+            self._wake.set()
+            return None if self._paused_for_dashboard else self._current_snapshot
+
     def in_text_input(self) -> bool:
         """True while Scaleform focus is inside an editable text-input control."""
         with self._lock:
@@ -514,6 +526,7 @@ class UIProvider(
         self._docking_done_event.set()
         self._combat_done_event.set()
         self._survival_done_event.set()
+        self._galaxy_map_done_event.set()
         self._ui_root_done_event.set()
         self._ship_state_done_event.set()
         if self._input_gate is not None:
