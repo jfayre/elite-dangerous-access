@@ -18,8 +18,7 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import parts_by_name, text_below, texts_below, texts_by_name
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import panel_details, parts_by_name, text_below, texts_below, texts_by_name
 
 _COUNTS = (('confirmedLabel', '확인됨', 'confirmed'), ('rumouredLabel', '소문', 'rumoured'), ('reportedLabel', '보고됨', 'reported'))
 _SUMS = (('discoveriesValue', '확인됨', 'Confirmed'), ('rumouredValue', '소문', 'Rumoured'), ('reportedValue', '보고됨', 'Reported'))

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Any, Callable
+from typing import Any
 
 from native.scaleform._i18n import _is_korean, _pick, _plural_en, _t
 from native.scaleform.dom import (
@@ -21,13 +21,8 @@ from native.scaleform.labels import POPUP_LABELS, _short_class_name
 from native.scaleform.memory import _read_field_fast, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Ancestors
-from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _children, _class_of
+from native.scaleform.screens._batch import _LIVE_ERRORS, _OLD_STATS_SECONDS, _batch_from_display, _children, _class_of
 
-# How long stats that equal those of the module before are taken for old ones. Our own choice.
-_OLD_STATS_SECONDS = 1.0
-# The panel beside a list is left alone this long after the focus moves, so that the line is spoken first.
-# Once it can't be old any more it is read again only now and then. Both are our own choice.
-_LINE_FIRST_SECONDS, _PANEL_KEPT_SECONDS = 0.12, 3.0
 # Outfitting is read several times a second while it is open, so a longer gap means that it was left.
 _LEFT_SCREEN_SECONDS = 1.5
 _CLASS_RE = re.compile(r'^Class\s+(\d+)$', re.IGNORECASE)
@@ -133,25 +128,6 @@ def shop_section(graph: Any, short_cls: str, ancestors: Ancestors,
         parts.append(_t('클래스 {} 슬롯용', 'for class {} slot', size))
     label = ', '.join(part for part in parts if part)
     return f'outfitting_shop_types:{label}', label
-
-
-def panel_details(cache: UISessionCache | None, item: tuple, *, quick: Callable[[], dict[str, Any]],
-                  full: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-    """The panel beside a list takes most of the time, so ``quick`` stands in for it right after a move."""
-    if cache is None:
-        return full()
-    now, kept = time.monotonic(), cache.outfitting_panel
-    if kept is None or kept[0] != item or now < kept[1]:
-        cache.outfitting_panel = (item, now, 0.0, None)
-        return quick()
-    _item, since, read_at, details = kept
-    if now - since < _LINE_FIRST_SECONDS:
-        return quick()
-    if details is not None and read_at - since >= _OLD_STATS_SECONDS and now - read_at < _PANEL_KEPT_SECONDS:
-        return details
-    details = full()
-    cache.outfitting_panel = (item, since, now, details)
-    return details
 
 
 def lines_or_note(short_cls: str, lines: tuple[str, ...]) -> tuple[str, ...]:

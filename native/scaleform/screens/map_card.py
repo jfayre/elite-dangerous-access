@@ -14,9 +14,8 @@ from native.scaleform.dom import _find_ancestor, _find_visible_child
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _children
+from native.scaleform.screens._batch import _children, panel_details
 from native.scaleform.screens.map_powerplay import powerplay_lines, powerplay_parts
-from native.scaleform.screens.outfitting_reading import panel_details
 
 # The skin of a label holds its text, so only the parts for scrolling and focus are left out, and one button.
 _SKIPPED = frozenset({'discoveryButton', 'vScrollbar', 'hScrollbar', 'focusIndicator', 'background'})

@@ -16,8 +16,7 @@ from native.scaleform.memory import (
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import parts_by_name
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import panel_details, parts_by_name
 
 # LocationRow._data.type is an icon number. Build b1e9c86c picks it from the location type in the
 # function at RVA 0x4700370. Its case order matches the $TDType_* names chosen at RVA 0x2b0a0xx.

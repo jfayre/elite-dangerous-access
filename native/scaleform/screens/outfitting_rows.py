@@ -14,6 +14,7 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast, _read_fields_fast, _read_string_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens._batch import panel_details
 from native.scaleform.screens.outfitting import (
     _peek_shop_item_details, _peek_slots_screen_state, _resolve_outfitting_section_context,
 )
@@ -22,7 +23,7 @@ from native.scaleform.screens.outfitting_helpers import (
     _read_outfitting_group_or_category_texts, outfitting_window,
 )
 from native.scaleform.screens.outfitting_reading import (
-    group_state, lines_or_note, panel_details, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
+    group_state, lines_or_note, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
     store_button, store_row, stored_only, swap_texts, switch_state, with_mount, without_icons,
 )
 

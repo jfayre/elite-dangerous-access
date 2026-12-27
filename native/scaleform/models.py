@@ -138,6 +138,8 @@ class UISessionCache:
         self.fire_groups: tuple | None = None
         # Last reading of the open mission: details address, time, lines and whether they settled (screens/mission_board.py).
         self.mission_page: tuple | None = None
+        # The panel beside the focus (panel_details in screens/_batch.py): the item, since when, and the last reading.
+        self.kept_panel: tuple | None = None
         # Commodities Market (screens/market.py): headings of the list, details, buy window, and names of categories.
         self.market_headings: tuple | None = None
         self.market_details: tuple | None = None
@@ -145,7 +147,6 @@ class UISessionCache:
         self.market_categories: dict[str, str] = {}
         # Outfitting (screens/outfitting_reading.py): the stats read first for a module, and the page of Ship Specs.
         self.outfitting_stats: tuple | None = None
-        self.outfitting_panel: tuple | None = None  # the focused item, since when, and the last reading of its panel
         self.ship_specs: tuple | None = None
         self.ship_specs_seen = 0.0
         self.market_careful: str | None = None  # the last focused goods, when a mission needs them and they are on board
@@ -304,7 +305,7 @@ class UISessionCache:
         self.market_headings = self.market_details = self.market_popup = None
         self.market_categories = {}
         self.market_careful = None
-        self.outfitting_stats = self.outfitting_panel = self.ship_specs = None
+        self.kept_panel = self.outfitting_stats = self.ship_specs = None
         self.invalidate_traits()
         for col in (self.resource_classes, self.resource_roots, self.resource_holders, self._root_to_holder):
             col.clear()

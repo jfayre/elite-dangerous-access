@@ -17,8 +17,7 @@ from native.scaleform.dom import _collect_named_texts, _find_ancestor
 from native.scaleform.memory import _read_dynamic_object_strings, _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _find_class, parts_by_name, text_below, texts_below
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import _find_class, panel_details, parts_by_name, text_below, texts_below
 
 _ACCESS = {'locked': ('잠김', 'locked'), 'invite': ('초대됨', 'invited'), 'unlock': ('해제됨', 'unlocked')}  # names of the icons
 _HEADER_LINES = 4  # name, specialisations, allegiance and home

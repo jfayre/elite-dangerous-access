@@ -9,8 +9,7 @@ from typing import Any
 
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import parts_by_name, text_below
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import panel_details, parts_by_name, text_below
 
 _LISTS = ('navigation', 'newsCycler', 'topButtons', 'bottomButtons', 'welcomeContainer')  # the player reaches these with the focus
 _FACTS = (

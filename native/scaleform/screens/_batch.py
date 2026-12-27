@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import struct
-from typing import Any
+import time
+from typing import Any, Callable
 
 from elite_access.native_client import NativeReadError
 from native.current_menu_probe import MenuPacket
@@ -35,6 +36,12 @@ from native.scaleform.models import UIReadAborted, UISessionCache
 
 _TEXT_INSTANCE_VTABLE_RVA = 0x04eca5e0
 _AS3_USER_LIMIT = 1 << 47
+
+# How long stats that equal those of the module before are taken for old ones. Our own choice.
+_OLD_STATS_SECONDS = 1.0
+# The panel beside a list is left alone this long after the focus moves, so that the line is spoken first.
+# Once it can't be old any more it is read again only now and then. Both are our own choice.
+_LINE_FIRST_SECONDS, _PANEL_KEPT_SECONDS = 0.12, 3.0
 
 
 def _read_string_fields_fast(
@@ -529,3 +536,22 @@ def _find_class(
         elif depth > 1 and cls not in skip:
             found.extend(_find_class(graph, kid, wanted, cache, skip=skip, depth=depth - 1))
     return found
+
+
+def panel_details(cache: UISessionCache | None, item: tuple, *, quick: Callable[[], dict[str, Any]],
+                  full: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """The panel beside a list takes most of the time, so ``quick`` stands in for it right after a move."""
+    if cache is None:
+        return full()
+    now, kept = time.monotonic(), cache.kept_panel
+    if kept is None or kept[0] != item or now < kept[1]:
+        cache.kept_panel = (item, now, 0.0, None)
+        return quick()
+    _item, since, read_at, details = kept
+    if now - since < _LINE_FIRST_SECONDS:
+        return quick()
+    if details is not None and read_at - since >= _OLD_STATS_SECONDS and now - read_at < _PANEL_KEPT_SECONDS:
+        return details
+    details = full()
+    cache.kept_panel = (item, since, now, details)
+    return details

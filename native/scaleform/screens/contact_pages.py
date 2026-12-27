@@ -24,8 +24,7 @@ from native.scaleform.dom import _find_ancestor
 from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import _read_boxed_string_fast, _read_field_fast
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _find_class, parts_by_name, text_below, texts_by_name
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import _find_class, panel_details, parts_by_name, text_below, texts_by_name
 
 _MAINTENANCE = 'AdvancedMaintenanceLayout'
 _LAYOUTS = ('AuthorityLayout', 'SearchAndRescuePanel', 'CartographicsHomeLayout', 'CartographicsSystemLayout',

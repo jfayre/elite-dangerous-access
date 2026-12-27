@@ -28,9 +28,8 @@ from native.scaleform.memory import _read_fields_fast
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import (
-    _batch_from_display, _children, _class_of, _find_class, named_texts, texts_below, texts_by_name,
+    _batch_from_display, _children, _class_of, _find_class, named_texts, panel_details, texts_below, texts_by_name,
 )
-from native.scaleform.screens.outfitting_reading import panel_details
 
 PAGES = ('HomePanel', 'StatusPanel', 'CargoPanel', 'CommanderScreen')
 LABELS = frozenset({'Label', 'TextArea'})

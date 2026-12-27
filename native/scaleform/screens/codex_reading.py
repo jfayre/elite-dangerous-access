@@ -20,8 +20,7 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, named_texts, parts_by_name, texts_below
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import _batch_from_display, _children, _class_of, _find_class, named_texts, panel_details, parts_by_name, texts_below
 
 _SKINS = ('AbstractContainerSkin', 'ScrollPaneSkin', 'NoBackgroundScrollPaneSkin', 'TextAreaSkin')
 _AROUND = ('_skinContainer', '_backButton')

@@ -17,8 +17,7 @@ from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node
 from native.scaleform.memory import _read_dynamic_object_strings, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import parts_by_name, texts_below
-from native.scaleform.screens.outfitting_reading import panel_details
+from native.scaleform.screens._batch import panel_details, parts_by_name, texts_below
 
 _ARROW_RE = re.compile(r'^\[Arrow(Up|Down)?\w*\]\s*')
 
