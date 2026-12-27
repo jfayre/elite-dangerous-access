@@ -149,6 +149,7 @@ class UISessionCache:
         self.outfitting_stats: tuple | None = None
         self.ship_specs: tuple | None = None
         self.ship_specs_seen = 0.0
+        self.ship_specs_turned: tuple = (None, None)  # the page seen last, and what had the focus when the player turned to it
         self.market_careful: str | None = None  # the last focused goods, when a mission needs them and they are on board
         # Scoped trait-ownership tracking: root_display -> holder, traits -> {holders}, pending traits -> root.
         self._root_to_holder: dict[int, int] = {}

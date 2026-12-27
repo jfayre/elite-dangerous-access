@@ -409,6 +409,41 @@ class SpecsTests(unittest.TestCase):
                 'General, page 1 of 4. Speed: top 221, boost 322m/s. Pitch 43.21, Roll 110.54, Yaw 17.08°/s. '
                 'Jump: Min 7.25, Current 8.01, Max 8.15Ly. Total Power 6.40MW. Retracted 5.21MW. Deployed 5.99MW'))
 
+    def lines(self, screen, cache, node, *, at, readings=6):
+        """What the arrows read after the player rested on something for about a second."""
+        for step in range(readings):
+            self.now = at + step * 0.2
+            shot = screen.hit(node, screen.slots, cache=cache, index=0)
+        return shot.reader_lines
+
+    def test_the_arrows_read_the_open_page_where_nothing_else_is_to_read(self):
+        screen, cache = _Outfitting(), UISessionCache()
+        capacity = ('Capacity, page 2 of 4', 'Total Mass: 44.3 of 72.0t', 'Cargo capacity: 4.0t', 'Cabin capacity: 0')
+        with use_language('en'), mock.patch.object(reading.time, 'monotonic', side_effect=lambda: self.now):
+            group, empty = screen.group('Hardpoints'), screen.slot('Class 1', 'Empty', _itemID=-1)
+            for at, node in ((10.0, group), (11.2, empty)):
+                self.assertEqual(self.lines(screen, cache, node, at=at)[:2], ('General, page 1 of 4', 'Speed: top 221, boost 322m/s'))
+            screen.turn(1, CAPACITY)
+            self.assertEqual(self.lines(screen, cache, group, at=12.4), capacity)
+
+    def test_on_a_module_the_arrows_read_the_page_only_after_the_player_turned_it_there(self):
+        screen, cache = _Outfitting(), UISessionCache()
+        guns, plant = (screen.slot(name, '1E', _itemID=7) for name in ('Pulse Laser', 'Power Plant'))
+        details = {'stats': ('Mass: 2.00 t', 'Integrity: 40')}
+        with use_language('en'), mock.patch.object(reading.time, 'monotonic', side_effect=lambda: self.now), \
+                mock.patch('native.scaleform.screens.outfitting_rows._peek_shop_item_details', return_value=details):
+            self.assertEqual(self.lines(screen, cache, guns, at=10.0, readings=12), details['stats'])
+            screen.turn(1, CAPACITY)
+            self.assertEqual(self.lines(screen, cache, guns, at=12.4)[0], 'Capacity, page 2 of 4')
+            self.assertEqual(self.lines(screen, cache, plant, at=13.6, readings=12), details['stats'])
+            self.assertEqual(self.lines(screen, cache, guns, at=16.0, readings=12), details['stats'])
+
+    def test_a_module_whose_stats_are_not_drawn_yet_does_not_read_the_page(self):
+        screen, cache = _Outfitting(), UISessionCache()
+        with use_language('en'), mock.patch.object(reading.time, 'monotonic', side_effect=lambda: self.now), \
+                mock.patch('native.scaleform.screens.outfitting_rows._peek_shop_item_details', return_value={}):
+            self.assertEqual(self.lines(screen, cache, screen.slot('Pulse Laser', '1E', _itemID=7), at=10.0), ('No stats shown yet',))
+
 
 if __name__ == '__main__':
     unittest.main()

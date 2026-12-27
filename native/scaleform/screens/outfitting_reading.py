@@ -20,8 +20,8 @@ from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.labels import POPUP_LABELS, _short_class_name
 from native.scaleform.memory import _read_field_fast, _read_fields_fast
 from native.scaleform.models import UISessionCache
-from native.scaleform.reading import Ancestors
-from native.scaleform.screens._batch import _LIVE_ERRORS, _OLD_STATS_SECONDS, _batch_from_display, _children, _class_of
+from native.scaleform.reading import Ancestors, Focus, Reading
+from native.scaleform.screens._batch import _LIVE_ERRORS, _OLD_STATS_SECONDS, _batch_from_display, _children, _class_of, panel_details
 
 # Outfitting is read several times a second while it is open, so a longer gap means that it was left.
 _LEFT_SCREEN_SECONDS = 1.5
@@ -130,12 +130,16 @@ def shop_section(graph: Any, short_cls: str, ancestors: Ancestors,
     return f'outfitting_shop_types:{label}', label
 
 
+def _no_stats_yet() -> str:
+    return _pick('아직 정보 없음', 'No stats shown yet')
+
+
 def lines_or_note(short_cls: str, lines: tuple[str, ...]) -> tuple[str, ...]:
     """Always something for Left Alt and the arrows. Without it the game would take the arrow and move the focus."""
     if lines:
         return lines
     if short_cls in ('ShopItem', 'ItemSlot'):
-        return (_pick('아직 정보 없음', 'No stats shown yet'),)
+        return (_no_stats_yet(),)
     return (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
 
 
@@ -273,50 +277,71 @@ def _stat_nodes(graph: Any, column: dict) -> list[dict]:
     return []
 
 
-def _specs_text(graph: Any, specs: dict, node: dict | None, cache: UISessionCache | None) -> str | None:
-    title = _read_ref_or_child_text(graph, specs, node, 'pageTitle', cache)
-    _obj, indicator = _read_ref_or_child_node(graph, specs, node, 'pageIndicator', cache)
-    drawn = [_clean_text_token(text) for _name, text in _collect_named_texts(graph, indicator)] if indicator else []
-    page = next((found for found in map(_PAGE_RE.match, filter(None, drawn)) if found), None)
-    head = ', '.join(part for part in (
-        title, _t('{1}쪽 중 {0}쪽', 'page {} of {}', page[1], page[2]) if page else None) if part)
-    lines = []
-    for side in ('statsLeft', 'statsRight'):
-        _obj, column = _read_ref_or_child_node(graph, specs, node, side, cache)
-        for stat in _stat_nodes(graph, column) if column is not None else ():
-            texts = [(name, _clean_text_token(text)) for name, text in _collect_named_texts(graph, stat, max_nodes=64)]
-            lines += _specs_lines([(name, text) for name, text in texts if text])
-    return '. '.join([head, *lines]) if head and lines else None
+def _specs_page(graph: Any, specs: dict, node: dict | None, cache: UISessionCache | None) -> tuple[str, ...]:
+    """The open page, one fact a line below its title, or nothing while the game is still drawing it."""
+    try:
+        title = _read_ref_or_child_text(graph, specs, node, 'pageTitle', cache)
+        _obj, indicator = _read_ref_or_child_node(graph, specs, node, 'pageIndicator', cache)
+        drawn = [_clean_text_token(text) for _name, text in _collect_named_texts(graph, indicator)] if indicator else []
+        page = next((found for found in map(_PAGE_RE.match, filter(None, drawn)) if found), None)
+        head = ', '.join(part for part in (
+            title, _t('{1}쪽 중 {0}쪽', 'page {} of {}', page[1], page[2]) if page else None) if part)
+        lines = []
+        for side in ('statsLeft', 'statsRight'):
+            _obj, column = _read_ref_or_child_node(graph, specs, node, side, cache)
+            for stat in _stat_nodes(graph, column) if column is not None else ():
+                texts = [(name, _clean_text_token(text)) for name, text in _collect_named_texts(graph, stat, max_nodes=64)]
+                lines += _specs_lines([(name, text) for name, text in texts if text])
+    except _LIVE_ERRORS:
+        raise
+    except Exception:
+        return ()  # the focused line is still spoken
+    return (head, *lines) if head and lines else ()
 
 
-def ship_specs(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -> str | None:
-    """The page of Ship Specs the player turned to last, or None while they have not turned one.
+def ship_specs(focus: Focus, reading: Reading) -> None:
+    """The page of Ship Specs. It is spoken when the player turns it, and the arrows read it.
+
+    On a module the arrows read the module, until the player turns a page there. Everything that has no lines of its own reads the
+    open page. With a module of the shop in focus, the page shows the ship as it would be with that module.
+    """
+    graph, cache = focus.graph, focus.cache
+    content = _find_ancestor(focus.ancestors, classes=('Content',)) if cache is not None else None
+    if content is None:
+        return
+    specs, node = _read_ref_or_child_node(graph, _safe_from_display(graph, content[0]), content[0], 'loadoutStats', cache)
+    page = _read_field_fast(graph, specs, '_currentPage', 'int32', cache) if specs is not None else None
+    if type(page) is not int:
+        return
+    turned = _turned_page(graph, specs, node, page, (focus.node.get('address'), reading.texts[:2]), cache)
+    if turned:
+        reading.lines = turned
+    elif not reading.lines and not (focus.short_cls == 'ShopItem' or focus.short_cls == 'ItemSlot' and not reading.found.get('empty_slot')):
+        reading.lines = panel_details(cache, ('ship specs', page), quick=lambda: {'lines': (_no_stats_yet(),)},
+                                      full=lambda: {'lines': _specs_page(graph, specs, node, cache)})['lines']
+    spoken = cache.ship_specs[2]
+    reading.aside = '. '.join(spoken) if spoken else None
+
+
+def _turned_page(graph: Any, specs: dict, node: dict | None, page: int, item: tuple, cache: UISessionCache) -> tuple[str, ...]:
+    """The lines of the page if the player turned to it on this very item. The page turned last stays in ``cache.ship_specs``.
 
     A page counts only after two equal readings, because a reading in the middle of the change mixes two pages.
     """
-    content = _find_ancestor(ancestors, classes=('Content',)) if cache is not None else None
-    if content is None:
-        return None
-    specs, node = _read_ref_or_child_node(graph, _safe_from_display(graph, content[0]), content[0], 'loadoutStats', cache)
-    if specs is None:
-        return None
-    page = _read_field_fast(graph, specs, '_currentPage', 'int32', cache)
     kept, now = cache.ship_specs, time.monotonic()
     seen, cache.ship_specs_seen = cache.ship_specs_seen, now
     # The game goes back to the first page when Outfitting opens again. Nobody turned that one.
     if kept is None or kept[0] != specs['as3'] or not 0 <= now - seen < _LEFT_SCREEN_SECONDS:
-        cache.ship_specs = (specs['as3'], page, None, None) if type(page) is int else None
-        return None
-    if type(page) is not int or page == kept[1]:
-        return kept[2]
-    try:
-        text = _specs_text(graph, specs, node, cache)
-    except _LIVE_ERRORS:
-        raise
-    except Exception:
-        text = None  # the focused line is still spoken
-    if text and text == kept[3]:
-        cache.ship_specs = (kept[0], page, text, None)
-        return text
-    cache.ship_specs = (*kept[:3], text)
-    return kept[2]
+        cache.ship_specs, cache.ship_specs_turned = (specs['as3'], page, None, None), (page, None)
+        return ()
+    if page != cache.ship_specs_turned[0]:
+        cache.ship_specs_turned = (page, item)
+    elif item != cache.ship_specs_turned[1]:  # the focus moved, so the arrows go back to what each item has
+        cache.ship_specs_turned = (page, None)
+    if page != kept[1]:
+        lines = _specs_page(graph, specs, node, cache)
+        if not lines or lines != kept[3]:
+            cache.ship_specs = (*kept[:3], lines)
+            return ()
+        kept = cache.ship_specs = (kept[0], page, lines, None)
+    return kept[2] or () if cache.ship_specs_turned[1] == item else ()

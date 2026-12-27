@@ -225,7 +225,11 @@ Press `Space` on a tile for its modules. Each says its class and grade, name, pr
 
 **Store Multiple**, below the groups of the stored modules, takes several modules out of the ship at once. `Space` on a group opens it. Every module inside says "selected" or "not selected". Nothing is stored until you press **Store**.
 
-**Ship Specs:** `C` and `Z` turn the pages of a panel about the whole ship, and the mod reads each page. The first page has speed, jump range and power. "Retracted" is the power in use with the weapons in, and "Deployed" with the weapons out. Keep both below the total power.
+**Ship Specs:** This panel about the whole ship has four pages, and `C` and `Z` turn them. The mod reads each page when you turn it, and `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read it again one fact at a time. General is already open when you enter Outfitting, and has speed, jump range and power. Capacity has mass, cargo and fuel, Offence has the weapons, and Defence has the shield and the armour.
+
+The keys read the open page on the groups, on the kinds of modules in the shop, on empty slots and on the buttons. On a module they read the stats of that module. To read a page while you are on a module, turn to it with `C` or `Z`. The keys then read the page until you move the focus. On a module in the shop, the page shows your ship as it would be with that module, so you can hear what the purchase changes.
+
+"Retracted" is the power in use with the weapons in, and "Deployed" with the weapons out. Keep both below the total power.
 
 ## Galaxy map and system map
 

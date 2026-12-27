@@ -268,6 +268,7 @@ def item_slot(focus: Focus, reading: Reading) -> None:
     if outfitting_slot_enabled is False:
         reading.enabled = False
     reading.slot_id = outfitting_slot_id
+    reading.found['empty_slot'] = type(slot_item_id) is int and slot_item_id < 0
     reading.found['slots'] = {
         'slots_state': outfitting_slots_state, 'force_equip_mode': in_equip_mode, 'known_normal_mode': known_normal_mode}
     reading.lines = stat_lines(reading.texts, slot_details, cache)
@@ -290,7 +291,7 @@ def group_or_category(focus: Focus, reading: Reading) -> None:
 
 
 def outfitting(focus: Focus, reading: Reading) -> None:
-    """The window about a module, the part of the screen the focus is in, and the page of Ship Specs."""
+    """The window about a module, and the part of the screen the focus is in."""
     graph, ancestors, cache, short_cls = focus.graph, focus.ancestors, focus.cache, focus.short_cls
     if short_cls == 'SortOnComboBox' or focus.name == 'sortOnComboBox' and short_cls not in OUTFITTING_ROWS:
         named = tuple(text for text in ('Sort', _pick('콤보상자', 'Combo box')) if text not in reading.texts)
@@ -311,11 +312,10 @@ def outfitting(focus: Focus, reading: Reading) -> None:
             name, label = shop_section(graph, short_cls, ancestors, cache)
         if name and label:
             reading.section_name, reading.section_label = name, label
-    reading.aside = ship_specs(graph, ancestors, cache)
 
 
 def outfitting_wording(focus: Focus, reading: Reading) -> None:
-    """What the rows say about themselves, once the shared readers have found their texts."""
+    """What the rows say about themselves, once the shared readers have found their texts, and the page of Ship Specs."""
     graph, obj, ancestors, cache, short_cls = focus.graph, focus.obj, focus.ancestors, focus.cache, focus.short_cls
     if short_cls in ('ItemSlotGroupButton', 'ShopGroupButton'):
         reading.texts = group_state(graph, short_cls, reading.texts, ancestors, cache)
@@ -327,6 +327,7 @@ def outfitting_wording(focus: Focus, reading: Reading) -> None:
         reading.texts = store_button(reading.texts)
     elif short_cls == 'SwitchButton':
         reading.texts = switch_state(graph, obj, reading.texts, cache)
+    ship_specs(focus, reading)
     reading.lines = tuple(map(without_icons, lines_or_note(short_cls, reading.lines)))
     reading.texts = tuple(map(without_icons, reading.texts))
     reading.description, reading.popup_label, reading.section_label = map(
