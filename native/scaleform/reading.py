@@ -52,7 +52,7 @@ class Reading:
     input_value: str | None = None
     is_editing: bool = False
     is_wait_state: bool = False
-    slot_id: int | None = None
+    slot_id: int | None = None  # tells items with the same words apart. It is never spoken
     aside: str | None = None  # something beside the focus that the player changed
     icon_label: str | None = None  # a name made from the class of the icon, if nothing better turns up
     states: dict[str, Any] = field(default_factory=dict)  # the state fields of the item, for the readers that run last

@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
 from native.scaleform import cuts
+from native.scaleform.focus_format import format_ui_focus
+from native.scaleform.models import UIFocusSnapshot
 from native.scaleform.screens.navigation import contact
 from reader_calls import read
 from scaleform_tree import Tree
@@ -39,10 +41,10 @@ class ContactRowTests(unittest.TestCase):
         panel = t.part('targetListPanel', [t.part('_list'), t.part('targetDetails', [details], 'x::TargetDetailsPanelContainer')])
         self.around = ((panel, 'x::TargetListPanel'),)
 
-    def row(self, name='Orca', cache=None, **data):
+    def row(self, name='Orca', cache=None, focused_index=None, **data):
         data = {'shipName': 'Bloom', 'shipID': '&JA-29O', 'relationship': 1, 'targetLock': False,
                 'listData': {'bounty': 0, 'faction': 'No Chianga Fortune Corp.', 'rank': '$Rank_Type1_4;'}, **data}
-        return read(contact, self.t, {'address': 1}, 'TargetListRow', self.around, (name,), obj={'values': {'_data': data}, 'class': 'x'}, cache=cache)
+        return read(contact, self.t, {'address': 1}, 'TargetListRow', self.around, (name,), obj={'values': {'_data': data}, 'class': 'x'}, cache=cache, focused_index=focused_index)
 
     def test_the_arrows_read_the_details_beside_the_list(self):
         reading = self.row()
@@ -64,6 +66,20 @@ class ContactRowTests(unittest.TestCase):
         self.assertEqual(self.row(cache=cache, id={**number, 'low': 0xCDA6B55D - (1 << 32)}).texts, ('Orca', 'player'))
         self.assertEqual(self.row(cache=cache, id={**number, 'low': 5}).texts, ('Orca',))
         self.assertEqual(self.row(cache=cache).texts, ('Orca',))
+
+    def test_the_ship_counts_and_not_its_place_in_the_list(self):
+        first, second = {'high': 2770, 'low': 1}, {'high': 2770, 'low': 2}
+
+        def seen(number, place):
+            reading = self.row(focused_index=place, id=number)
+            return UIFocusSnapshot('cockpit_panel', 'CockpitExternalPanelApp', 'External Panel', 'targetListPanel', 'Contacts', None, None,
+                                   'x::TargetListRow', reading.texts, focused_index=reading.focused_index, slot_id=reading.slot_id)
+        before = seen(first, 8)
+        self.assertEqual(format_ui_focus(before), 'External Panel, Contacts, Orca')
+        self.assertEqual(seen(first, 9).signature, before.signature)  # the list was sorted again, so nothing is said
+        self.assertNotEqual(seen(second, 8).signature, before.signature)
+        self.assertEqual(format_ui_focus(seen(second, 8), prev_obs=before), 'Orca')
+        self.assertEqual(self.row(focused_index=3).focused_index, 3)  # without a number the place has to do
 
     def test_an_unknown_relation_is_noted_and_not_guessed(self):
         self.assertEqual(self.row(relationship=2).texts, ('Orca',))

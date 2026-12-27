@@ -93,7 +93,8 @@ class MessagesMixin:
             screen = str(getattr(snap, 'root_class', None) or '')
             if getattr(snap, 'screen_kind', None) == 'cockpit_panel':
                 screen = f"{screen}/{getattr(snap, 'section_name', None) or ''}"
-            return screen, (snap.section_name, snap.popup_label, snap.control_name, snap.control_class, snap.focused_index, snap.texts[:1])
+            return screen, (snap.section_name, snap.popup_label, snap.control_name, snap.control_class, snap.focused_index,
+                            getattr(snap, 'slot_id', None), snap.texts[:1])
 
     def message_is_current(self, message: SpeechMessage) -> bool:
         with self._lock:

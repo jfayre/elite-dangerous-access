@@ -175,8 +175,8 @@ _COMBAT_RANKS = (('무해함', 'Harmless'), ('대체로 무해함', 'Mostly Harm
 _BESIDE = ('target', 'shipType', 'shipName', 'shipID', 'faction', 'rank', 'status', 'hull', 'shields', 'squadronName', 'notorietyField')
 
 
-def _contact_facts(focus: Focus) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """What follows the name on the row, and all facts as lines."""
+def _contact_facts(focus: Focus) -> tuple[tuple[str, ...], tuple[str, ...], int | None]:
+    """What follows the name on the row, all facts as lines, and the game's number of the ship or thing."""
     graph, obj, cache = focus.graph, focus.obj, focus.cache
     flags = _read_dynamic_object_strings(graph, obj, '_data', ('relationship', 'targetLock', 'targetType'), cache, scalars=True)
     names = _read_dynamic_object_strings(graph, obj, '_data', ('shipName', 'shipID', 'faction'), cache)
@@ -195,8 +195,8 @@ def _contact_facts(focus: Focus) -> tuple[tuple[str, ...], tuple[str, ...]]:
     if number and not isinstance(number, dict):
         number = _read_dynamic_object_strings(graph, obj, '_data', ('high', 'low'), cache, scalars=True, obj_ref=number)
     halves = [(number or {}).get(half) for half in ('high', 'low')]
-    humans = getattr(cache, 'human_ships', ())
-    is_human = None not in halves and (halves[0] & 0xFFFFFFFF) << 32 | halves[1] & 0xFFFFFFFF in humans
+    number = None if None in halves else (halves[0] & 0xFFFFFFFF) << 32 | halves[1] & 0xFFFFFFFF
+    is_human = number is not None and number in getattr(cache, 'human_ships', ())
     has_bounty = type(bounty) in (int, float) and bounty > 0
     after = (
         _pick('플레이어', 'player') if is_human else '',
@@ -210,7 +210,7 @@ def _contact_facts(focus: Focus) -> tuple[tuple[str, ...], tuple[str, ...]]:
         (_pick('세력', 'Faction'), more.get('faction') or names.get('faction')),
         (_pick('등급', 'Rank'), _pick(*_COMBAT_RANKS[place]) if 0 <= place < len(_COMBAT_RANKS) else ''),
         (_pick('현상금', 'Bounty'), '' if bounty is None else f'{int(bounty):,} Cr' if has_bounty else _pick('기록 없음', 'No record')))
-    return tuple(text for text in after if text), tuple(f'{label}: {value}' for label, value in facts if value)
+    return tuple(text for text in after if text), tuple(f'{label}: {value}' for label, value in facts if value), number
 
 
 def _details_beside(focus: Focus) -> dict[str, str]:
@@ -228,12 +228,15 @@ def contact(focus: Focus, reading: Reading) -> None:
     # The row is spoken before the details are read.
     beside = dict(panel_details(focus.cache, ('contact', focus.node.get('address'), reading.texts), quick=dict, full=lambda: _details_beside(focus)))
     if focus.short_cls == 'TargetListRow':
-        after, facts = _contact_facts(focus)
+        after, facts, number = _contact_facts(focus)
+        if number is not None:  # the game sorts the list again and again, so the ship itself counts and not its place
+            reading.slot_id, reading.focused_index = number, None
         reading.lines = facts
         if beside.get('shipID') in facts:
             beside.pop('shipType', None)  # the row says it
             reading.lines = tuple(beside.values())
         reading.texts = (*reading.texts, *after)
     else:
+        reading.focused_index = None  # a button is no list
         reading.lines = tuple(beside.values())
     reading.lines = reading.lines or (_pick('더 읽을 내용 없음', 'Nothing more to read here'),)
