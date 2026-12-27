@@ -207,7 +207,6 @@ def _make_monitor_harness(*, last_status=None, last_ship=None):
             self._combat_read_seq = 0
             self._last_survival_snapshot = None
             self._last_survival_ns = 0
-            self._survival_read_seq = 0
 
         def has_active_ui_context(self) -> bool:
             return False

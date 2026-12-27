@@ -365,39 +365,49 @@ class SnapshotsMixin:
             return snap
         return None
 
-    def _request_fresh(self, name: str, timeout: float):
-        """Ask the collector worker for one new reading of ``name`` and wait for it. ``_serve_request`` is the other end."""
-        done = getattr(self, f'_{name}_done_event')
+    def _request_fresh(self, name: str, timeout: float, **wanted):
+        """Ask the collector worker for one new reading of ``name`` and wait for it. ``_serve_request`` is the other end.
+
+        A reading that was already under way does not count, because it was made before and maybe for something else. One caller at a time.
+        """
+        done, until = getattr(self, f'_{name}_done_event'), time.monotonic() + timeout
         with self._lock:
             thread = self._thread
             if (thread is None or not thread.is_alive() or self._cancel.is_set()
                     or (self._host_stop is not None and self._host_stop.is_set())):
                 return None
-            start_seq = getattr(self, f'_{name}_read_seq')
-            done.clear()
+            needed = self._fresh_turns.get(name, 0) + 1
+            self._fresh_wanted[name] = wanted
             getattr(self, f'_{name}_req_event').set()
             self._wake.set()
         if self._input_gate is not None:
             self._input_gate.wake_waiters()
-        if not done.wait(timeout):
-            return None
-        with self._lock:
-            return getattr(self, f'_last_{name}_snapshot') if getattr(self, f'_{name}_read_seq') > start_seq else None
+        while True:
+            with self._lock:
+                turn, answer = self._fresh_answers.get(name, (0, None))
+                if turn >= needed:
+                    return answer
+                done.clear()
+            if self._cancel.is_set() or not done.wait(max(0.0, until - time.monotonic())):
+                return None
 
     def request_survival_snapshot(self, *, timeout: float = 0.6):
         """Request one fresh SurvivalHudSnapshot on the single collector worker."""
         return self._request_fresh('survival', timeout)
 
-    def request_galaxy_map_snapshot(self, *, timeout: float = 1.5, **wanted):
-        """Request the Galaxy Map's camera, the stars within ``radius`` ``around`` a place, and ``systems`` by their address."""
-        self._galaxy_map_wanted = wanted
+    def request_galaxy_map_snapshot(self, *, timeout: float = 1.5):
+        """Request the Galaxy Map's camera and wait for it."""
         return self._request_fresh('galaxy_map', timeout)
 
-    def poll_galaxy_map(self):
-        """The last reading of the Galaxy Map, without waiting. Asks for a new one, which the next call gets."""
+    def poll_galaxy_map(self, **wanted):
+        """The last reading of the Galaxy Map, without waiting. Asks for a new one, which a later call gets.
+
+        ``wanted`` can be the stars within ``radius`` ``around`` a place, and ``systems`` by their address. The reading says when it was
+        made and around which place, so the caller can tell whether it is the one that was asked for.
+        """
         with self._lock:
-            if not self._galaxy_map_req_event.is_set():
-                self._galaxy_map_wanted = {}
+            if wanted or not self._galaxy_map_req_event.is_set():
+                self._fresh_wanted['galaxy_map'] = wanted
                 self._galaxy_map_req_event.set()
                 self._wake.set()
             return self._last_galaxy_map_snapshot

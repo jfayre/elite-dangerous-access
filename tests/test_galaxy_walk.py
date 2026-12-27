@@ -185,6 +185,109 @@ class Worker(unittest.TestCase):
         self.assertEqual(w.spoken, ['The stars of the map can not be read'])
 
 
+class _Provider(SnapshotsMixin, RequestPollingMixin):
+    """The real asking and answering, with a collector that needs ``delays`` seconds for each reading."""
+
+    def __init__(self, delays=(0.0,)):
+        self._lock, self._cancel, self._wake = threading.RLock(), threading.Event(), threading.Event()
+        self._host_stop = self._input_gate = self._context = self._last_galaxy_map_snapshot = None
+        self._galaxy_map_req_event, self._galaxy_map_done_event = threading.Event(), threading.Event()
+        self._fresh_wanted, self._fresh_turns, self._fresh_answers = {}, {}, {}
+        self.delays, self.readings, self.ship, self.fails = list(delays), 0, 1, False
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def _loop(self):
+        while not self._cancel.is_set():
+            if not self._serve_request('galaxy_map', self._read):
+                time.sleep(0.001)
+
+    def _read(self, _context, around=None, radius=0.0):
+        ship = self.ship
+        time.sleep(self.delays[min(self.readings, len(self.delays) - 1)])
+        self.readings += 1
+        if self.fails:
+            return None
+        stars = tuple(s for s in STARS if around is not None and math.dist(s.star_pos, around) <= radius)
+        return GalaxyMapSnapshot(captured_mono=time.monotonic(), camera=GalaxyMapCameraView(zoom=self.readings), ship_system=ship, around=around,
+                                 stars=stars, all_loaded=True, systems=STARS), 0
+
+    in_text_input = staticmethod(lambda: False)
+    focus_now = staticmethod(lambda: None)
+
+
+class AskAndAnswer(unittest.TestCase):
+    def start(self, *delays):
+        w = _Worker()
+        w.provider = _Provider(delays or (0.0,))
+        self.addCleanup(w.provider._cancel.set)
+        patch = mock.patch('elite_access.runtime.galaxy_walk_keys.UIProvider', _Provider)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return w
+
+    def run_until_said(self, w, number=1, seconds=3.0):
+        """Returns the longest time the worker was held up."""
+        end, longest = time.monotonic() + seconds, 0.0
+        while len(w.spoken) < number and time.monotonic() < end:
+            began = time.perf_counter()
+            w._answer_walk_keys()
+            longest = max(longest, time.perf_counter() - began)
+            time.sleep(0.005)
+        return longest
+
+    def test_a_slow_first_reading_neither_fails_nor_holds_up_the_worker(self):
+        w = self.start(0.6, 0.0)
+        began = time.perf_counter()
+        w._handle_walk_hotkey('walk_centre')
+        self.assertLess(max(time.perf_counter() - began, self.run_until_said(w)), 0.2)
+        self.assertEqual(w.spoken, ['Core, 6.3 light years from Home, class M, can refuel'])
+
+    def test_quick_presses_are_answered_one_after_the_other(self):
+        w = self.start(0.02)
+        for topic in ('walk_centre', 'walk_rim', 'walk_where'):
+            w._handle_walk_hotkey(topic)
+        self.run_until_said(w, 3)
+        self.assertEqual([s.split(',')[0] for s in w.spoken], ['Core', 'Home', 'Home'])
+
+    def test_a_reading_from_before_the_key_does_not_count(self):
+        w = self.start()
+        w._handle_walk_hotkey('walk_where')
+        self.run_until_said(w)
+        time.sleep(0.05)
+        w.provider.ship, w.spoken[:] = 4, []
+        time.sleep(0.05)
+        w._handle_walk_hotkey('walk_where')
+        self.assertEqual(w.spoken, [])
+        self.run_until_said(w)
+        self.assertTrue(w.spoken[0].startswith('Right, '))
+
+    def test_gives_up_once_and_forgets_the_other_keys(self):
+        w = self.start()
+        w.provider.fails = True
+        with mock.patch('elite_access.runtime.galaxy_walk_keys.KEY_PATIENCE_S', 0.1):
+            for topic in ('walk_up', 'walk_down'):
+                w._handle_walk_hotkey(topic)
+            self.run_until_said(w)
+            self.run_until_said(w, 2, seconds=0.2)
+        self.assertEqual(w.spoken, ['The stars of the map can not be read'])
+
+    def test_closing_the_map_drops_the_keys_that_wait(self):
+        w = self.start(0.05)
+        w._handle_walk_hotkey('walk_up')
+        w.states['navigation.gui_focus'] = 0
+        self.run_until_said(w, seconds=0.2)
+        self.assertEqual((w.spoken, w._walk_waiting), ([], []))
+
+    def test_a_reading_under_way_is_not_taken_for_the_one_asked_for(self):
+        w = self.start(0.1)
+        w.provider.poll_galaxy_map()
+        time.sleep(0.03)  # the first reading has begun
+        self.assertEqual(w.provider.request_galaxy_map_snapshot(timeout=1.0).camera.zoom, 2)
+        self.assertIsNone(w.provider.request_galaxy_map_snapshot(timeout=0.02))
+        self.assertEqual(w.provider.request_galaxy_map_snapshot(timeout=1.0).camera.zoom, 4)
+
+
 class WatchTheMap(unittest.TestCase):
     def setUp(self):
         self.w, self.now, self.pick, self.over = _Worker(), 0.0, 1, 1
@@ -192,7 +295,7 @@ class WatchTheMap(unittest.TestCase):
         self.w.provider = SimpleNamespace(
             in_text_input=lambda: False,
             focus_now=lambda: self.section and SimpleNamespace(section_name=self.section, control_name=self.at, description=self.results),
-            poll_galaxy_map=lambda: GalaxyMapSnapshot(
+            poll_galaxy_map=lambda **_: GalaxyMapSnapshot(
                 camera=GalaxyMapCameraView(hovered_system_address=self.over, selected_system_address=self.pick), systems=self.stars, ship_system=1))
         for name, value in (('UIProvider', SimpleNamespace), ('time', SimpleNamespace(monotonic=lambda: self.now, monotonic_ns=lambda: 0))):
             patch = mock.patch(f'elite_access.runtime.galaxy_walk_keys.{name}', value)

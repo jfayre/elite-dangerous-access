@@ -82,6 +82,7 @@ class StarIndex:
 
     def read(self, session: Any, system: int, slot: int, slab: int, ids: Iterable[int]) -> dict[int, tuple[IndexedStar, ...]]:
         """The stars of each cell that is loaded. ``keep`` them once the packet is known to be good."""
+        self._staged, self._staged_names = {}, None  # what a packet that failed has left
         ids = list(dict.fromkeys(ids))
         buckets, number = struct.unpack('<QQ', session.read(system + 0xB0, 16, slot, slab, system - slab + 0xC0))
         if not _is_plausible_user_ptr(buckets) or not 0 < number <= 1 << 22:

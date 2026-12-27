@@ -379,23 +379,27 @@ class RequestPollingMixin:
             self._combat_done_event.set()
             return True
         return (self._serve_request('survival', getattr(reader, 'read_survival_hud', None))
-                or self._serve_request('galaxy_map', getattr(reader, 'read_galaxy_map', None), getattr(self, '_galaxy_map_wanted', {})))
+                or self._serve_request('galaxy_map', getattr(reader, 'read_galaxy_map', None)))
 
-    def _serve_request(self, name: str, read, wanted: dict | None = None) -> bool:
-        """Do one reading that ``_request_fresh`` asked for. Returns whether there was one to do."""
+    def _serve_request(self, name: str, read) -> bool:
+        """Do one reading that ``_request_fresh`` or a poll asked for. Returns whether there was one to do."""
         asked = getattr(self, f'_{name}_req_event')
         if not asked.is_set():
             return False
-        asked.clear()
+        with self._lock:
+            asked.clear()
+            wanted = self._fresh_wanted.get(name, {})
+            turn = self._fresh_turns[name] = self._fresh_turns.get(name, 0) + 1
+        result = None
         if callable(read):
             try:
-                result = read(self._context, **(wanted or {}))
-                if result is not None:
-                    with self._lock:
-                        setattr(self, f'_last_{name}_snapshot', result[0])
-                        setattr(self, f'_last_{name}_ns', result[1])
-                        setattr(self, f'_{name}_read_seq', getattr(self, f'_{name}_read_seq') + 1)
+                result = read(self._context, **wanted)
             except Exception:
                 pass
+        with self._lock:
+            if result is not None:
+                setattr(self, f'_last_{name}_snapshot', result[0])
+                setattr(self, f'_last_{name}_ns', result[1])
+            self._fresh_answers[name] = (turn, result[0] if result is not None else None)
         getattr(self, f'_{name}_done_event').set()
         return True

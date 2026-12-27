@@ -52,10 +52,11 @@ OTHER_WAY = {'forward': 'backward', 'right': 'left', 'up': 'down'}
 class GalaxyFlight:
     """One flight at a time, on a thread of its own. The worker collects what there is to say with ``take_result``."""
 
-    def __init__(self, *, camera: Callable[[], Any], may_press: Callable[[], bool], menu: Callable[[], bool], press: Callable[[str, tuple[str, ...], float], bool],
+    def __init__(self, *, camera: Callable[[], Any], may_press: Callable[[], bool], menu: Callable[[], bool],
+                 on_map: Callable[[], bool], press: Callable[[str, tuple[str, ...], float, Callable[[], bool]], bool],
                  human: Callable[[], tuple[bool, int]], note: Callable[[dict], None] = lambda _d: None,
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
-        self._camera, self._may_press, self._menu, self._press, self._human = camera, may_press, menu, press, human
+        self._camera, self._may_press, self._menu, self._on_map, self._press, self._human = camera, may_press, menu, on_map, press, human
         self._note, self._clock, self._sleep = note, clock, sleep
         self._thread: threading.Thread | None = None
         self._result: str | None = None
@@ -108,9 +109,16 @@ class GalaxyFlight:
             return t('{name}에 도달하지 못함, {why}, {left:.1f}광년 남음', 'Did not reach {name}, {why}, {left:.1f} light years left',
                      name=name, why=why, left=self._left)
 
-    def _check(self) -> None:
+    def _player_acted(self) -> bool:
         held, last = self._human()
-        if held or last > self._began:
+        return held or last > self._began
+
+    def _let_go(self) -> bool:
+        """Asked many times while a key is down. The same key flies the ship, so it must not stay down when the map closes."""
+        return self._player_acted() or not self._on_map()
+
+    def _check(self) -> None:
+        if self._player_acted():
             raise Stopped(t('취소됨', 'cancelled'))
         if self._clock() > self._until:
             raise Stopped(t('시간이 너무 오래 걸림', 'it took too long'))
@@ -154,7 +162,7 @@ class GalaxyFlight:
             longest = LONGEST_PRESS_S if plane in speeds else FIRST_PRESS_S
             seconds = min(longest, max(SHORTEST_PRESS_S, SHARE * abs(away[axis]) / speeds.get(plane, FIRST_SPEED)))
             self._check()
-            if not self._press(key, modifiers, seconds):
+            if not self._press(key, modifiers, seconds, self._let_go):
                 raise Stopped(t('게임이 앞에 있지 않음', 'the game is not in front'))
             self._sleep(0.05)
             camera = self._look()

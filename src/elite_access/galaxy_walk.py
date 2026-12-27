@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .dashboard import SCOOPABLE_STAR_CLASSES
 from .i18n import pick, t
 
 Place = tuple[float, float, float]
@@ -20,7 +21,6 @@ OPPOSITE = {'centre': 'rim', 'rim': 'centre', 'right': 'left', 'left': 'right', 
 ALSO = 0.4  # our own choice: a second direction is worth a word from this share of the main one
 REACH_LY = 20.0  # our own choice, agreed 2026-12-26: a step is never longer
 MOST_STEPS = 500  # our own choice
-SCOOPABLE = frozenset('OBAFGKM')
 
 
 def direction_name(way: str) -> str:
@@ -44,7 +44,7 @@ def _joined(names: list[str]) -> str:
 def _star_type(star: Any) -> str:
     if not star.star_class:
         return ''
-    if star.star_class in SCOOPABLE:
+    if star.star_class in SCOOPABLE_STAR_CLASSES:
         return t('{c}형, 연료 보급 가능', 'class {c}, can refuel', c=star.star_class)
     return t('{c}형, 연료 보급 불가', 'class {c}, no fuel', c=star.star_class)
 
@@ -123,7 +123,7 @@ class GalaxyWalk:
             self.trail = [*self.trail, (left, way)][-MOST_STEPS:]
         self.at = star
         also = [w for w in ways(left.star_pos, star.star_pos) if w != way]
-        far = t('{here}에서 {far}', '{far} from {here}', here=left.star_system, far=_light_years(math.dist(left.star_pos, star.star_pos)))
+        far = t('{here}에서 {far}', '{far} from {here}', here=left.star_system, far=_distance_text(math.dist(left.star_pos, star.star_pos)))
         parts = [star.star_system, far, _star_type(star)]
         if back:
             parts.insert(1, pick('되돌아옴', 'back'))
@@ -141,7 +141,7 @@ class GalaxyWalk:
         if ship.system_address == self.at.system_address:
             return t('{here}. 내 함선 위치', '{here}. Your ship is here', here=here)
         return t('{here}. 내 함선은 {ship}, {far}, {ways}', '{here}. Your ship is at {ship}, {far}, {ways}', here=here, ship=ship.star_system,
-                 far=_light_years(math.dist(self.at.star_pos, ship.star_pos)),
+                 far=_distance_text(math.dist(self.at.star_pos, ship.star_pos)),
                  ways=_joined([direction_name(w) for w in ways(self.at.star_pos, ship.star_pos)]))
 
     def to_ship(self) -> str:
@@ -151,7 +151,7 @@ class GalaxyWalk:
         return self.where()
 
 
-def _light_years(distance: float) -> str:
+def _distance_text(distance: float) -> str:
     return t('{d:.1f}광년', '{d:.1f} light years', d=distance)
 
 

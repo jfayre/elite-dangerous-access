@@ -18,6 +18,8 @@ class Map:
         self.at, self.yaw, self.speed, self.catch, self.stars, self.glide = [0.0, 0.0, 0.0], yaw, speed, catch, stars, glide
         self.now, self.human, self.menu, self.typing, self.presses, self.left, self.meddle = 0.0, (False, 5), False, False, [], None, 0
 
+        self.open, self.event = True, None  # ``event`` happens 0.02 seconds into a press
+
     def camera(self):
         self.now += 0.02
         if self.left:
@@ -31,9 +33,13 @@ class Map:
         x, y, z = {'forward': (s, 0, c), 'backward': (-s, 0, -c), 'right': (c, 0, -s), 'left': (-c, 0, s), 'up': (0, 1, 0), 'down': (0, -1, 0)}[way]
         self.at = [self.at[0] + x * far, self.at[1] + y * far, self.at[2] + z * far]
 
-    def press(self, key, _modifiers, seconds):
-        assert not self.typing
+    def press(self, key, _modifiers, seconds, until):
+        assert not self.typing and not until()
         self.presses.append(key)
+        if self.event:
+            self.event()
+            seconds = 0.02 if until() else seconds
+        self.held = seconds
         self.now += seconds
         self.move(key, self.speed * seconds)
         self.left = (key, self.glide) if self.glide else None
@@ -45,8 +51,8 @@ class Map:
         self.now += seconds
 
     def go(self, star=STAR, keys=KEYS):
-        self.flight = GalaxyFlight(camera=self.camera, may_press=lambda: not self.typing, menu=lambda: self.menu, press=self.press, human=lambda: self.human,
-                                   clock=lambda: self.now, sleep=self.sleep)
+        self.flight = GalaxyFlight(camera=self.camera, may_press=lambda: not self.typing, menu=lambda: self.menu, on_map=lambda: self.open,
+                                   press=self.press, human=lambda: self.human, clock=lambda: self.now, sleep=self.sleep)
         return self.flight.run(star, keys)
 
 
@@ -84,6 +90,14 @@ class Flight(unittest.TestCase):
         game.meddle = 2
         self.assertTrue(game.go().startswith('Did not reach Sin, cancelled, '))
         self.assertEqual(len(game.presses), 2)
+
+    def test_lets_go_of_the_key_at_once_when_the_player_acts_or_the_map_closes(self):
+        for happens in ({'human': (True, 6)}, {'human': (False, 99)}, {'open': False, 'typing': True}):
+            with self.subTest(happens):
+                game = Map()
+                game.event = lambda: vars(game).update(happens)
+                self.assertTrue(game.go().startswith('Did not reach Sin, '))
+                self.assertEqual((len(game.presses), game.held), (1, 0.02))
 
     def test_says_what_went_wrong(self):
         self.assertTrue(Map(speed=0.0).go().startswith('Did not reach Sin, the map does not move, '))

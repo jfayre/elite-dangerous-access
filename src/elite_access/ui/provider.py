@@ -191,15 +191,16 @@ class UIProvider(
         self._last_combat_ns: int | None = None
         self._survival_req_event = threading.Event()
         self._survival_done_event = threading.Event()
-        self._survival_read_seq = 0
         self._last_survival_snapshot = None
         self._last_survival_ns: int | None = None
         self._galaxy_map_req_event = threading.Event()
         self._galaxy_map_done_event = threading.Event()
-        self._galaxy_map_read_seq = 0
-        self._galaxy_map_wanted: dict = {}
         self._last_galaxy_map_snapshot = None
         self._last_galaxy_map_ns: int | None = None
+        # For _request_fresh and _serve_request, by name: what the next reading is for, how many were begun, and the last answer.
+        self._fresh_wanted: dict[str, dict] = {}
+        self._fresh_turns: dict[str, int] = {}
+        self._fresh_answers: dict[str, tuple] = {}
         self._cs_monitor_enabled = False
         self._cs_monitor_callback = None
         self._cs_monitor_interval_s = 0.9

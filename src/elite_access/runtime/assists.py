@@ -64,7 +64,7 @@ class AssistsMixin:
             )])
         self.record('system', 'dashboard_ship_action', outcome)
 
-    def _send_align_key(self, key: str, modifiers: tuple[str, ...], seconds: float) -> bool:
+    def _send_align_key(self, key: str, modifiers: tuple[str, ...], seconds: float, until=None) -> bool:
         if self.stop.is_set() or not self.state['product_running']:
             return False
         owner_tid = getattr(self, '_owner_thread_id', None)
@@ -78,7 +78,7 @@ class AssistsMixin:
         if not isinstance(game, dict) or foreground_pid() != game.get('pid'):
             return False
         guard = InputGuard(game, self.stop)
-        guard.press(key, list(modifiers), seconds=seconds)
+        guard.press(key, list(modifiers), seconds=seconds, until=until)
         return True
 
     def _human_input_probe(self) -> tuple[bool, int]:

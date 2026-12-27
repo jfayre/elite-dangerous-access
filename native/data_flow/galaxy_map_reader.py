@@ -1,7 +1,6 @@
 """Pure read-only native Galaxy Map 3D camera, stars around a place, and naming reader."""
 from __future__ import annotations
 
-from dataclasses import replace
 import math
 import struct
 import time
@@ -211,30 +210,6 @@ def resolve_procedural_system_name(
         idx_zyx = box_x + (box_y << 7) + (box_z << 14)
         return f'{sec_name} {format_boxel_suffix(idx_zyx, lvl, n2)}', 'procedural'
     return '', 'unknown'
-
-
-def resolve_sector_name_at_pos(
-    gx: float,
-    gy: float,
-    gz: float,
-    phoneme_tables: dict[str, Any] | None,
-    regions: tuple[tuple[float, float, float, float, str, tuple[int, int, int]], ...],
-) -> str:
-    """Resolve the Galaxy Map sector or named region sphere containing galactic grid coords."""
-    best_reg: tuple[float, str] | None = None
-    for cx, cy, cz, rsq, rname, _ in regions:
-        if (gx - cx) ** 2 + (gy - cy) ** 2 + (gz - cz) ** 2 < rsq:
-            if best_reg is None or rsq < best_reg[0]:
-                best_reg = (rsq, rname)
-    if best_reg is not None:
-        return best_reg[1]
-    if phoneme_tables and math.isfinite(gx) and math.isfinite(gy) and math.isfinite(gz):
-        sx = max(0, min(127, int(math.floor(gx / 1280.0))))
-        sy = max(0, min(63, int(math.floor(gy / 1280.0))))
-        sz = max(0, min(127, int(math.floor(gz / 1280.0))))
-        sector_id = (sz << 14) | (sy << 7) | sx
-        return generate_sector_name_4d50e40(sector_id, phoneme_tables)
-    return ''
 
 
 class NativeGalaxyMapReader:
@@ -479,20 +454,13 @@ class NativeGalaxyMapReader:
     ) -> tuple[GalaxyMapCameraView, tuple[float, float, float]]:
         os_c, sl_c = self._pool_anchor(mb, build_id, 'GalaxyMapCamera', cam_inst)
         cbuf = session.read(cam_inst, 0x460, os_c, sl_c, (cam_inst - sl_c) + 0x4C0)
-        pitch_rad, yaw_rad, zoom = struct.unpack_from('<f 12x f 12x f', cbuf, 0xE0)
+        yaw_rad, zoom = struct.unpack_from('<f 12x f', cbuf, 0xF0)
         piv_g = struct.unpack_from('<fff', cbuf, 0x150)
-        if not (math.isfinite(pitch_rad) and math.isfinite(yaw_rad) and math.isfinite(zoom)):
+        if not (math.isfinite(yaw_rad) and math.isfinite(zoom)):
             raise ValueError('non_finite_camera_params')
         if not all(math.isfinite(c) for c in piv_g):
             raise ValueError('non_finite_camera_pivot')
-        right_v = struct.unpack_from('<fff', cbuf, 0x160)
-        up_v = struct.unpack_from('<fff', cbuf, 0x170)
-        fwd_v = struct.unpack_from('<fff', cbuf, 0x180)
-        eye_g = struct.unpack_from('<fff', cbuf, 0x190)
-        fwd_xz = (math.sin(yaw_rad), 0.0, math.cos(yaw_rad))
-
         piv_sol = decode_route_star_pos(*piv_g) or (0.0, 0.0, 0.0)
-        eye_sol = decode_route_star_pos(*eye_g) or (0.0, 0.0, 0.0)
 
         hovered_addr: int | None = None
         selected_addr: int | None = None
@@ -514,15 +482,9 @@ class NativeGalaxyMapReader:
                 pass
 
         cam_view = GalaxyMapCameraView(
-            pitch_deg=math.degrees(pitch_rad),
             yaw_deg=math.degrees(yaw_rad),
             zoom=float(zoom),
             pivot_pos=piv_sol,
-            eye_pos=eye_sol,
-            right_vec=(float(right_v[0]), float(right_v[1]), float(right_v[2])),
-            up_vec=(float(up_v[0]), float(up_v[1]), float(up_v[2])),
-            forward_vec=(float(fwd_v[0]), float(fwd_v[1]), float(fwd_v[2])),
-            forward_xz=fwd_xz,
             hovered_system_address=hovered_addr,
             selected_system_address=selected_addr,
         )
@@ -629,10 +591,6 @@ class NativeGalaxyMapReader:
                     staged['custom_names'] = loaded_custom
                     staged['regions_center'] = piv_g
 
-        cam_sector = resolve_sector_name_at_pos(piv_g[0], piv_g[1], piv_g[2], phoneme_tables, regions)
-        if cam_sector:
-            cam_view = replace(cam_view, camera_sector=cam_sector)
-
         ship_system = self._ship_system(session, mb, bid, active.get('StellarForgeLiveManager'))
         asked = {a for a in (*systems, cam_view.hovered_system_address, cam_view.selected_system_address, ship_system) if a}
         near_ids = cells_around(around, radius) if around is not None else []
@@ -669,7 +627,11 @@ class NativeGalaxyMapReader:
         if not is_galaxy_map_build_supported(bid):
             return None
 
-        for _ in range(max(1, int(max_attempts))):
+        attempts = max(1, int(max_attempts))
+        for attempt in range(attempts):
+            # One failure is common while the map moves. After more, the game may have moved what is kept, and the old places would always fail.
+            if 0 < attempt == attempts - 1:
+                self._index.invalidate()
             packet_open = False
             try:
                 session.begin(max_commands=4096, max_elapsed_ms=2500, fast=True)

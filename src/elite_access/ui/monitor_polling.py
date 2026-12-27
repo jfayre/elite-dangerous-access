@@ -296,7 +296,6 @@ class MonitorPollingMixin:
                                 with self._lock:
                                     self._last_survival_snapshot = ssnap
                                     self._last_survival_ns = sns
-                                    self._survival_read_seq += 1
                         except Exception:
                             pass
                     if (csnap is not None or ssnap is not None) and callable(cs_monitor_cb):

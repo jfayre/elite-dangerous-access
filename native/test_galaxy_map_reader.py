@@ -18,7 +18,6 @@ from native.data_flow.galaxy_map_reader import (
     generate_word_4d51360,
     is_galaxy_map_build_supported,
     resolve_procedural_system_name,
-    resolve_sector_name_at_pos,
     unpack_star_record_pos,
     wang_hash_u64,
 )
@@ -162,8 +161,6 @@ class GalaxyMapMathAndNamingTests(unittest.TestCase):
         self.assertEqual(pg_tag, 'procedural')
         self.assertEqual(format_boxel_suffix(0, 0, 2), 'AA-A a2')
         self.assertTrue(pg_name.endswith('-2'))
-        self.assertEqual(resolve_sector_name_at_pos(gx, gy, gz, tables, regions), 'Core Sys Sector')
-        self.assertTrue(resolve_sector_name_at_pos(gx + 1000.0, gy, gz, tables, regions).startswith('Wrego'))
 
 
 class NativeGalaxyMapReaderIntegrationTests(unittest.TestCase):
@@ -338,10 +335,8 @@ class NativeGalaxyMapReaderIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(snap)
         assert snap is not None
         self.assertAlmostEqual(snap.camera.yaw_deg, 30.0, places=2)
-        self.assertAlmostEqual(snap.camera.pitch_deg, 45.0, places=2)
         self.assertEqual(snap.camera.zoom, 25.0)
         self.assertAlmostEqual(snap.camera.pivot_pos[0], -10.0, places=3)
-        self.assertTrue(snap.camera.camera_sector.startswith('Wrego'))
 
         # Only the real star that is near, and it says that the rest of the space around was not there to read.
         self.assertEqual([(s.star_system, s.name_source, s.star_class) for s in snap.stars], [('WISE J004945', 'catalog', 'T')])
@@ -397,6 +392,31 @@ class NativeGalaxyMapReaderIntegrationTests(unittest.TestCase):
         first, second = (reader.read_galaxy_map(_FakeGalMapSession(mem), game, systems=(*ASKED, 0x123456789B)) for _ in range(2))
         self.assertEqual(first.systems, second.systems)
         self.assertEqual(len(first.systems), 3)
+
+    def test_reads_a_cell_again_that_the_game_unloaded_and_loaded_elsewhere(self) -> None:
+        # The list of the cell keeps its place and length, but the star record is somewhere else. What was kept must not fail for good.
+        from native.menu_watch_probe import PacketAnchorChanged
+
+        class Checked(_FakeGalMapSession):
+            """Refuses a pointer that has changed, as the collector does."""
+
+            def read(self, address, size, owner_slot, expected_owner, span):
+                if self.packet_id is None:
+                    raise ValueError('watch_read_invalid')
+                if struct.unpack('<Q', self._mem.read_bytes(owner_slot, 8))[0] != expected_owner:
+                    self.packet_id = None
+                    raise PacketAnchorChanged(1)
+                return super().read(address, size, owner_slot, expected_owner, span)
+
+        mem, _ = self._build_synthetic_galaxy_map()
+        reader, game = NativeGalaxyMapReader(), {'pid': 100, 'creation': '1', 'build_id': BUILD_ID}
+        first = reader.read_galaxy_map(Checked(mem), game, systems=ASKED)
+        old, new = 0x177223E0440, 0x177223F0000
+        mem.alloc(new, 0x60)
+        mem.write(new, mem.read_bytes(old, 0x60))
+        mem.write(0x17730001800, struct.pack('<Q', new))
+        mem.write(old, b'\xdd' * 0x60)
+        self.assertEqual(reader.read_galaxy_map(Checked(mem), game, systems=ASKED).systems, first.systems)
 
     def test_a_cell_that_is_not_what_its_entry_says_gives_no_answer(self) -> None:
         mem, _ = self._build_synthetic_galaxy_map()
