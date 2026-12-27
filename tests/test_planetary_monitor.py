@@ -439,6 +439,22 @@ class PlanetaryFlightMonitorTests(unittest.TestCase):
             r3 = mon.update(danger_snap, body_name='Achenar 3', altitude_m=120.0, landing_gear=True, now_mono=6.0)
             self.assertTrue(any(k == 'planet:rate_of_descent' and 'Excessive descent rate' in txt for txt, _, k in r3.alerts))
 
+    def test_a_glide_to_the_planet_itself_ends_without_a_distance_or_docking(self):
+        mon, hud = PlanetaryFlightMonitor(), _hud(cruise_dist='5.41Mm', speed='200m/s')
+        with use_language('en'):
+            mon.update(_orb(pitch=-10.0), body_name='Matet 3', altitude_m=6_900.0, glide_mode=True, hud_snap=hud, planet_is_goal=True, now_mono=0.0)
+            said = [a[0] for a in mon.update(
+                _orb(pitch=0.0), body_name='Matet 3', altitude_m=6_800.0, hud_snap=hud, planet_is_goal=True, now_mono=1.0).alerts]
+        self.assertEqual(said, ['Glide complete, nose level, press X to stop'])
+
+    def test_climbing_away_from_the_planet_that_is_still_the_destination_keeps_its_warning(self):
+        for before, now, warned in ((25_900.0, 25_400.0, False), (25_400.0, 25_900.0, True)):
+            mon = PlanetaryFlightMonitor()
+            with self.subTest(now=now), use_language('en'):
+                mon.update(_orb(pitch=-14.0), body_name='Matet 3', altitude_m=before, supercruise=True, planet_is_goal=True, now_mono=0.0)
+                said = mon.update(_orb(pitch=-14.0), body_name='Matet 3', altitude_m=now, supercruise=True, planet_is_goal=True, now_mono=1.0).alerts
+                self.assertEqual(any('Keep pitching up' in a[0] for a in said), warned, said)
+
     def test_rate_of_descent_suppresses_hover_gentle_descent_and_climb_but_fires_on_plummet_ko_en(self):
         from types import SimpleNamespace
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import time
 
+from ..destination import is_the_planet
 from ..flight_monitor import parse_normal_space_speed_ms
 from ..fuel_estimate import format_fuel_runtime
 from ..horizon_beacon import HorizonAudioBeacon
@@ -449,6 +450,7 @@ class FlightMonitorsMixin:
         destination_in_view = getattr(self, '_planet_stage', None) not in (None, 'around', 'away')
         planet_id = getattr(self, '_planet_here_id', None)
         destination_here = planet_id is not None and planet_id == getattr(self, '_status_dest_body_id', None)
+        planet_is_goal = is_the_planet(body_name, _val('navigation.destination'))
         latest_by_key: dict[str, tuple[str, int, str]] = {}
         planet_alerts: list[tuple[str, int, str]] = []
         fire_terrain_chime = False
@@ -498,6 +500,7 @@ class FlightMonitorsMixin:
                 guided_stage=guided_stage,
                 destination_in_view=destination_in_view,
                 destination_here=destination_here,
+                planet_is_goal=planet_is_goal,
                 verbosity=verbosity,
             )
             self._orbital_hold_level = cue_res.hold_level
@@ -524,6 +527,7 @@ class FlightMonitorsMixin:
                 guided_stage=guided_stage,
                 destination_in_view=destination_in_view,
                 destination_here=destination_here,
+                planet_is_goal=planet_is_goal,
                 verbosity=verbosity,
             )
             self._orbital_hold_level = cue_res.hold_level

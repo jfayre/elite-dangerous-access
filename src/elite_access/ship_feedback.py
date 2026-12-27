@@ -280,7 +280,7 @@ class ShipOperationFeedback:
         alt_e = self.engine.read_state('position.altitude')
         in_planetary_descent = alt_e.status == 'current' and isinstance(alt_e.value, (int, float))
         if _STATION_DEST_RE.search(dest):
-            if btype == 'Planet' and in_glide:
+            if btype == 'Planet' and (in_glide or in_planetary_descent):  # the glide flag can come a moment later
                 return False
             return True
         if btype == 'Planet' and not in_glide and not in_planetary_descent:

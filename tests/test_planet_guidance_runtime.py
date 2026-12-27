@@ -49,6 +49,21 @@ def _worker(*, beacon=True):
     return rt, beacon_calls
 
 
+class Descent(Flight):
+    """A ship that holds one angle on the way down to a planet. Its destination is the planet, so the compass points to the centre."""
+
+    def __init__(self, radius, height, nose_down_deg):
+        super().__init__(radius, height, 0.0, nose_down_deg=nose_down_deg)
+        self.port, self.angle = (0.0, 0.0, 0.0), math.radians(nose_down_deg)
+
+    def step(self, dt=0.25):
+        height = self.height - max(2_500.0, self.height / 12.0) * math.sin(self.angle) * dt
+        self.pos, self.time = (0.0, 0.0, self.radius + height), self.time + dt
+
+
+MATET_3 = 5_404_913.0
+
+
 class PlanetGuidanceRuntimeTests(unittest.TestCase):
     def _look(self, rt, flight, clock):
         """Hand one moment of the flight to every part that has a say near a planet."""
@@ -96,6 +111,30 @@ class PlanetGuidanceRuntimeTests(unittest.TestCase):
                     for gone in ('blocking', 'detour', 'Path clear', 'behind the planet', 'too steep', 'hold level', 'receding'):
                         self.assertNotIn(gone, text)
                 self.assertGreater(len(calls), 50)
+
+    def _down_to_matet_3(self, *, known=True, nose_down=25.0):
+        """The descent of 2026-12-26 from 2.5 megameters. ``known`` is whether the status names the planet and the destination."""
+        rt, _calls = _worker()
+        rt._status_planet_radius_m, rt._recent_destination_name = MATET_3, lambda: 'Matet 3'
+        rt.hud.cruise_name = 'Matet 3'
+        if known:
+            rt.vals['location.body'] = rt.vals['navigation.destination'] = 'Matet 3'
+            rt._status_dest_body_id = 11
+        flight, base = Descent(MATET_3, 2_500_000.0, nose_down), time.monotonic()
+        with use_language('en'), unittest.mock.patch('time.monotonic', lambda: base + flight.time):
+            while flight.height > 26_000.0 and flight.time < 400.0:
+                flight.step(0.25)
+                if round(flight.time * 4) % 2 == 0:
+                    self._look(rt, flight, base)
+        return rt
+
+    def test_a_planet_that_is_the_destination_is_never_in_the_way(self):
+        wrong = ('blocking', 'around the planet', 'Path clear', 'behind the planet', 'Keep pitching up', 'hold level')
+        for nose_down in (15.0, 25.0, 45.0):
+            with self.subTest(nose_down=nose_down):
+                said = self._down_to_matet_3(nose_down=nose_down).said
+                self.assertEqual([s for s in said if any(w in s for w in wrong)], [], said)
+        self.assertTrue(any(w in s for s in self._down_to_matet_3(known=False).said for w in wrong))  # what the owner heard
 
     def test_nothing_warns_of_the_planet_while_the_flags_still_say_supercruise(self):
         """The ship has begun to glide, but the status flags follow seconds later (the owner's first landing)."""

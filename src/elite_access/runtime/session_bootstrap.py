@@ -14,6 +14,7 @@ from ..accessibility import AccessibilityEngine
 from ..assistive_controls import AssistiveController
 from ..dashboard import ShipDashboard
 from ..dashboard_input import DashboardKeyGate
+from ..destination import is_cleared, read_status_place
 from ..desktop import Desktop, DesktopCancelled, is_live_horizons_product
 from ..eddn_contributor import EddnContributor
 from ..environment import discover_install, journal_directory, read_bindings
@@ -518,7 +519,8 @@ class SessionBootstrapMixin:
         return True
 
     def _native_status_enrichment(self) -> dict[str, object] | None:
-        """Enrich native RAM Status payloads with live Destination and BodyName from RAM hubs."""
+        """Add the destination and the planet to the status from memory, which lacks them. The hubs had neither in the ten sessions
+        checked on 2026-12-26, so the game's own Status.json gives what they do not."""
         extra: dict[str, object] = {}
         ship_snap = self._latest_ship_state_snapshot()
         df_snap = self._latest_data_flow_snapshot()
@@ -552,12 +554,17 @@ class SessionBootstrapMixin:
                 elif raw_bid <= 511:
                     dest['Body'] = raw_bid
             extra['Destination'] = dest
+        _readable, file_destination, file_body = read_status_place(self)
+        if not dest_name and file_destination is not None and not is_cleared(nav_t):
+            extra['Destination'] = file_destination
 
         body_name = ''
         if loc is not None:
             raw_bn = getattr(loc, 'body_name', '')
             if isinstance(raw_bn, str) and raw_bn.strip():
                 body_name = raw_bn.strip()
+        if not body_name:
+            body_name = file_body or ''
         if not body_name:
             orb_bn = getattr(self, '_last_orbital_body_name', None)
             if isinstance(orb_bn, str) and orb_bn.strip():

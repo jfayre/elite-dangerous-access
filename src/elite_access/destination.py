@@ -48,7 +48,7 @@ def _is_locked(nav_target: Any) -> bool:
     return type(locked_id) is int and locked_id >= 0
 
 
-def _is_cleared(nav_target: Any) -> bool:
+def is_cleared(nav_target: Any) -> bool:
     """True when game memory lists this system's targets and none of them is locked."""
     count = getattr(nav_target, 'system_target_count', 0)
     return (type(count) is int and count > 0 and not _is_locked(nav_target)
@@ -59,7 +59,7 @@ def resolve_destination(
     nav_target: Any, status_destination: Any, nav_route: Any, current_system: str | None,
 ) -> Destination | None:
     """Name the locked destination, using the official files when game memory gives only its address."""
-    if _is_cleared(nav_target):
+    if is_cleared(nav_target):
         return None  # Status.json can still hold the destination that was just cleared.
     status = status_destination if isinstance(status_destination, dict) else {}
     name, system = '', None
@@ -85,34 +85,48 @@ def resolve_destination(
     return Destination(name) if name else None
 
 
-def _read_status_destination(worker: Any) -> tuple[bool, dict | None]:
-    """Return whether Status.json could be read, and its Destination. An unchanged file is not read again."""
+def read_status_place(worker: Any) -> tuple[bool, dict | None, str | None]:
+    """Whether Status.json could be read, its Destination, and the planet the ship is at. An unchanged file is not read again."""
     path = getattr(worker, '_status_json_path', None)
     if path is None:
-        return False, None
+        return False, None, None
     try:
         stat = Path(path).stat()
         key = (str(path), stat.st_mtime_ns, stat.st_size)
         cached = getattr(worker, '_status_destination_cache', None)
         if cached is not None and cached[0] == key:
-            return True, cached[1]
+            return True, *cached[1]
         raw = Path(path).read_bytes()
         data = json.loads(raw.decode('utf-8-sig')) if 0 < len(raw) <= _MAX_STATUS_BYTES else None
     except (OSError, ValueError):
-        return False, None
+        return False, None, None
     if not isinstance(data, dict):
-        return False, None
+        return False, None, None
     destination = data.get('Destination')
     destination = destination if isinstance(destination, dict) else None
-    worker._status_destination_cache = (key, destination)
-    return True, destination
+    place = destination, _text(data.get('BodyName')) or None
+    worker._status_destination_cache = (key, place)
+    return True, *place
+
+
+def same_place(approach_id: Any, destination_id: Any, body_name: Any, destination_name: Any) -> bool:
+    """Whether the destination is the planet the ship is at, or a place on it. A port on the ground has the planet's number."""
+    if approach_id is not None and destination_id is not None and approach_id == destination_id:
+        return True
+    return is_the_planet(body_name, destination_name)
+
+
+def is_the_planet(body_name: Any, destination_name: Any) -> bool:
+    """Whether the planet the ship is at is itself the destination. The distance is then the one to its centre."""
+    here, there = _text(body_name), _text(destination_name)
+    return bool(here) and here.casefold() == there.casefold()
 
 
 def current_destination(worker: Any) -> tuple[Destination | None, bool]:
     """Return the worker's destination, and whether None really means that there is none."""
     ship = worker._latest_ship_state_snapshot()
     nav_target = getattr(ship, 'nav_target', None) if ship is not None else None
-    readable, status = _read_status_destination(worker)
+    readable, status, _body = read_status_place(worker)
     snapshot = getattr(getattr(worker, 'engine', None), 'companion_snapshot', None)
     route = snapshot('NavRoute') if callable(snapshot) else None
     system = worker._read_valid_state('location.system')

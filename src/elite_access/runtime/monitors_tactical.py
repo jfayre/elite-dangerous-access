@@ -9,6 +9,7 @@ import time
 from ..accessibility import AccessibilityEngine
 from ..combat_arbiter import detect_defense_modules, evaluate_combat_range, hit_strength, resolve_firing_cone_deg
 from ..combat_tactical_monitor import _parse_pct
+from ..destination import same_place
 from ..flight_monitor import parse_normal_space_speed_ms
 from ..proximity_beacon import ProximityAudioBeacon
 from ..scoop_target_filter import (
@@ -227,15 +228,7 @@ class TacticalMonitorsMixin:
         )
         approach_bid = getattr(self, '_current_approach_body_id', None)
         dest_bid = getattr(self, '_status_dest_body_id', None)
-        same_body_dest = bool(
-            (approach_bid is not None and dest_bid is not None and approach_bid == dest_bid)
-            or (
-                isinstance(body_name_now, str)
-                and isinstance(dest_name_now, str)
-                and body_name_now.strip()
-                and dest_name_now.strip().casefold() == body_name_now.strip().casefold()
-            )
-        )
+        same_body_dest = same_place(approach_bid, dest_bid, body_name_now, dest_name_now)
         landing_approach_now = bool(near_planet_now and (glide_now or same_body_dest))
         gui_focus_now = _val('navigation.gui_focus')
         dash_open_now = bool(self.dashboard_gate is not None and self.dashboard_gate.is_open)

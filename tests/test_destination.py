@@ -10,10 +10,11 @@ from unittest.mock import patch
 
 from elite_access.combat_survival_monitor import CombatSurvivalMonitor
 from elite_access.destination import (
-    Destination, build_destination_readout, current_destination, format_destination_readout, resolve_destination,
+    Destination, build_destination_readout, current_destination, format_destination_readout, resolve_destination, same_place,
 )
 from elite_access.i18n import use_language
 from elite_access.runtime.radar_compass import RadarCompassMixin
+from elite_access.runtime.session_bootstrap import SessionBootstrapMixin
 from native.scaleform.models import HudTelemetrySnapshot
 
 ORNA, OTEGINE, SHARUR = 22962505665400, 5370319620984, 1733187048154
@@ -176,6 +177,33 @@ class WorkerDestinationTests(unittest.TestCase):
             with self.subTest(lang=lang), use_language(lang):
                 text = CombatSurvivalMonitor().format_combat_summary(hud_snap=STATION_TARGETED, hardpoints=False)
                 self.assertTrue(text.startswith('Fuzong Base, 5.97km'), text)
+
+
+class StatusFromMemory(unittest.TestCase):
+    """The status from memory had no destination and no planet, so the mod led around the planet the owner flew to (2026-12-26)."""
+
+    def _extra(self, status, nav=None):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Status.json'
+            path.write_text(json.dumps({'event': 'Status', **status}), encoding='utf-8')
+            worker = SimpleNamespace(
+                _status_json_path=path, _latest_ship_state_snapshot=lambda: SimpleNamespace(nav_target=nav), _latest_data_flow_snapshot=lambda: None)
+            return SessionBootstrapMixin._native_status_enrichment(worker)
+
+    def test_the_games_own_file_fills_in_what_memory_lacks(self):
+        place = {'Destination': {'System': 2870246057401, 'Body': 11, 'Name': 'Matet 3'}, 'BodyName': 'Matet 3'}
+        self.assertEqual(self._extra(place), place)
+        self.assertIsNone(self._extra({}))
+
+    def test_a_destination_that_was_just_cleared_does_not_come_back(self):
+        old = {'Destination': {'System': OTEGINE, 'Body': 27, 'Name': 'Aldrich Station'}}
+        self.assertIsNone(self._extra(old, _nav(address=0, locked=-1)))
+
+    def test_a_port_and_the_planet_itself_are_the_same_place(self):
+        self.assertTrue(same_place(8, 8, 'Dromi 3 a', 'Aitkins Hub'))
+        self.assertTrue(same_place(None, None, 'Matet 3', ' matet 3'))
+        self.assertFalse(same_place(11, 12, 'Matet 3', 'Coelho Station'))
+        self.assertFalse(same_place(None, None, None, None))
 
 
 if __name__ == '__main__':

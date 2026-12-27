@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any
 
+from ..destination import same_place
 from ..enhanced_beacon import (
     ColliderSoundscapeEngine,
     GuidedBeaconSolution,
@@ -756,13 +757,7 @@ class EnhancedBeaconSyncMixin:
         if not dest_name_now and nav_target is not None and getattr(nav_target, 'target_name', ''):
             dest_name_now = nav_target.target_name
         same_body_dest = bool(
-            (approach_bid is not None and dest_bid is not None and approach_bid == dest_bid)
-            or (
-                isinstance(body_name_now, str)
-                and isinstance(dest_name_now, str)
-                and body_name_now.strip()
-                and dest_name_now.strip().casefold() == body_name_now.strip().casefold()
-            )
+            same_place(approach_bid, dest_bid, body_name_now, dest_name_now)
             or (
                 nav_target is not None
                 and getattr(nav_target, 'target_type_name', '') in ('planet', 'surface_or_signal')

@@ -127,6 +127,7 @@ def steep_limit_deg(snap: Any | None, *, guided: bool) -> float:
 
 def glide_complete_text(
     distance: str, distance_km: float | None, *, port: str | None, pitch_deg: float | None, inverted: bool, throttle: float | None,
+    docking: bool = True,
 ) -> str:
     """Where the ship is when the glide is over. "Press X" only comes when it is close and still under power."""
     parts = [pick('글라이드 완료', 'Glide complete')]
@@ -145,8 +146,9 @@ def glide_complete_text(
     else:
         if throttle is None or abs(throttle) > 0.02:
             parts.append(pick('X로 정지', 'press X to stop'))
-        parts.append(pick('도킹 요청 가능', 'you can request docking') if distance_km is not None
-                     else pick('7.5킬로미터 이내에서 도킹 요청', 'docking request within 7.5 kilometers'))
+        if docking:  # nobody docks when the planet itself is the destination
+            parts.append(pick('도킹 요청 가능', 'you can request docking') if distance_km is not None
+                         else pick('7.5킬로미터 이내에서 도킹 요청', 'docking request within 7.5 kilometers'))
     return ', '.join(parts)
 
 
@@ -267,6 +269,7 @@ class PlanetaryFlightMonitor:
         guided_stage: str | None = None,
         destination_in_view: bool = False,
         destination_here: bool = False,
+        planet_is_goal: bool = False,
         hud_snap: Any | None = None,
         compass_snap: Any | None = None,
         verbosity: str = 'normal',
@@ -330,7 +333,8 @@ class PlanetaryFlightMonitor:
         if hud_snap is not None:
             raw_dist = getattr(hud_snap, 'cruise_distance', None) or getattr(hud_snap, 'target_distance', None)
             speed_ms = parse_normal_speed_ms(getattr(hud_snap, 'speed_text', None))
-        target_dist_km = parse_distance_km(raw_dist) if raw_dist else None
+        # The distance to a planet is the one to its centre, which says nothing about the way down.
+        target_dist_km = parse_distance_km(raw_dist) if raw_dist and not planet_is_goal else None
 
         compass_in_front = None
         compass_el = None
@@ -536,7 +540,8 @@ class PlanetaryFlightMonitor:
                         t('이탈선에 가까움, {line}', 'Close to the drop line, {line}', line=line_height_text(drop_line)),
                         WARNING, 'planet:near_drop_line'))
                 # Climbing out from planet: warn if leveling off too early, below or little above the drop line
-                if (far_target and not glide_ahead and guided_stage != 'descend' and alt_m < drop_line + 5_000.0 and pitch_deg is not None and pitch_deg < 15.0
+                going_down = planet_is_goal and prev_alt is not None and alt_m < prev_alt  # that is what the pilot came for
+                if (far_target and not glide_ahead and not going_down and guided_stage != 'descend' and alt_m < drop_line + 5_000.0 and pitch_deg is not None and pitch_deg < 15.0
                         and (now - self._last_low_oc_warn_at) >= 12.0):
                     self._last_low_oc_warn_at = now
                     alt_km = max(1, int(round(alt_m / 1000.0)))
@@ -701,7 +706,7 @@ class PlanetaryFlightMonitor:
             if target_dist_km is None or target_dist_km <= 30.0:
                 msg = glide_complete_text(
                     dist_txt or '', target_dist_km, port=getattr(hud_snap, 'cruise_name', None), pitch_deg=pitch_deg,
-                    inverted=is_inverted, throttle=getattr(hud_snap, 'throttle_desired', None))
+                    inverted=is_inverted, throttle=getattr(hud_snap, 'throttle_desired', None), docking=not planet_is_goal)
                 alerts.append((msg, FOCUS + 10, 'planet:glide_complete'))
             else:
                 alerts.append((
