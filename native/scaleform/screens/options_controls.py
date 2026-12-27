@@ -84,20 +84,6 @@ def _collect_option_keybind_buttons(
     return None
 
 
-def _classify_option_value_slot(
-    graph: DiscoveryPacket,
-    slot_node: dict,
-    cache: UISessionCache | None,
-    *,
-    depth: int = 0,
-) -> str:
-    """Classify a child inside OptionItemRenderer.valuesContainer as 'keybind_button', 'non_keybind', or 'other'."""
-    btns = _collect_option_keybind_buttons(graph, slot_node, cache, depth=depth)
-    if btns is None:
-        return 'non_keybind'
-    return 'keybind_button' if btns else 'other'
-
-
 def _option_keybind_slots(
     graph: DiscoveryPacket,
     node: dict,
@@ -301,4 +287,3 @@ def options(focus: Focus, reading: Reading) -> None:
             reading.description = _merge_desc(reading.description, rparts)
         reading.texts = tuple(merged)
         return
-

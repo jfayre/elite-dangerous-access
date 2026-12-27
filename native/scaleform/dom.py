@@ -395,21 +395,6 @@ def _find_icon_labels(
     return None, generic_candidate
 
 
-def _find_icon_label(
-    graph: DiscoveryPacket,
-    node: dict,
-    cache: UISessionCache | None,
-    *,
-    max_nodes: int = 24,
-    exact_only: bool = False,
-) -> str | None:
-    """Resolve an icon-only button's label from its embedded *Icon Flash asset class."""
-    exact, generic = _find_icon_labels(graph, node, cache, max_nodes=max_nodes)
-    if exact is not None:
-        return exact
-    return None if exact_only else generic
-
-
 def _find_descendant_visible(graph: DiscoveryPacket, node: dict, target_name: str, *, max_nodes: int = 24) -> bool | None:
     queue = [node]
     seen: set[int] = set()

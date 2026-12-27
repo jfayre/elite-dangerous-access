@@ -213,16 +213,6 @@ def _peek_ship_services_status(
     return unnamed[-2], unnamed[-1]
 
 
-def _peek_ship_services_heading(
-    graph: DiscoveryPacket,
-    ancestors: tuple[tuple[dict, str | None], ...],
-    cache: UISessionCache | None = None,
-) -> str | None:
-    """Resolve hovered Ship Services icon label from enclosing shipStatusContainer or StatusPanel."""
-    heading, _notice = _peek_ship_services_status(graph, ancestors, cache)
-    return heading
-
-
 def station_contact(focus: Focus, reading: Reading) -> None:
     """Extract StationContactApp headers, tabToolTip, ShipRepair, Refuel, Restock, Cartographics, Authority, SAR."""
     graph, node, short_cls, ancestors, cache = focus.graph, focus.node, focus.short_cls, focus.ancestors, focus.cache
