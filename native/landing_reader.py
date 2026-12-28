@@ -25,7 +25,7 @@ from elite_access.vectors import Vec3, dot
 from native.component_lists import Row, entries, packet
 from native.ground_reader import BUILD, KNOWN_GROUND_PLACES_BY_BUILD, GridReader, is_direction, read_stand
 from native.sensor_transforms import _finite_vec3
-from native.solid_things import KNOWN_SOLID_PLACES_BY_BUILD, read_solids
+from native.solid_things import KNOWN_SOLID_PLACES_BY_BUILD, read_solids, without_ground
 
 KNOWN_LANDING_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
@@ -63,8 +63,7 @@ class LandingReader(GridReader):
         solids = read_solids(session, known, {own})
         if solids is None:
             return None
-        ground = {s.owner for s in solids if math.dist(s.low, s.high) > LARGEST_THING_M}
-        found = {(s.low, s.high) for s in solids if s.owner and s.owner != own and s.owner not in ground}
+        found = {(s.low, s.high) for s in without_ground(solids, own, LARGEST_THING_M)}
         return tuple(Rock(tuple((a + b) / 2.0 for a, b in zip(low, high)), sum(b - a for a, b in zip(low, high)) / 6.0) for low, high in found
                      if all(b >= a for a, b in zip(low, high)))
 

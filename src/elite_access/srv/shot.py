@@ -1,0 +1,101 @@
+"""Where an SRV has a clear shot at a target, and the way there (wished for by the owner, 2026-12-27).
+
+The game has no known value that says whether something is in the way, so this looks along the lines from the gun to the target, past the
+boxes of the buildings and over the ground. All numbers here are our own choices.
+"""
+from __future__ import annotations
+
+import math
+import threading
+import time
+from typing import Any, Iterator
+
+from ..vectors import Vec3
+from .route import Point, Route, plan_route
+from .walls import Walls
+
+GUN_M = 2.8  # above the ground. The middle of the SRV is at 2.4
+ENOUGH = 0.6  # how much of the target has to be free
+BESIDE_M, ENOUGH_BESIDE = 6.0, 0.4  # nobody stops on the meter, so the places around have to be good too
+ROOM_M = 12.0  # the same for the end of a way, so that the shot is clear a little before it
+FAR_M = (60.0, 75.0, 90.0, 110.0, 130.0, 150.0)  # from the target. Nearer ones are often at the foot of a wall
+SIDES = 24
+GROUND_STEP_M = 6.0
+MOST_WAYS = 4  # ways that are planned before the shortest is taken
+_POINTS = tuple((a, b, c) for b in (0.7, 0.1, -0.5) for a in (-0.7, 0.0, 0.7) for c in (-0.7, 0.7))
+
+
+class Shot:
+    def __init__(self, field: Any, walls: Walls, target: Vec3) -> None:
+        self.field, self.walls, self.target = field, walls, target
+        own = min((b for b in walls.boxes if b.holds(target, 1.0)), key=lambda b: b.radius, default=None)
+        self.without = set()
+        self.points: list[Vec3] = [(target[0], target[1] + up, target[2]) for up in (1.5, 0.0)]
+        if own is not None:
+            # What stands around the target or in it, such as the shield of a generator, is hit in its place.
+            self.without = {b for b in walls.boxes if own.holds(b.middle, 0.0) and b.radius <= 1.5 * own.radius
+                            or b.holds(target, 0.0) and b.radius <= 1.5 * own.radius}
+            self.points = [tuple(m + sum(share * half * axis[j] for share, half, axis in zip(point, own.half, own.axes)) for j, m in enumerate(own.middle))
+                           for point in _upright(own)]
+
+    def share(self, x: float, z: float, y: float | None = None) -> float:
+        """How much of the target can be hit from here, from 0 to 1. ``y`` is the height of the gun."""
+        if y is None:
+            ground = self.field.height(x, z)
+            if ground is None:
+                return 0.0
+            y = ground + GUN_M
+        gun = (x, y, z)
+        return sum(self._free(gun, p) for p in self.points) / len(self.points)
+
+    def _free(self, gun: Vec3, point: Vec3) -> bool:
+        if self.walls.cut(gun, point, 0.0, self.without):
+            return False
+        steps = int(math.dist(gun, point) / GROUND_STEP_M)
+        for n in range(1, steps):
+            x, y, z = (a + (b - a) * n / steps for a, b in zip(gun, point))
+            ground = self.field.height(x, z)
+            if ground is not None and ground > y:
+                return False
+        return True
+
+    def is_open(self, x: float, z: float, beside_m: float = BESIDE_M) -> bool:
+        """Whether this is a good place to shoot from, also a few meters off."""
+        return self.share(x, z) >= ENOUGH and all(
+            self.share(x + dx * beside_m, z + dz * beside_m) >= ENOUGH_BESIDE for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+
+    def places(self, start: Point) -> Iterator[Point]:
+        """Places around the target that may do, the nearest to ``start`` first."""
+        x, _y, z = self.target
+        around = [(x + far * math.cos(2 * math.pi * n / SIDES), z + far * math.sin(2 * math.pi * n / SIDES)) for far in FAR_M for n in range(SIDES)]
+        return iter(sorted(around, key=lambda p: math.dist(p, start)))
+
+
+def _upright(box: Any) -> list[Vec3]:
+    """The points to look at, with the second number along the axis that is most upright."""
+    up = max(range(3), key=lambda i: abs(box.axes[i][1]))
+    sign = 1.0 if box.axes[up][1] >= 0.0 else -1.0
+    out = []
+    for a, b, c in _POINTS:
+        sides = [a, c]
+        out.append(tuple(sign * b if i == up else sides.pop(0) for i in range(3)))
+    return out
+
+
+def find_way(shot: Shot, start: Point, gravity_g: float | None, stop: threading.Event | None = None) -> Route | None:
+    """The shortest of a few ways to a place with a clear shot. None when there is none, or when it was stopped. Takes up to a few seconds."""
+    best: Route | None = None
+    planned = 0
+    for place in shot.places(start):
+        if stop is not None and stop.is_set():
+            return None
+        time.sleep(0.0005)  # other threads get a turn
+        if planned >= MOST_WAYS or (best is not None and math.dist(place, start) >= best.length_m):
+            break
+        if shot.field.height(*place) is None or not shot.is_open(*place, ROOM_M):
+            continue
+        planned += 1
+        route = plan_route(shot.field, start, place, gravity_g, stop, walls=shot.walls)
+        if route is not None and route.complete and shot.is_open(*route.points[-1]) and (best is None or route.length_m < best.length_m):
+            best = route
+    return best

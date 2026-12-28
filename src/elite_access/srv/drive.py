@@ -55,6 +55,7 @@ class Drive:
         self.speech, self.guide = DriveSpeech(), RouteGuide(aside)
         self._moment: Moment | None = None
         self.slope_deg: float | None = None
+        self.solids: tuple | None = None  # buildings, rocks and vehicles, as they were last read
         self._none_since: float | None = None
         self._fed_at = -math.inf
         self._unknown_since: float | None = None
@@ -83,6 +84,7 @@ class Drive:
                 self._none_since = now
             return False
         self._none_since = None
+        self.solids = pose.solids if pose.solids is not None else self.solids
         again = self._ground.take(pose, grids, self._aside)
         view = self._ground.view()
         here = view.field.height(view.x, view.z) if view is not None else None

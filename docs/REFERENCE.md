@@ -77,7 +77,7 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 15. `Left Alt + F`: Nearest star neutral 3D bearing (matching `Left Alt + G` degrees) with hazard-zone status, heat, fuel, scoopable star class, and active scoop rate.
 16. `Left Alt + E`: Hostile ship count and nearest hostile neutral 3D bearing, distance (`m`/`km` in normal space), closing/opening cue, and lock status (or armed ships separately when no hostiles are present).
 17. `Left Alt + Q`: Moves the beacon between your target and your destination. You hear "Beacon on destination, Mawson Dock" or "Beacon on target, Dimery Prospect". It changes neither of them. This helps after a launch, because the game keeps the station you have just left targeted until you enter supercruise. An object you track with `Home` counts as a target here. When you target or track something new, the beacon goes to that.
-18. `Left Alt + N`: Finds flat ground to land on and lets the beacon lead you there, as described under [Finding flat ground](#finding-flat-ground).
+18. `Left Alt + N`: Finds flat ground to land on and lets the beacon lead you there, as described under [Finding flat ground](#finding-flat-ground). In the SRV it leads to [a place with a clear shot](#a-place-with-a-clear-shot).
 
 ## Global keys
 
@@ -346,18 +346,28 @@ Within 20 meters of an object or a target you hear "Reached" and its name, and t
 
 "Edge, 60 meters, clear to the left" means that the ground drops away 60 meters ahead, and that a turn to the left leads around it. If no side is clear, the line ends after the distance. In reverse the mod checks the ground behind you. The line repeats while you keep rolling towards the edge.
 
-The mod only knows the shape of the ground. It does not see rocks or buildings, so you can still hit those.
+The edge warnings only know the shape of the ground. They do not see rocks or buildings, so you can still hit those on the straight line.
 
-### A route around steep ground
+### A route around walls and steep ground
 
-`Left Alt + R` plans a way that keeps off edges and steep climbs, and the beacon then leads along it. Press the key again to go back to the straight line.
+`Left Alt + R` plans a way that keeps off buildings, rocks, edges and steep climbs, and the beacon then leads along it. Press the key again to go back to the straight line.
 
 - "Route, 1,480 meters" is the length of the way.
 - "Route, 600 meters, then not known" means that the ground is only known that far. The mod plans the rest on the way.
 - "No route found" means that the beacon stays on the straight line.
 - "No route, the distance is not known" comes for the waypoint of the training, which has no distance.
 
-A route does not know rocks or buildings either. To have a route planned for every goal without the key, tick **In the SRV, Always Lead Around Steep Ground** on the **Mod** tab of the launcher. It is off at first.
+Rocks are only known up to about 150 meters away. When one turns up on the way, the mod plans again without a word. A building counts as a closed box, so the route does not use gates, gaps or ramps. To have a route planned for every goal without the key, tick **In the SRV, Always Lead Around Steep Ground** on the **Mod** tab of the launcher. It is off at first.
+
+### A place with a clear shot
+
+`Left Alt + N` in the SRV finds a place from which nothing is between your gun and the target, such as a generator behind a wall. The target is what the beacon is on, so select it with `T` or track it in the object list first.
+
+1. Press `Left Alt + N`. You hear "Route to a clear shot, 150 meters", and the beacon leads around the walls to that place.
+2. Follow the beacon until you hear "Clear shot", and stop there. The beacon is on the target again.
+3. Turn until you hear the choir, select the target with `T` and shoot.
+
+"Clear shot" right after the key means that you can shoot from where you are. "No clear shot found" means that the mod knows no such place. Press the key again on the way to switch the route off. The mod works this out from the boxes around the buildings and from the ground, so a small thing in the way can be missed.
 
 ### Lines and keys while driving
 
