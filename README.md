@@ -1,120 +1,154 @@
-# EliteDangerousAccess
+# Elite Dangerous Access
 
-> **Language / 언어:** English (default) | [한국어 (README-kr.md)](README-kr.md)
+This mod lets blind players play **Elite Dangerous** on Windows with the **NVDA** screen reader, a keyboard and 3D sound. It reads the menus and the ship's instruments, and it guides you with sounds that come from the direction you have to fly.
 
-**EliteDangerousAccess** is a Windows accessibility mod for **Elite Dangerous** (Live) that lets you play the game directly with **NVDA** (speech and braille) and **3D spatial audio** using your keyboard.
+This is oasis1701's version of the mod. It began as a copy of [sheldon-im/elite-dangerous-access](https://github.com/sheldon-im/elite-dangerous-access), and the two now differ in keys, sounds and features. It has no download yet. Testers let an AI assistant build it on their PC, which the next section explains.
 
-It runs alongside the game strictly in read-only mode to make menus, ship instruments, navigation, and combat accessible. You stay in full manual control of your ship at all times, and starting or closing the mod never closes Elite Dangerous.
+You fly the ship yourself. The mod reads the game's memory and its log files, and it changes neither the memory nor the installed game. It presses keys for you in only a few cases, listed under [Keys the mod presses](#keys-the-mod-presses).
 
----
+## Install it with an AI assistant
 
-## What You Can Play Right Now
+You need Windows 10 or 11 (64-bit), NVDA, Elite Dangerous, and an AI assistant that can run commands on your PC, such as Claude Code. Give the assistant this text:
 
-For the missions and activities that a player using NVDA has completed from start to finish, see [Confirmed activities](docs/CONFIRMED-ACTIVITIES.md).
+```
+Set up the Elite Dangerous accessibility mod on my PC from
+https://github.com/oasis1701/elite-dangerous-access
+Follow "Setup steps for the assistant" in its README. I use NVDA.
+Ask me before you install anything.
+```
 
-Everything below works in the Live ship game (**Elite Dangerous: Horizons** and **Odyssey** while in your ship):
+The assistant may have to install Git, uv and Microsoft's C++ build tools. The build tools are the largest part, with a download of several gigabytes.
 
-1. **Full Menus, Cockpit Panels & Station Services:**
-   - Navigate the Main Menu, Options (including key bindings), New Commander setup, Cockpit Panels (External, Internal, Comms, Role), and the Insurance / Redeploy screen.
-   - Use Station Services directly: **Mission Board**, **Commodities Market**, **Outfitting** (slot compatibility, pricing, stored modules), **Shipyard**, **Contacts**, **Livery**, and **Codex**.
-   - Use the **Galaxy Map** and **System Map**: search for star systems, plot routes, browse map filters, and read system info cards.
-2. **Flying, Hyperspace & Supercruise:**
-   - Line up with your destination using a 3D directional audio beacon and spoken clock/angle guidance.
-   - Hear automatic Supercruise deceleration prompts (the 7-second rule), `SAFE DISENGAGE READY` alerts, route and fuel checks, and automatic post-jump star safety (cuts throttle to 0% on arrival and activates the 3D directional beacon so you can steer safely clear).
-3. **Trading, Missions, Exploration & Cargo Salvage:**
-   - Fly data courier, commodity delivery, and cargo salvage missions from start to finish, earn credits, and buy and outfit new ships.
-   - Find the bodies and signals of a system with the Full Spectrum Scanner (FSS), using spoken directions, beacon ticks, and tuning tones (game build 4.5.0.2).
-   - Track floating cargo canisters in 360° with 3D audio cues and distance callouts while scooping.
-4. **Docking & Planetary Surface Ports:**
-   - Hear 7.5 km docking-range alerts and use an **Advanced Docking Computer** smoothly, or follow manual landing-pad alignment cues (`Left Alt + L`) once docking is granted—both inside stations and on exterior pads (outposts and surface ports).
-   - Descend to planetary surface ports through **Orbital Cruise** and **Glide** with altitude, gravity, pitch/roll, and horizon audio cues.
-5. **Manual Space Combat & Emergencies:**
-   - Aim manually in space combat using the same 3D beacon ticks as navigation, a steady firing-cone lock tone, and 3D cues for nearby ships and obstacles.
-   - Hear shield, hull, heat, damaged-module, and interdiction alerts—including your active key bindings for countermeasures—plus accidental `Tab` boost protection near stations or obstacles.
-6. **Quick Ship Dashboard, Accessible Elite Launcher & Bilingual Support:**
-   - Press `/` anytime to browse ship status or trigger 23 ship controls, or use quick `Left Alt` shortcuts in flight.
-   - Manage **Frontier Launcher** directly inside the accessibility launcher's **Elite Launcher** tabs (open via Steam, choose your game version, check updates or validate files, adjust launcher settings, and browse launcher news).
-   - Includes the `EliteAccessKeyboard` v2 keyboard-only preset designed to prevent NVDA key conflicts and accidental cargo ejection.
-   - Automatically matches your Windows language (**English** or **Korean**), with an option to switch anytime in the launcher.
+When it is done, start NVDA and open `EliteDangerousAccess.bat` in the mod's folder. Then go through the [tutorial](tutorial.md), which starts with the settings and leads you to your first paid missions.
 
----
+Do not download the ZIP from the original project's releases. That is the other version, and the tutorial here does not fit it.
 
-## What Is Not Supported Yet
+## Update it
 
-Some parts of **Elite Dangerous** are still in progress or planned for future updates (see [Known Issues](docs/KNOWN-ISSUES.md) and [Roadmap](docs/ROADMAP.md) for details):
+Give your assistant this text:
 
-1. **Odyssey On-Foot Gameplay:** Currently being built separately and not yet included in this release. If your account owns Odyssey, select **Elite Dangerous: Horizons** (Live) in the **Elite Launcher** tab of the accessibility launcher before pressing Play.
-2. **In-Game Training / Pilot Assessment:** Elite Dangerous's built-in tutorial does not report normal flight or mission events reliably. Start directly in **Solo Play** in the starter system `Matet` using the [Player Tutorial](tutorial.md).
-3. **Surface Mapping (DSS) & Asteroid Mining:** Planned on the roadmap and not yet playable. For driving an SRV, see [Driving an SRV](docs/REFERENCE.md#driving-an-srv).
-4. **Exterior Manual Mail-Slot Entry & Rough Open-Terrain Landings:** Manual docking guidance (`Left Alt + L`) covers landing-pad alignment once docking is granted (including exterior pads and inside stations), not flying through a station's exterior mail slot (keep a Docking Computer for entering enclosed stations); planetary landings are currently tuned for surface starports rather than rough open terrain.
-5. **In-Game GalNet News & Powerplay 2.0:** Planned for future updates (launcher GalNet news articles are already readable in the launcher's **GalNet & News** tab).
-6. **Platform & Screen Reader:** Built for **Windows 10/11 (64-bit)** with **NVDA** on **Elite Dangerous Live**. Legacy 3.8, Linux/Proton, and other screen readers are not officially supported yet.
+```
+Update my Elite Dangerous accessibility mod. Follow "Update steps for the
+assistant" in its README, and tell me what is new.
+```
 
----
+Your settings stay as they are, and the game can stay open.
 
-## Quick Start
+## Start and stop the mod
 
-No extra software or programming tools are required:
+- `EliteDangerousAccess.bat` opens a window with the settings. It can also open the game's launcher through Steam and start the game. If the game is already running, the mod connects to it.
+- `StartMod.bat` starts the mod without a window, so it is not in the `Alt+Tab` list. Open the same file again to restart it.
+- `Ctrl+Alt+F12` turns the mod off. The game stays open.
 
-1. Download the latest `EliteDangerousAccess-v<version>-win64-portable.zip` from [GitHub Releases](https://github.com/sheldon-im/elite-dangerous-access/releases).
-2. Extract the ZIP to any folder on Windows 10/11 (64-bit).
-3. Start **NVDA** and double-click `EliteDangerousAccess.bat`. From the **Elite Launcher** tab, open Frontier Launcher via Steam, choose your game version (select **Elite Dangerous: Horizons** if your account owns Odyssey), and press Play—or let the mod attach automatically if Elite Dangerous is already running.
+If you own Odyssey, choose **Elite Dangerous: Horizons** as the game version, because the mod can't guide you on foot. Do not choose Legacy Horizons.
 
-Your settings are in that window. If you don't need them, start `StartMod.bat` instead. The mod then runs without a window, so it is not in the `Alt + Tab` list. Start the same file again to restart the mod. It ends by itself when the game and Frontier Launcher are both closed.
+## First keys to know
 
-When you are finished, press `Ctrl + Alt + F12` or close the launcher window (`Alt + F4`). Elite Dangerous stays open and untouched.
+These belong to the mod. Use the **left** `Alt` key.
 
-### Updating
+- `Ctrl+Alt+F9` gives help for the screen you are on.
+- `Ctrl+Alt+F10` repeats the last announcement.
+- `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read more about a screen, one line at a time.
+- `Left Alt + R` reads your system, fuel and route, and whether the ship can jump.
+- `Left Alt + D` reads your destination and its distance.
+- `Left Alt + G` says which way to turn.
+- `Left Alt + H` reads shields, hull and heat.
+- `Left Alt + C` switches the beacon off and on.
+- `Page Down` and `Page Up` go through the objects around your ship, and `Home` puts the beacon on one.
+- `/` opens the ship dashboard, with the state of the ship and its switches.
 
-This version has no releases of its own yet, so the launcher does not look for updates. Run `git pull` in the mod's folder to update it, then start the mod again. Your `runtime/` folder, which holds your settings and logs, stays as it is.
+The [reference](docs/REFERENCE.md) has all keys. The mod also comes with key settings for the game that avoid conflicts with NVDA. You apply them on the **Mod** tab, and your old settings are backed up first.
 
-`python access.py --check-update` still reports the latest release of the [original mod](https://github.com/sheldon-im/elite-dangerous-access/releases). That is a different version, so do not install it over this one.
+## Supported activities
 
----
+The menus and most of the guidance need game version 4.5.0.2. With this version of the mod, a player using NVDA has finished courier, salvage, delivery, and source and return missions, traded goods, and landed at a planet port. [Confirmed activities](docs/CONFIRMED-ACTIVITIES.md) has the list. The mod supports more than has been confirmed, and combat in particular still needs testers.
 
-## Essential Shortcuts
+- Menus and stations. The mod reads the main menu, the options, the cockpit panels, the Codex and the station services, such as the Mission Board, the Commodities Market, Outfitting and the Shipyard.
+- Maps. You can search the Galaxy Map, plot routes, and walk from star to star with `Ctrl` and the arrow keys.
+- Flight. A beacon ticks from the direction of your destination and tells you by its sound whether to go up, down or to the side. It leads you around stars, planets and rings in supercruise. Spoken prompts tell you when to slow down and when to drop out.
+- Objects around you. A list names ships, stations, canisters, wakes and the rocks of a ring, with distance and direction. The beacon can track any of them.
+- Docking and landing. A docking computer can land you at stations and planet ports. On open ground, `Left Alt + N` finds a flat place and leads you to it.
+- Driving an SRV. The mod leads you across the ground, warns of edges and walls, plans routes around them, and helps you aim the turret. The game's advanced SRV training has been finished with it.
+- Exploration. Spoken directions and tones help you find the bodies and signals of a system with the Full Spectrum Scanner.
+- Combat. You aim by sound. A steady tone means that your gun is locked on and reaches the target, and it gets louder as your hits get stronger. Nobody has reported finishing a combat mission yet.
 
-- **`/`:** Open or close the ship dashboard (`F` Fuel, `S` Shields, `H` Hull/Heat, `P` Power Pips, `G` Ship Systems, `T` Target, `N` Nav/FSD, `L` Location/Docking, `C` Cargo, `M` Missions, `W` Warnings, `R` Comms, `A` Coordinates, `I`/`K` Help).
-- **`Left Alt` Flight Quick-Reads:** `S` speed and proximity, `D` destination distance and Supercruise seconds at current speed, or your next jump, `H` shields/hull/heat, `V` flight summary, `C` 3D compass/scoop beacon, `Q` beacon between target and destination, `G` destination direction and angle, `R` route, next jump, fuel and FSD readiness, `M` ship messages and damaged modules, `O` objectives, `P` planetary attitude and altitude, `A` horizon audio beacon, `L` docking pad alignment, `T` target and weapons/hardpoints, `B` nearby stars/bodies and 3D radar contacts, `F` nearest star and fuel-scoop status, `E` hostile contact bearing and distance.
-- **Global Controls:** `Ctrl + Alt + F9` help, `Ctrl + Alt + F10` repeat last announcement, `Ctrl + Alt + F11` switch speech verbosity, `Ctrl + Alt + F12` stop mod (keeps the game running).
+## Not supported yet
 
-To learn the game step by step, from the first launch to your first missions, read the [Player Tutorial](tutorial.md). Every key and feature is explained in the [reference](docs/REFERENCE.md).
+- Walking on foot in Odyssey.
+- Mapping planets with the Detailed Surface Scanner.
+- Asteroid mining. The object list finds rocks, fragments and limpets, but nothing guides you through the work.
+- Flying through the entrance of a closed station by hand. Keep a docking computer for those stations.
+- The wave scanner and jumps in the SRV.
+- The game's GalNet news and most Powerplay screens.
+- Screen readers other than NVDA, Linux, and the Legacy version of the game.
 
----
+When Frontier updates the game, menus and guidance by sound can stop working until the mod is updated too. The mod tells you what is missing. Announcements that come from the game's log files go on, such as those about missions and docking. [Known issues](docs/KNOWN-ISSUES.md) has more on this.
 
-## Giving Back to the Community (Opt-In EDDN)
+## Keys the mod presses
 
-The launcher includes an optional **EDDN (Elite Dangerous Data Network)** checkbox (`Share anonymized market and system data with EDDN`, shortcut `Alt + E`), **strictly off by default** so nothing is sent unless you choose to turn it on.
+- After a jump it sets the throttle to zero, so that you don't fly into the star. You can switch this off with **Post-Jump Star Avoidance** on the **Mod** tab.
+- With the cargo scoop out and the beacon on, it helps to steer onto a canister that is roughly ahead.
+- It turns the ship towards the escape vector when the game shows one near a planet while the drive charges.
+- `Ctrl+Enter` on the Galaxy Map moves the map to the star you walked to.
+- It presses the key of a ship switch that you choose in the dashboard.
 
-When enabled in Live play, simply flying, scanning, and docking shares anonymized system, station, commodity market, outfitting, and shipyard updates—never your Commander name or personal logs—to help keep community tools like **Inara**, **Spansh**, and **EDSM** up to date for everyone without running a separate uploader app.
+It also holds back a single press of the boost key near stations and with the landing gear or the cargo scoop out. A second press right after it goes through.
 
----
+## Data sharing
 
-## Guides & Links
+The mod can send market and system data to the [Elite Dangerous Data Network](https://eddn.edcd.io), which sites such as Inara and Spansh use. This is off until you tick **Share anonymized market and system data with EDDN** on the **Mod** tab. An anonymous code is sent in place of your Commander name.
 
-### For Players
-1. **Player Tutorial:** [tutorial.md (EN)](tutorial.md) | [tutorial-kr.md (KR)](tutorial-kr.md) — Lessons for the first flights and missions, one at a time, with fuel planning and help when something goes wrong.
-   - **Reference:** [docs/REFERENCE.md](docs/REFERENCE.md) — Every key and feature in full (English only).
-2. **Roadmap & Planned Features:** [docs/ROADMAP.md (EN)](docs/ROADMAP.md) | [docs/ROADMAP-kr.md (KR)](docs/ROADMAP-kr.md) — What is playable today, what is coming next, and planned activities.
-3. **Known Issues & Limitations:** [docs/KNOWN-ISSUES.md (EN)](docs/KNOWN-ISSUES.md) | [docs/KNOWN-ISSUES-kr.md (KR)](docs/KNOWN-ISSUES-kr.md) — Current limitations, patch-day behavior, and practical tips.
-4. **Changelog:** [CHANGELOG.md (EN)](CHANGELOG.md) | [CHANGELOG-kr.md (KR)](CHANGELOG-kr.md) — Version history and highlights.
+## Report a problem
 
-### For Developers & Contributors
-Want to build from source, inspect the architecture, run offline tests, or submit a pull request? See the developer documentation:
+Open an [issue in this repository](https://github.com/oasis1701/elite-dangerous-access/issues), or ask your assistant to write one and read it to you before it is posted. Say where you were in the game, which key you pressed, what you heard, and what you expected.
 
-1. **Developer Guide:** [developer-guide.md (EN)](developer-guide.md) | [developer-guide-kr.md (KR)](developer-guide-kr.md)
-2. **Contribution Guidelines:** [AGENTS.md (EN)](AGENTS.md) | [AGENTS-kr.md (KR)](AGENTS-kr.md)
-3. **Code Quality Standards:** [CODE-QA.md (EN)](CODE-QA.md) | [CODE-QA-kr.md (KR)](CODE-QA-kr.md)
+Issues are public. Do not attach the files from the `runtime` folder, because they record what happened in your game.
 
----
+## Setup steps for the assistant
+
+These steps are for an AI assistant that installs the mod for a player who uses NVDA. Run the commands in PowerShell.
+
+1. Check for Git, uv, and the Visual Studio 2022 Build Tools with the "Desktop development with C++" workload. Tell the player what is missing and ask before you install it. The packages for winget are `Git.Git`, `astral-sh.uv` and `Microsoft.VisualStudio.2022.BuildTools`. The build tools also need `--override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`. Open a new terminal afterwards, so that the new commands are found.
+2. Ask where the mod should go. Choose a folder that needs no administrator rights, so not `Program Files`.
+3. Clone and build it. The default branch, `my-build`, is the right one. uv downloads Python 3.11 by itself if it is missing.
+
+   ```powershell
+   git clone https://github.com/oasis1701/elite-dangerous-access.git
+   cd elite-dangerous-access
+   uv sync --python 3.11
+   powershell -ExecutionPolicy Bypass -File native/build.ps1 -Test
+   powershell -ExecutionPolicy Bypass -File runner/build.ps1
+   ```
+
+4. Check that `native/build/elite-native-collector.exe` and `build/runner/desktop-helper.exe` exist. The second script can print that `vswhere.exe` is not recognized and still succeed.
+5. Tell the player that `EliteDangerousAccess.bat` starts the mod, and give the full path of the folder. Offer a desktop shortcut.
+6. Read [tutorial.md](tutorial.md), [docs/REFERENCE.md](docs/REFERENCE.md) and [docs/CONFIRMED-ACTIVITIES.md](docs/CONFIRMED-ACTIVITIES.md), so that you can answer questions about playing.
+7. Offer to open the [tutorial on GitHub](https://github.com/oasis1701/elite-dangerous-access/blob/my-build/tutorial.md) in the browser, where NVDA finds its headings and lists.
+8. Ask whether the player has a flight stick and wants help with it. If so, follow [docs/FLIGHT-STICK.md](docs/FLIGHT-STICK.md).
+
+Guide the player with keys and with what they will hear. Do not describe where something is on the screen.
+
+## Update steps for the assistant
+
+1. Note the current commit with `git rev-parse HEAD`.
+2. Close the mod with `.\StartMod.bat --stop`, because Windows can't replace files that are in use. The game can stay open.
+3. Run `git pull --ff-only`, then `uv sync --python 3.11`. If git refuses because files were changed here, show the player what changed and ask before you discard anything.
+4. If `native/collector.cpp` changed, run `native/build.ps1 -Test` again. If `runner/desktop.cpp` changed, run `runner/build.ps1` again. Use the commands from the setup steps.
+5. Start the mod again with `StartMod.bat`, or with `EliteDangerousAccess.bat` if the player wants the window.
+6. Read all commits since the one you noted. Explain in plain words what the player will hear or do differently, which keys are new or changed, and what was fixed.
+
+## Contributing
+
+Send pull requests to the `my-build` branch. Say what changes for the player, what they will hear, and whether anyone has tried it in the game. The tests run on GitHub for each pull request. The [developer guide](developer-guide.md) describes the code. [AGENTS.md](AGENTS.md) and [CODE-QA.md](CODE-QA.md) hold the rules of the original project and apply to changes that are offered there.
+
+[BlindGuyNW](https://github.com/BlindGuyNW) contributed the guidance for the Full Spectrum Scanner and the walk from star to star on the Galaxy Map.
+
+The [Korean README](README-kr.md) and the other Korean pages describe an older state of the mod, and their download link leads to the original project. 한국어 문서는 이전 버전을 설명합니다.
 
 ## License
 
-- **Source Code & Native Helpers:** Licensed under **GNU GPL v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE). Complete corresponding source code for the compiled C++ helpers (`elite-native-collector.exe`, `desktop-helper.exe`) is hosted at https://github.com/sheldon-im/elite-dangerous-access (GPLv3 §6(d)). External contributions are welcome without a CLA.
-- **Third-Party Components & Portable Runtime:** Bundled Python packages (`prismatoid` MPL-2.0, `wxPython` LGPL-2.0-or-later with WxWindows-exception-3.1 plus `libcairo`/`WebView2Loader`, `synthizer` Unlicense, `numpy`/`OpenBLAS`/`LAPACK`, `cffi`, `pycparser`) and the standalone CPython 3.11 runtime (`PSF-2.0`, OpenSSL, libffi, SQLite) are documented in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) ([한국어](THIRD-PARTY-NOTICES-kr.md)).
-- **Bundled Soundscape Audio:** The `.wav` files in `src/elite_access/assets/soundscape/` carry separate non-commercial attribution terms — see [ATTRIBUTION.md](src/elite_access/assets/soundscape/ATTRIBUTION.md). Players may replace these `.wav` files with their own sounds anytime.
-- **Optional Legacy NVDA Controller Client:** `vendor/nvda-controller` (**LGPL 2.1**) is an optional legacy fallback path; no NVDA DLL or source archive is bundled by default because Prism (`prismatoid`) is the active speech backend — see [NOTICE.md](vendor/nvda-controller/NOTICE.md).
+The source code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE). It is based on [sheldon-im/elite-dangerous-access](https://github.com/sheldon-im/elite-dangerous-access) and uses the packages listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
----
+Four sounds in `src/elite_access/assets/soundscape` were made with ElevenLabs and are not under that license. [ATTRIBUTION.md](src/elite_access/assets/soundscape/ATTRIBUTION.md) names them and their terms.
 
-This project was developed with assistance from Google Gemini models.
+The original mod was developed with help from Google Gemini models, and this version with help from Claude.
