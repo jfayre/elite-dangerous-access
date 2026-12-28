@@ -50,7 +50,6 @@ Everything below is available now in the Live ship game (**Elite Dangerous: Hori
 4. **Open-Terrain Planetary Landings:**
    - Tuning planetary surface landing cues so you can touch down safely on rough open terrain away from surface starports.
    - `Left Alt + N` finds flat ground near the ship and leads you there, see [Finding flat ground](REFERENCE.md#finding-flat-ground).
-   - Later: leave out places with a rock on them.
    - Later: a list of several flat spots with distance and slope, so that you can choose one yourself, for example near a rock or a settlement.
 
 ---

@@ -313,16 +313,18 @@ To take off, hold `R` and then raise the gear.
 
 ### Finding flat ground
 
-`Left Alt + N` looks for the nearest place that is flat enough for your ship, up to a kilometer away. It works below 500 meters on game version 4.5.0.2. You hear something like "Flat ground, 110 meters, behind, left, 23 meters lower, slope 4 degrees", and the beacon moves there. Press the key again within ten seconds for the next place. Later presses search again from where the ship is.
+`Left Alt + N` looks for the nearest place that is flat enough for your ship and has no rock on it, up to a kilometer away. It works below 500 meters on game version 4.5.0.2. You hear something like "Flat ground, 110 meters, behind, left, 23 meters lower, slope 4 degrees", and the beacon moves there. Press the key again within ten seconds for the next place. Later presses search again from where the ship is.
 
 - The beacon stays at the height of the ship, so you can fly level. It points higher when the ground on the way comes close.
 - Within 25 meters the beacon goes quiet and the mod says how far to slide, such as "8 meters left, 3 forward". `A` and `D` slide the ship to the sides. To go forward or back, tap `W` or `S` and then press `X`.
 - Within 3 meters you hear "Over flat ground, sink with F". With the gear still up it is "Over flat ground, landing gear up". While you sink, the mod stays silent until the ship is 5 meters away from the place.
-- "Refused here, Left Alt N for the next place" comes when the ship has been on the ground for five seconds and the game does not accept it. That place is not offered again.
+- "Unsuitable here, Left Alt N for the next place" comes when the ship has stood still on the ground or just above it for five seconds and the game does not accept it. That place is not offered again.
 - "Too high, beacon for the flat ground paused" means that the ship is above 500 meters, where the game does not follow it over the ground. The beacon comes back when you sink.
 - `End` or `Left Alt + D` says where the place is. `Home` stops the guidance. It also stops when you raise the gear, land, or select or track something else.
 
-The mod does not know about rocks and buildings, so a flat place can still have a rock on it.
+- The game knows rocks only up to about 150 meters away. When one turns up at the place on your way, you hear "Rocks there" and the next place, and the beacon moves to it.
+
+Rocks that stick out less than one and a half meters are not counted. The ship has landed over small ones, but the game may still find such a place unsuitable. If it says "Unsuitable Terrain" all the way down, press `Left Alt + N` for the next place.
 
 ## Driving an SRV
 

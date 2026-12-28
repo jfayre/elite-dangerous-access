@@ -6,6 +6,7 @@ import unittest
 
 from native.landing_reader import BUILD, KNOWN_LANDING_PLACES_BY_BUILD, LandingReader
 from native.ship_state import ShipStateHub
+from test_settlement import SolidMemory
 from test_srv_reader import OTHER_SRV, PLACE, POSITION, SHIP, SRV, SrvMemory
 
 RECIPE = KNOWN_LANDING_PLACES_BY_BUILD[BUILD]
@@ -13,7 +14,7 @@ PLACES, MODULES = 0x500000, 0x510000
 CORNERS = ((-10.0, 8.0), (11.0, 8.0), (-10.0, -12.0), (11.0, -12.0))  # right and ahead of the ship: front left, front right, back left, back right
 
 
-class ShipMemory(SrvMemory):
+class ShipMemory(SolidMemory, SrvMemory):
     """The ship looks along z of its place, with x to its right and y up."""
 
     def __init__(self, ships=(SHIP,), away=0.0):
@@ -96,6 +97,20 @@ class LandingReaderTests(unittest.TestCase):
         memory = ShipMemory()
         self.assertIsNone(self.read(memory, build='ed5a8f8c'))
         self.assertEqual(memory.calls, 0)
+
+    def test_the_rocks_around_the_ship(self):
+        memory, reader = ShipMemory(), LandingReader()
+        memory.solids(SHIP)
+        rock = 0x940000
+        for low, high in (((1.0, 2.0, 3.0), (7.0, 10.0, 7.0)), ((1.0, 2.0, 3.0), (7.0, 10.0, 7.0)), ((20.0, 0.0, 0.0), (22.0, 2.0, 2.0))):
+            memory.body(rock, low, high)  # the game lists some of them twice
+        memory.body(SHIP, (0.0, 0.0, 0.0), (20.0, 5.0, 15.0))
+        memory.body(0x950000, (-900.0, -50.0, -900.0), (900.0, 50.0, 900.0))  # a piece of the ground
+        memory.body(0x950000, (0.0, -5.0, 0.0), (30.0, 5.0, 30.0))  # and a small one
+        memory.body(-8, (0.0, 0.0, 0.0), (40.0, 40.0, 40.0))  # belongs to nothing
+        found = reader.read(memory, BUILD, SHIP).rocks
+        self.assertEqual(sorted((r.middle, r.radius) for r in found), [((4.0, 6.0, 5.0), 3.0), ((21.0, 1.0, 1.0), 1.0)])
+        self.assertIsNone(reader.read(memory, BUILD, SHIP).rocks)  # not with every reading
 
     def test_the_hub_reads_the_ship_with_its_grids(self):
         memory, hub = ShipMemory(), ShipStateHub()

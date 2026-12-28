@@ -31,12 +31,21 @@ class Footing:
 
 
 @dataclass(frozen=True)
+class Rock:
+    """Something solid to keep clear of, taken as a ball. Rocks sit about half in the ground."""
+
+    middle: Vec3  # in the coordinates of the ship's position
+    radius: float
+
+
+@dataclass(frozen=True)
 class LandingReading:
     pose: Pose
     right: Vec3  # level, whichever way the ship leans
     ahead: Vec3
     square: Square | None  # None before the first measurement near the ground
     footing: Footing | None
+    rocks: tuple[Rock, ...] | None = None  # only in some readings, because they stand still
 
 
 def slope_text(slope_deg: float) -> str:

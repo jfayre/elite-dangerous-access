@@ -4,9 +4,7 @@ Found on 4.5.0.2 in copies of the settlement of the SRV training, 27 December 20
 
 - ``StaticLocationComponent`` holds the place of each part at +0x1D0, in the coordinates of the SRV's position.
 - ``ItemHolder`` leads to its symbol, such as "poi_datalink", and ``TargetData`` to the key of its name where the game has one.
-- ``KinematicRig`` +0x1A8 leads to the world of solid things. Its +0xF8 is a list with 0x20 bytes for each, starting with the address of a
-  body. The list keeps places of things that are gone, and the copies used up to 583 of its places. A body belongs to the part whose entity
-  plus 8 is at its +0x30, and its box is at +0x40 and +0x50, along the axes of the game. Rocks and the ground have bodies in it too.
+- The boxes of the buildings come from the list of solid things, see ``solid_things``.
 - ``StateDrivenDestroyableObject`` +0x480 went from 0 to 1 when a turret was shot. The turret kept its place, and the scanner dropped it.
   The other turret and the generator had 0 in all six copies.
 """
@@ -19,6 +17,7 @@ from typing import Any
 
 from native.component_lists import entries, follow, letters, packet, pointer, read_each, text_key
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
+from native.solid_things import KNOWN_SOLID_PLACES_BY_BUILD, read_solids
 
 Vec3 = tuple[float, float, float]
 
@@ -27,13 +26,10 @@ KNOWN_SETTLEMENT_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
         'places': (0x60A70F0, 0x200), 'place_at': 0x1D0,
         'names': (0x6098F20, 0x320), 'symbols': (0x603F910, 0x88),
         'states': (0x602D200, 0x4B0), 'wrecked_at': 0x480,
-        'rigs': (0x608B8D0, 0x4A0), 'world_at': 0x1A8, 'world_type': 0x532D560,
-        'bodies_at': 0xF8, 'body_entry': 0x20, 'most_bodies': 1024,
-        'body_type': 0x5180B40, 'body_owner': 0x30, 'body_box': (0x40, 0x50),
+        **KNOWN_SOLID_PLACES_BY_BUILD['b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae'],
     },
 }
 PARTS_EVERY_S = 5.0  # our own choice of how often the parts are read
-_AT_ONCE = 64  # bodies in one packet, so that one that is gone spoils only these
 
 TERMINAL, STRUCTURE, BUILDING = 'terminal', 'structure', 'building'
 # What a symbol starts with, the kind, and which structure it is. Longer ones stand before the ones they begin with.
@@ -113,31 +109,10 @@ def _with_boxes(session: Any, known: dict[str, Any], parts: list[Part], before: 
 
 
 def _boxes(session: Any, known: dict[str, Any], wanted: set[int]) -> dict[int, tuple[Vec3, Vec3]]:
-    def bodies() -> tuple[int, bytes] | None:
-        rig = next((r for r in entries(session, known['rigs']) if r[0] in wanted), None)
-        world = follow(session, rig, known['world_at']) if rig is not None else 0
-        if not world:
-            return None
-        head = session.read(world, known['bodies_at'] + 8, rig[1] + known['world_at'], world, known['bodies_at'] + 8)
-        at = pointer(head, known['bodies_at'])
-        if pointer(head) != session.module_base + known['world_type'] or not at:
-            return None
-        size = known['body_entry'] * known['most_bodies']
-        return at, session.read(at, size, world + known['bodies_at'], at, size)
-    found = packet(session, bodies)
-    if found is None:
-        return {}
-    start, raw = found
-    each, (low_at, high_at) = known['body_entry'], known['body_box']
-    links = [(pointer(raw, i), start + i) for i in range(0, len(raw), each)]
-    links = [link for link in links if link[0]]
+    """The box around all bodies of each of these things."""
     out: dict[int, tuple[Vec3, Vec3]] = {}
-    for i in range(0, len(links), _AT_ONCE):
-        some = links[i:i + _AT_ONCE]
-        for body in packet(session, lambda some=some: _read_batch_chunked(session, [(b, high_at + 12, slot, b, high_at + 12) for b, slot in some])) or ():
-            owner = pointer(body, known['body_owner']) - 8
-            low, high = struct.unpack_from('<3f', body, low_at), struct.unpack_from('<3f', body, high_at)
-            if owner in wanted and pointer(body) == session.module_base + known['body_type'] and _finite_vec3(low) and _finite_vec3(high):
-                old = out.get(owner, (low, high))
-                out[owner] = tuple(map(min, old[0], low)), tuple(map(max, old[1], high))
+    for owner, low, high in read_solids(session, known, wanted) or ():
+        if owner in wanted:
+            old = out.get(owner, (low, high))
+            out[owner] = tuple(map(min, old[0], low)), tuple(map(max, old[1], high))
     return out
