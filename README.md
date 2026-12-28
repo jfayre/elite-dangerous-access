@@ -141,14 +141,16 @@ Guide the player with keys and with what they will hear. Do not describe where s
 
 Send pull requests to the `my-build` branch. Say what changes for the player, what they will hear, and whether anyone has tried it in the game. The tests run on GitHub for each pull request. The [developer guide](developer-guide.md) describes the code. [AGENTS.md](AGENTS.md) and [CODE-QA.md](CODE-QA.md) hold the rules of the original project and apply to changes that are offered there.
 
-[BlindGuyNW](https://github.com/BlindGuyNW) contributed the guidance for the Full Spectrum Scanner and the walk from star to star on the Galaxy Map.
-
 The [Korean README](README-kr.md) and the other Korean pages describe an older state of the mod, and their download link leads to the original project. 한국어 문서는 이전 버전을 설명합니다.
+
+## Credits
+
+- The original project is [Elite Dangerous Access by sheldon-im](https://github.com/sheldon-im/elite-dangerous-access). This version is built on it.
+- [BlindGuyNW](https://github.com/BlindGuyNW) contributed the guidance for the Full Spectrum Scanner and the walk from star to star on the Galaxy Map.
+- The original mod was developed with help from Google Gemini models, and this version with help from Claude.
 
 ## License
 
-The source code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE). It is based on [sheldon-im/elite-dangerous-access](https://github.com/sheldon-im/elite-dangerous-access) and uses the packages listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The source code is under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE). The mod uses the packages listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Four sounds in `src/elite_access/assets/soundscape` were made with ElevenLabs and are not under that license. [ATTRIBUTION.md](src/elite_access/assets/soundscape/ATTRIBUTION.md) names them and their terms.
-
-The original mod was developed with help from Google Gemini models, and this version with help from Claude.
