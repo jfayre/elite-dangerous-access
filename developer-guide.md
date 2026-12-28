@@ -170,7 +170,7 @@ Recommended contributor workflow:
 1. Run `scripts/diagnose_live.py` (with `--json` if pasting sanitized output into an issue) to confirm the active `build_id`, feature-support flags, and live hub/focus output.
 2. Add a synthetic offline regression test reproducing the issue without committing game files or raw dumps.
 3. Verify syntax, bilingual `ko`/`en` tests, and `scripts/check_pr_hygiene.py`.
-4. Open a pull request using the repository's 5-question PR template.
+4. Open a pull request against `my-build` and fill in the four parts of the pull request template.
 
 ### Building the Self-Contained Portable ZIP Locally
 To reproduce the GitHub Actions Windows x64 portable ZIP and run its isolated smoke test locally:
