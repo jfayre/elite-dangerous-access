@@ -23,7 +23,8 @@ COVERED_M = 0.5  # a cover that begins this much before the target takes the sho
 SIDES = 36
 GROUND_STEP_M = 6.0
 MOST_WAYS = 4  # ways that are planned before the shortest is taken
-# With the generator selected, the gun aimed at 0.4 above its middle, as a share of half its height. These points lie around that one.
+# With the generator selected, the gun aimed at 0.4 above its middle, as a share of half its height. The points lie around that one.
+AIM_UP = 0.4
 _POINTS = tuple((a, b, c) for b in (0.55, 0.4, 0.25) for a in (-0.4, 0.0, 0.4) for c in (-0.4, 0.4))
 
 
@@ -33,6 +34,7 @@ class Shot:
         self.field, self.walls, self.target, self.farthest_m = field, walls, target, farthest_m
         own = min((b for b in walls.boxes if b.holds(target, 1.0)), key=lambda b: b.radius, default=None)
         self.own = own
+        self.aim: Vec3 = target
         self.without: set = set()
         self.covers: list = []
         self.points: list[Vec3] = [(target[0], target[1] + up, target[2]) for up in (1.5, 0.0)]
@@ -40,8 +42,8 @@ class Shot:
             # The shield of a generator stands around it and is open on one side, where the generator sticks out of it.
             self.without = {b for b in walls.boxes if (own.holds(b.middle, 0.0) or b.holds(target, 0.0)) and b.radius <= 1.5 * own.radius}
             self.covers = [b for b in self.without if b is not own and b.radius > 0.5 * own.radius]
-            self.points = [tuple(m + sum(share * half * axis[j] for share, half, axis in zip(point, own.half, own.axes)) for j, m in enumerate(own.middle))
-                           for point in _upright(own)]
+            self.points = [own.at(point) for point in _upright(own, _POINTS)]
+            self.aim = own.at(_upright(own, ((0.0, AIM_UP, 0.0),))[0])
 
     def share(self, x: float, z: float, y: float | None = None) -> float:
         """How much of the target can be hit from here, from 0 to 1. ``y`` is the height of the gun."""
@@ -86,12 +88,12 @@ class Shot:
         return iter(sorted(around, key=lambda p: math.dist(p, start)))
 
 
-def _upright(box: Any) -> list[Vec3]:
+def _upright(box: Any, points: tuple[Vec3, ...]) -> list[Vec3]:
     """The points to look at, with the second number along the axis that is most upright."""
     up = max(range(3), key=lambda i: abs(box.axes[i][1]))
     sign = 1.0 if box.axes[up][1] >= 0.0 else -1.0
     out = []
-    for a, b, c in _POINTS:
+    for a, b, c in points:
         sides = [a, c]
         out.append(tuple(sign * b if i == up else sides.pop(0) for i in range(3)))
     return out

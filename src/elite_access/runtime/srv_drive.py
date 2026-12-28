@@ -12,7 +12,7 @@ from typing import Any, Callable
 from ..destination import current_destination
 from ..flight_monitor import parse_normal_space_distance_km, parse_percent_value
 from ..i18n import pick, t
-from ..srv.bearing import level_bearing
+from ..srv.bearing import level_bearing, turret_direction
 from ..srv.drive import Drive, Moment
 from ..srv.guide import Goal
 from ..srv.shot import ENOUGH, Shot
@@ -55,6 +55,8 @@ class SrvDriveMixin:
     _srv_route_for: tuple | None = None  # what the route leads to, or what the pilot wanted no route to
     _srv_panel_goal: tuple[Goal, float] | None = None
     _srv_panel_asked = -1e9
+    _srv_aimed: Goal | None = None  # what the beacon was last on. In turret mode the scanner gives nothing, so this is kept
+    _srv_aim_point: tuple[Any, Any, float, Any] | None = None  # for which target, the point to aim at, half its size, and the walls it comes from
     _srv_shot_at, _srv_shot_clear = -1e9, 0  # when it was last looked for, and how often in a row it was clear
 
     def _sync_srv_monitoring(self, *, vehicle_ctx: str | None, open_screen: bool) -> None:
@@ -76,7 +78,7 @@ class SrvDriveMixin:
             if self._srv_drive is not None:
                 self._srv_drive.close()
                 self._srv_panel_goal = self._srv_route_for = None
-                self._srv_drive = self._srv_arrived = None
+                self._srv_drive = self._srv_arrived = self._srv_aimed = self._srv_aim_point = None
                 self._cue_driver(None)
 
     @staticmethod
@@ -113,8 +115,31 @@ class SrvDriveMixin:
         """Tell the beacon where the destination is for a driver. Safe on every thread."""
         with self._srv_lock:
             drive = self._srv_drive
-            if drive is not None:
-                self._cue_driver(self._drive_cue(drive, time.monotonic()))
+            if drive is None:
+                return
+            now = time.monotonic()
+            moment, compass = drive.moment(now), self._driver_reading(now)
+            if moment is not None and compass is not None:
+                on = self._srv_goal(moment, now) if compass.source in ('tracked', 'radar_target') else None
+                self._srv_aimed = on or (self._srv_aimed if self._turret_leads() else None)
+            if self._turret_leads() and moment is not None:
+                self._cue_driver(None)
+                self.spatial_beacon.update_compass(self._turret_cue(drive, moment))
+            else:
+                self._cue_driver(self._drive_cue(drive, now))
+
+    def _turret_leads(self) -> bool:
+        """Whether the pilot turns the turret and the beacon has something to aim it at. Safe on every thread."""
+        return self._srv_aimed is not None and self._read_valid_state('controls.srv_turret') is True
+
+    def _turret_cue(self, drive: Drive, moment: Moment) -> Any:
+        goal, view = self._srv_aimed, moment.view
+        key = goal.key, goal.position
+        if view is not None and (self._srv_aim_point is None or self._srv_aim_point[0] != key or self._srv_aim_point[3] is not drive.solids):
+            shot = Shot(view.field, Walls(drive.solids or (), view.to_grid), view.to_grid.point(goal.position))
+            self._srv_aim_point = key, view.to_grid.back(shot.aim), min(shot.own.half) if shot.own is not None else 1.0, drive.solids
+        _key, point, half, _solids = self._srv_aim_point or (None, goal.position, 1.0, None)
+        return turret_direction(moment.pose, point, half)
 
     def _drive_cue(self, drive: Drive, now: float) -> DriveCue | None:
         moment, compass = drive.moment(now), self._driver_reading(now)
@@ -322,9 +347,11 @@ class SrvDriveMixin:
         if moment is not None and now - self._srv_logged >= LOG_EVERY_S:
             self._srv_logged = now
             cue = self._drive_cue(drive, now)
+            aim = self._turret_cue(drive, moment) if self._turret_leads() else None
             self.record('system', 'srv_state', {
                 'speed': round(moment.pose.forward_ms, 1), 'slope': None if drive.slope_deg is None else round(drive.slope_deg),
-                'lean': None if moment.lean_deg is None else round(moment.lean_deg), 'lights': self._srv_lights(), 'in_the_air': moment.in_the_air, 'ground': moment.known, 'azimuth': None if cue is None else round(cue.azimuth_deg)})
+                'lean': None if moment.lean_deg is None else round(moment.lean_deg), 'lights': self._srv_lights(), 'in_the_air': moment.in_the_air, 'ground': moment.known, 'azimuth': None if cue is None else round(cue.azimuth_deg),
+                'turret': None if aim is None else [round(aim.off_axis_deg), round(aim.elevation_deg)]})
 
         if moment is not None:
             self._ask_for_gravity(now)  # last, because it waits for the reader

@@ -27,6 +27,10 @@ class _Box:
         self.axes = tuple(map(turn.direction, axes))
         self.radius = math.hypot(*self.half)
 
+    def at(self, share: Vec3) -> Vec3:
+        """A point in it, as shares of half its size along its own axes."""
+        return tuple(m + sum(s * half * axis[j] for s, half, axis in zip(share, self.half, self.axes)) for j, m in enumerate(self.middle))
+
     def holds(self, p: Vec3, margin: float) -> bool:
         away = (p[0] - self.middle[0], p[1] - self.middle[1], p[2] - self.middle[2])
         return all(abs(dot(axis, away)) <= half + margin for axis, half in zip(self.axes, self.half))

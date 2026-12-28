@@ -515,11 +515,13 @@ class RadarCompassMixin:
             self._lock_tone_on_tail = False
 
         sb = getattr(self, 'spatial_beacon', None)
+        turret_leads = getattr(self, '_turret_leads', None)
+        fights = turret_leads is None or not turret_leads()  # the beacon itself aims the turret of an SRV, down to the chime
         if sb is not None and hasattr(sb, 'set_combat_state'):
             sb.set_combat_state(
-                pursuit=decision.is_combat and lock_state is None,
-                yield_to_crosshair=lock_state is not None,
-                aim_cone_deg=cone_enter if aiming and lock_state is None else None,
+                pursuit=fights and decision.is_combat and lock_state is None,
+                yield_to_crosshair=fights and lock_state is not None,
+                aim_cone_deg=cone_enter if fights and aiming and lock_state is None else None,
             )
         if sb is not None and hasattr(sb, 'set_precise'):
             # An escape vector moves all the time, so an interdiction keeps the wide limits, as combat does.
@@ -561,7 +563,7 @@ class RadarCompassMixin:
 
         driven = getattr(self, '_beacon_is_driven', None)
         if callable(driven) and driven():
-            if sb is not None:
+            if sb is not None and not self._turret_leads():
                 sb.update_compass(None)
             self._point_drive_beacon()
         elif sb is not None:
