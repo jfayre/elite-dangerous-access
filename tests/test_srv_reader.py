@@ -14,6 +14,7 @@ from test_surroundings import BASE, Memory
 RECIPE = KNOWN_SRV_PLACES_BY_BUILD[BUILD]
 SHIP, SRV, OTHER_SRV = 0x910000, 0x920000, 0x930000
 VEHICLES, TERRAINS, SCANNERS, TABLE, POINTS = 0x300000, 0x310000, 0x320000, 0x400000, 0x1000000
+GUNS, MOUNTS, SHIP_GUN, SRV_GUN = 0x330000, 0x340000, 0x940000, 0x950000
 PLACE = (10.0, 5.0, 20.0)
 ROWS = ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))  # the x, y and z of the grids in the coordinates of the position
 POSITION = (80.0, 205.0, 310.0)
@@ -27,6 +28,11 @@ class SrvMemory(Memory):
         self.components(RECIPE['vehicle'], VEHICLES, vehicles)
         self.components(RECIPE['terrain'], TERRAINS, terrains)
         self.components(RECIPE['scanner'], SCANNERS, [SRV])
+        self.components(RECIPE['guns'], GUNS, [SHIP_GUN, SRV_GUN])
+        self.components(RECIPE['mounts'], MOUNTS, [SRV_GUN, SHIP_GUN])
+        for i, (way, place) in enumerate((((1.0, 0.0, 0.0), (80.0, 205.6, 310.0)), ((0.0, 0.6, 0.8), (90.0, 205.0, 310.0)))):
+            self.put(MOUNTS + 0x80 + i * RECIPE['mounts'][1] + RECIPE['mount'], '<3f', *place)
+            self.put(GUNS + 0x80 + (1 - i) * RECIPE['guns'][1] + RECIPE['gun'], '<3f', *way)
         self.terrains = terrains
         for i, _owner in enumerate(vehicles):
             at = VEHICLES + 0x80 + i * RECIPE['vehicle'][1]
@@ -84,6 +90,16 @@ class PoseTests(unittest.TestCase):
         self.assertEqual((pose.right, pose.roof), ((1, 0, 0), (0, 1, 0)))
         self.assertEqual(pose.turn.point(pose.position), PLACE)
         self.assertEqual(pose.turn.direction(pose.nose), (1.0, 0.0, 0.0))
+
+    def test_the_gun_is_the_one_that_is_mounted_on_the_srv(self):
+        memory, reader = SrvMemory(), SrvReader()
+        where, way = reader.read_pose(memory, BUILD).gun
+        self.assertEqual(way, (1.0, 0.0, 0.0))
+        self.assertAlmostEqual(where[1], POSITION[1] + 1.2)
+        memory.put(GUNS + 0x80 + RECIPE['guns'][1] + RECIPE['gun'], '<3f', 0.0, 1.0, 0.0)
+        self.assertEqual(reader.read_pose(memory, BUILD).gun[1], (0.0, 1.0, 0.0))
+        memory.put(GUNS + 0x80 + RECIPE['guns'][1] + RECIPE['gun'], '<3f', 0.0, 0.0, 0.0)
+        self.assertIsNone(reader.read_pose(memory, BUILD).gun)
 
     def test_solid_things_come_now_and_then(self):
         rock, tile, hall = Solid(5, (0.0, 0.0, 0.0), (3.0, 3.0, 3.0)), Solid(6, (0.0, 0.0, 0.0), (900.0, 50.0, 900.0)), Solid(7, (0.0, 0.0, 0.0), (300.0, 50.0, 90.0))

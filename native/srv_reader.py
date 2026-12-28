@@ -3,11 +3,15 @@
 Found on 4.5.0.2 in the training "Advanced - Surface Recon Vehicles" on 27 December 2026.
 
 - ``VehicleComponent`` exists only while an SRV is out. +0x920, +0x930 and +0x940 point to its right side, its roof and its nose, and +0x960 is the speed sideways, up and forward.
+- ``WeaponControl`` has the direction of a gun at +0x90. In turret mode it moved with the turret, and with a target selected it followed the
+  target (28 December 2026). ``ModuleLocation`` has the place where the same gun is mounted at +0x120. Nothing found leads from the gun to the
+  SRV, so ours is the one that is mounted on it, 0.6 meters above its middle. The barrels were another 0.6 meters higher.
 - ``SineWaveScannerComponent`` is the wave scanner, which only our own SRV had. It tells ours from the SRVs of others.
 """
 from __future__ import annotations
 
 from dataclasses import replace
+import math
 import struct
 import time
 from typing import Any
@@ -15,18 +19,20 @@ from typing import Any
 from elite_access.ground_map import Pose, Vec3
 from native.component_lists import entries, packet
 from native.ground_reader import BUILD, KNOWN_GROUND_PLACES_BY_BUILD, GridReader, is_direction, read_stand
-from native.sensor_transforms import _finite_vec3
+from native.sensor_transforms import _finite_vec3, _read_batch_chunked
 from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD
 from native.solid_things import read_solids, without_ground
 
 KNOWN_SRV_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
         **KNOWN_GROUND_PLACES_BY_BUILD[BUILD], 'vehicle': (0x6074110, 0xAA0), 'scanner': (0x606FD90, 0x120),
-        'right': 0x920, 'roof': 0x930, 'nose': 0x940, 'velocity': 0x960,  # in the vehicle; forward is the third number
+        'right': 0x920, 'roof': 0x930, 'nose': 0x940, 'velocity': 0x960, 'guns': (0x6079410, 0x640), 'gun': 0x90, 'mounts': (0x607DB50, 0x230), 'mount': 0x120,  # in the vehicle; forward is the third number
     },
 }
 
 DRIVING_S = 2.0  # our own choice
+BARRELS_M = 1.2  # above the middle of the SRV
+MOUNTED_WITHIN_M, GUN_AGAIN_S = 1.5, 2.0  # our own choices
 SOLIDS_EVERY_S = 3.0  # our own choice. New rocks come into reach as the SRV moves
 LARGEST_THING_M = 250.0  # our own choice: what has a larger body and is no part of a settlement is the ground itself
 
@@ -37,7 +43,8 @@ class SrvReader(GridReader):
     def invalidate(self) -> None:
         super().invalidate()
         self._last: tuple[Pose, float] | None = None
-        self._solids_at = float('-inf')
+        self._solids_at = self._gun_sought_at = float('-inf')
+        self._gun_of: tuple[int, int] | None = None  # the SRV and its gun
 
     def read_pose(self, session: Any, build_id: str | None) -> Pose | None:
         """None without an SRV of our own."""
@@ -84,4 +91,23 @@ class SrvReader(GridReader):
             return None
         self._row = terrain
         return Pose(entity=vehicle[0], position=stand.position, right=right, roof=roof, nose=nose, up=stand.up, forward_ms=velocity[2],
-                    place=stand.place, turn=stand.turn)
+                    place=stand.place, turn=stand.turn, gun=self._gun(session, known, vehicle[0], stand.position, roof))
+
+    def _gun(self, session: Any, known: dict[str, Any], entity: int, position: Vec3, roof: Vec3) -> tuple[Vec3, Vec3] | None:
+        """Where the barrels are and which way they point."""
+        guns = {row[0]: row for row in entries(session, known['guns'])}
+        if self._gun_of is None or self._gun_of[0] != entity or self._gun_of[1] not in guns:
+            now = time.monotonic()
+            if now - self._gun_sought_at < GUN_AGAIN_S:
+                return None
+            self._gun_sought_at, self._gun_of = now, None
+            rows = [row for row in entries(session, known['mounts']) if row[0] in guns]
+            places = _read_batch_chunked(session, [(row[1] + known['mount'], 12, *row[3:]) for row in rows])
+            near = [(math.dist(struct.unpack('<3f', raw), position), row[0]) for row, raw in zip(rows, places)]
+            near = [n for n in near if n[0] <= MOUNTED_WITHIN_M]  # nan is never within it
+            if not near:
+                return None
+            self._gun_of = entity, min(near)[1]
+        row = guns[self._gun_of[1]]
+        aim = struct.unpack('<3f', session.read(row[1] + known['gun'], 12, *row[3:]))
+        return (tuple(p + BARRELS_M * r for p, r in zip(position, roof)), aim) if is_direction(aim) else None

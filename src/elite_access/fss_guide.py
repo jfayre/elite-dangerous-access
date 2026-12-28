@@ -11,16 +11,14 @@ import math
 import time
 from typing import Any, Callable
 
+from .fine_aim import SignalDirection, View, direction_for_beacon
 from .fss_types import FIRST_BODY_TUNING, describe_left, describe_types, none_of_type, same_type
 from .i18n import pick, plural_en, t
-from .spatial_beacon import ALIGN_ENTER_DEG, ALIGN_EXIT_DEG
-from .vectors import dot
 
 # How close to the middle a zoom needs the signal. Measured: it worked at 0.3 and 0.4 and failed from 0.9 on.
 CENTRED_DEG, OFF_CENTRE_DEG = 0.45, 0.7
 SOUND_SCALE = 4.0           # outside of that, the scanner still needs finer aim than the beacon's normal zones
 TENTHS_DEG = 3.0            # closer than this, directions are said in tenths of a degree
-WIDE_ZOOM = 1.5             # below this it is the wide view
 ZOOM_STEP = 1.02            # change between two readings that counts as zooming
 SAID_ZOOM = 1.5
 ZOOM_SECONDS = 0.35         # without such a change, the zoom has ended
@@ -47,55 +45,8 @@ def angle_deg(a: Vec3, b: Vec3) -> float:
     return math.degrees(2.0 * math.asin(min(1.0, math.dist(a, b) / 2.0)))
 
 
-@dataclass(frozen=True)
-class View:
-    right: Vec3
-    up: Vec3
-    forward: Vec3
-    zoom: float = 1.0
-
-    @property
-    def wide(self) -> bool:
-        return self.zoom < WIDE_ZOOM
-
-    def local(self, direction: Vec3) -> Vec3:
-        """Right, up and forward parts as the screen shows them."""
-        x, y, z = (dot(direction, axis) for axis in (self.right, self.up, self.forward))
-        x, y = x * self.zoom, y * self.zoom
-        size = math.sqrt(x * x + y * y + z * z) or 1.0
-        return x / size, y / size, z / size
-
-    def off_axis_deg(self, direction: Vec3) -> float:
-        x, y, z = self.local(direction)
-        return math.degrees(math.atan2(math.hypot(x, y), z))
-
-
-@dataclass(frozen=True)
-class SignalDirection:
-    """What the beacon needs, in the shape of a compass reading."""
-
-    vector: Vec3            # right, forward, up
-    elevation_deg: float
-    off_axis_deg: float
-    in_front: bool = True
-    active: bool = True
-
-
-def _for_beacon(deg: float) -> float:
-    """Stretch an angle so that the beacon chimes where the signal counts as centred here."""
-    if deg <= CENTRED_DEG:
-        return deg * ALIGN_ENTER_DEG / CENTRED_DEG
-    if deg <= OFF_CENTRE_DEG:
-        share = (deg - CENTRED_DEG) / (OFF_CENTRE_DEG - CENTRED_DEG)
-        return ALIGN_ENTER_DEG + share * (ALIGN_EXIT_DEG - ALIGN_ENTER_DEG)
-    return ALIGN_EXIT_DEG + (deg - OFF_CENTRE_DEG) * SOUND_SCALE
-
-
 def sound_direction(view: View, direction: Vec3) -> SignalDirection:
-    x, y, z = view.local(direction)
-    height = math.degrees(math.atan2(y, math.hypot(x, z)))
-    return SignalDirection((x, max(0.0, z), y), math.copysign(min(85.0, _for_beacon(abs(height))), height),
-                           min(_for_beacon(view.off_axis_deg(direction)), 180.0))
+    return direction_for_beacon(view, direction, CENTRED_DEG, OFF_CENTRE_DEG, SOUND_SCALE)
 
 
 def describe_direction(view: View, direction: Vec3) -> str:

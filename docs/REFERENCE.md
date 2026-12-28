@@ -371,6 +371,12 @@ The game selects a generator with `T` only from about 48 meters or nearer, so th
 
 "Clear shot" right after the key means that you can shoot from where you are. "No clear shot found" means that the mod knows no such place. Press the key again on the way to switch the route off. The mod works this out from the boxes around the buildings and from the ground, so a small thing in the way can be missed.
 
+### Aiming the turret
+
+In turret mode, which `Ctrl + U` switches on and off, the beacon belongs to the turret. It sounds as in flight, with ticks for higher and lower and to the sides. `I` and `K` raise and lower the turret, `J` and `L` turn it. The chime means that the turret points at the target. The larger and nearer the target, the easier the chime comes.
+
+Select the target with `T` or track it in the object list before you switch to the turret, because the scanner gives nothing in turret mode. The beacon remembers where the target was, so this works for things that stand still. Without a target it stays with the SRV.
+
 ### Lines and keys while driving
 
 The mod says these lines by itself.

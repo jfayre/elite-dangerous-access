@@ -69,6 +69,7 @@ class Pose:
     forward_ms: float  # below 0 in reverse. Always 0 for the ship, whose speed is not read here
     place: Vec3  # the same point as position, in grid coordinates, y up
     turn: Turn | None  # None in the instant in which the game changes these numbers
+    gun: tuple[Vec3, Vec3] | None = None  # where the gun of the SRV is and which way it points
     solids: tuple | None = None  # buildings, rocks and vehicles around the SRV, in the readings that have them
 
     def at(self, vector: Vec3, far: float) -> Vec3:

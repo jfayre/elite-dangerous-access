@@ -235,7 +235,8 @@ class ObjectTrackingMixin:
         """Say once why the beacon went quiet. Behind another window or a panel that is normal, so nothing is said there."""
         in_cockpit = (self._is_game_foreground() and self._read_valid_state('navigation.gui_focus') in (None, 0)
                       and not getattr(getattr(self, 'dashboard_gate', None), 'is_open', False))
-        if readable or not in_cockpit:
+        turret_leads = getattr(self, '_turret_leads', None)  # the scanner gives nothing then, and the beacon does without it
+        if readable or not in_cockpit or (turret_leads is not None and turret_leads()):
             self._scanner_unread_since = None
             if readable:
                 self._scanner_unread_said = False
