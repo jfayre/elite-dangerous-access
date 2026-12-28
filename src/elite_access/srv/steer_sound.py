@@ -2,8 +2,8 @@
 
 - Behind, the buzz of the space beacon comes from the side of the shorter turn. It never changes its note.
 - To a side, the hollow tick of the space beacon comes from there and gets faster towards the middle.
-- In the middle a soft choir plays, whose voices rise and fall one by one. The owner chose it by ear on 27 December 2026, because a tone
-  that stays on the same frequencies hurts their ears. Its recipe is ``choir1`` in the owner's sound page.
+- In the middle a soft choir plays, more softly while the SRV stands. Its voices rise and fall one by one. The owner chose it by ear on
+  27 December 2026, because a tone that stays on the same frequencies hurts their ears. Its recipe is ``choir1`` in the owner's sound page.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ CHOIR_HZ = 311.1
 # Approved by ear on the sound page is half of this, with a soft hum under it. The game is louder than that hum. The first drives say nothing
 # about it, because only the faintest voice came out then.
 CHOIR_GAIN = 2 * 0.35 * 0.4
+STANDING_SHARE = 0.4  # how loud the choir is while the SRV stands. Our own choice
 CHOIR_RATIOS = (0.5, 1.0, 1.005, 0.995, 2.0, 2.009, 3.0)
 _AMOUNTS = ((0.25, 4), (0.4, 0), (0.4, 1), (0.4, 2), (0.2, 3), (0.2, 5), (0.06, 6))  # how loud each voice gets, and which sway it follows
 # Each voice is a loop of one second with whole waves, so that the end meets the start. The loops are 1.5 times too high, because the

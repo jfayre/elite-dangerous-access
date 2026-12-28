@@ -336,7 +336,7 @@ The beacon leads to whatever you picked last. That is an object from the [object
 
 - **A short, rough buzz:** the goal is behind you. Turn towards the side it comes from.
 - **A hollow tick:** the goal is to that side. The ticks get faster as you turn towards it.
-- **A soft choir:** you are heading for it. The choir moves to a side when the SRV drifts, and it is silent while you stand.
+- **A soft choir:** you are heading for it. The choir moves to a side when the SRV drifts, and it is softer while you stand.
 
 The note of the ticks and the choir tells you about the ground in front of the nose. A high note is a climb, a low note is a descent, and the middle note is level ground. The note keeps its height while the SRV is in the air. If you hear "Ground not known", the mod has no data about the ground ahead, and the middle note then means nothing until you hear "Ground known".
 

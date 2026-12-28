@@ -76,17 +76,20 @@ class DriveBeaconTests(unittest.TestCase):
         self.assertLess(self.backend.position[0], 0)
         self.assertLess(self.backend.position[1], 0)
 
-    def test_choir_only_while_rolling(self):
+    def test_choir_is_soft_while_standing(self):
+        """Silence after "Beacon on target" misled the owner three times on 27 December 2026."""
         self.drive(5, moving=False)
         self.steps()
-        self.assertEqual(self.choir_gain(), 0.0)
+        standing = self.choir_gain()
+        self.assertGreater(standing, 0.04)
         self.drive(5)
         self.steps()
         self.assertGreater(self.choir_gain(), 0.13)
+        self.assertGreater(self.choir_gain(), 2 * standing)
         self.assertEqual(len(self.backend.choir[-1][1]), len(CHOIR_RATIOS))
         self.drive(5, moving=False)
-        self.steps()
-        self.assertEqual(self.choir_gain(), 0.0)
+        self.steps(0.6)
+        self.assertAlmostEqual(self.choir_gain(), standing, delta=0.02)
 
     def test_ticks_go_on_while_standing(self):
         self.drive(40, moving=False)

@@ -26,7 +26,7 @@ import time
 from typing import Any, Callable
 
 from .srv.steer_sound import (
-    CHOIR_GAIN, CHOIR_RATIOS, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones,
+    CHOIR_GAIN, CHOIR_RATIOS, STANDING_SHARE, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones,
 )
 from .beacon_ticks import LEVEL_DEG, LEVEL_HYSTERESIS_DEG, Tick, TickPlanner, TickVoices, synth_tick_wavs
 from ._spatial_synth import (
@@ -726,7 +726,8 @@ class SpatialCompassBeacon:
         self._move_locked((math.sin(side), math.cos(side), 0.0), 0.42)
         note = semitones(cue.slope_deg)
         gain, pitch = (1.0, 1.0) if self._steer.zone == 'behind' else (loudness(note), 2.0 ** (note / 12.0))
-        self._fade_choir_locked(loudness(note) if heard and cue.moving and self._steer.zone == 'tone' else 0.0, pitch)
+        share = (1.0 if cue.moving else STANDING_SHARE) if heard and self._steer.zone == 'tone' else 0.0
+        self._fade_choir_locked(share * loudness(note), pitch)
         return tuple(c * self._radius for c in self._cur_vec), tick, gain, pitch
 
     def _fade_choir_locked(self, wanted: float, pitch: float) -> None:
