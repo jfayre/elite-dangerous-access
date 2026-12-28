@@ -2686,6 +2686,37 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         hs_hit_fb = _walk_focus_tree(hs_g_fb, hs_nodes[0x30], root_class='CockpitInternalPanelApp')
         self.assertEqual(hs_hit_fb['texts'], ('Disabled',))
 
+    def test_refinery_bins_are_read_while_minerals_wait_in_the_hopper(self):
+        """Recorded on 2026-12-27: below Vent the bins' input handler is empty and only _focusedChild names the bin."""
+        nodes = {addr: _n(addr) for addr in (0x40, 0x41, 0x42, 0x43, 0x44, 0x45)}
+        nodes.update({addr: _n(addr, kind='text') for addr in (0x51, 0x52, 0x53, 0x54, 0x55)})
+        texts = {0x51: 'Haematite', 0x52: '28%', 0x53: 'Rutile', 0x54: '52%', 0x55: 'Vent'}
+        children = {0x40: [nodes[0x41], nodes[0x44]], 0x41: [nodes[0x42], nodes[0x43]], 0x42: [nodes[0x51], nodes[0x52]],
+                    0x43: [nodes[0x53], nodes[0x54]], 0x44: [nodes[0x45]], 0x45: [nodes[0x55]]}
+
+        def walk(*, vent=False, refs=None, in_focus_scope=True):
+            objs = {
+                0x40: _o(0x40, 'components.cargo::RefineryPanel'),
+                0x41: _o(0x41, 'components.cargo::RefineryBinsPanel'),
+                0x42: _o(0x42, 'components.cargo::RefineryBin'),
+                0x43: _o(0x43, 'components.cargo::RefineryBin'),
+                0x44: _o(0x44, 'components.cargo::RefineryHopperPanel'),
+                0x45: _o(0x45, 'components.cargo::RefineryButton', values={'_inFocus': vent}),
+            }
+            graph = _FakeGraph(nodes, objs, children, texts, refs_map={
+                (objs[at]['as3'], '_focusedChild'): objs[to] for at, to in (refs or {}).items()})
+            return _walk_focus_tree(graph, nodes[0x40], root_class='CockpitInternalPanelApp', in_focus_scope=in_focus_scope)
+
+        for lang in ('ko', 'en'):
+            with use_language(lang):
+                self.assertEqual(walk(refs={0x41: 0x43})['texts'], ('Rutile', '52%'))
+                self.assertEqual(walk(refs={0x41: 0x42})['texts'], ('Haematite', '28%'))
+                # A bin that was left earlier must not be read instead of the hopper, or while the focus is outside.
+                self.assertEqual(walk(vent=True, refs={0x41: 0x43})['texts'], ('Vent',))
+                self.assertIsNone(walk(refs={0x41: 0x43, 0x44: 0x45}))
+                self.assertIsNone(walk(refs={0x41: 0x43}, in_focus_scope=False))
+                self.assertIsNone(walk())
+
     def test_help_popup_app_and_landing_popup_app_extractors(self):
         for lang in ('ko', 'en'):
             with use_language(lang):

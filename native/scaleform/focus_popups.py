@@ -25,7 +25,7 @@ from native.scaleform.memory import (
     _read_plain_ref_ptr,
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
-from native.scaleform.screens._batch import _batch_from_display, _read_refs_or_child_texts_batch
+from native.scaleform.screens._batch import _batch_from_display, _find_class, _read_refs_or_child_texts_batch
 
 
 def _read_hud_popup_focused_ref(
@@ -103,6 +103,41 @@ def _read_hud_popup_focused_as3(
     )
     return fi_ptr
 
+
+
+def _read_focused_child_ref(
+    graph: DiscoveryPacket, obj: dict, cache: UISessionCache | None,
+) -> tuple[int, int | None] | None:
+    """(as3, owner_slot) of the part in _focusedChild, or None."""
+    if hasattr(graph, 'ensure_catalog'):
+        return _read_plain_ref_ptr(graph, obj['as3'], obj['owner_slot'], obj['traits'], '_focusedChild', cache)
+    try:
+        return graph.reference(obj, '_focusedChild')['as3'], None
+    except (NativeReadError, UIReadAborted, PacketAnchorChanged):
+        raise
+    except Exception:
+        return None
+
+
+def _check_refinery_bin_focus(
+    graph: DiscoveryPacket, node: dict, *, cache: UISessionCache | None, ancestors: tuple[tuple[dict, str | None], ...], **where: Any,
+) -> dict[str, Any] | None:
+    """The focused bin of a RefineryPanel while minerals wait in the hopper.
+
+    Recorded on 2026-12-27: the bins' input handler is empty then, and only their _focusedChild names the bin. Call this
+    after the hopper's buttons turned out not to have the focus. If the hopper names a child too, it is not clear which counts.
+    """
+    bins = _find_class(graph, node, 'RefineryBinsPanel', cache)
+    hopper = _find_class(graph, node, 'RefineryHopperPanel', cache)
+    if len(bins) != 1 or len(hopper) != 1 or _read_focused_child_ref(graph, hopper[0][1], cache) is not None:
+        return None
+    focused = _read_focused_child_ref(graph, bins[0][1], cache)
+    if focused is None:
+        return None
+    return _check_hud_popup_focus(
+        graph, *bins[0], cache=cache, handler_field='_focusInputHandler', short_cls='RefineryBinsPanel',
+        ancestors=ancestors, focused_ref=focused, **where,
+    )
 
 
 _LINEAR_FOCUS_HANDLER_FIELDS: dict[str, str] = {
@@ -246,15 +281,16 @@ def _check_hud_popup_focus(
     ancestors: tuple[tuple[dict, str | None], ...] = (),
     focused_index: int | None = None,
     hud_popup_seen: list[dict[str, Any]] | None = None,
+    focused_ref: tuple[int, int | None] | None = None,
     _nest_depth: int = 0,
 ) -> dict[str, Any] | None:
     """Resolve focused item inside ListLinearFocusInputHandler containers.
 
     Handles deprecated.elite.components::HUDPopup (inputHandler), PopUp (inputHandler),
     ModuleManagementPopup (_inputHandler), RefineryBinsPanel (_focusInputHandler), and
-    HorizontalScrollingList (_ListLinearFocusInputHandler).
+    HorizontalScrollingList (_ListLinearFocusInputHandler). ``focused_ref`` names the item when the handler does not.
     """
-    focused_as3, focused_slot = _read_hud_popup_focused_ref(
+    focused_as3, focused_slot = focused_ref or _read_hud_popup_focused_ref(
         graph, popup_obj, cache, handler_field=handler_field,
     )
 
