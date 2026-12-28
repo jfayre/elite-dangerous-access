@@ -21,6 +21,8 @@ The assistant may have to install Git, uv and Microsoft's C++ build tools. The b
 
 When it is done, start NVDA and open `EliteDangerousAccess.bat` in the mod's folder. Then go through the [tutorial](tutorial.md), which starts with the settings and leads you to your first paid missions.
 
+If you have a flight stick, tell the assistant. It asks about one at the end of the setup anyway, and then helps you assign the stick's movements and buttons. You keep all the keyboard keys. You can also do this later, as [Use a flight stick](tutorial.md#use-a-flight-stick) in the tutorial explains.
+
 Do not download the ZIP from the original project's releases. That is the other version, and the tutorial here does not fit it.
 
 ## Update it
