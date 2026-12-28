@@ -306,4 +306,4 @@ Once your settings are right, you can start `StartMod.bat` instead of `EliteDang
 
 If you installed the mod from its source, ask your assistant to update it, or run `git pull` in its folder. Then close the mod's launcher with `Alt+F4` and start it again, because the changes only work after that. If you play without the window, start `StartMod.bat` again. The game can stay open.
 
-The launcher looks for updates of the original mod, which is a different version. If it reports one, ignore it. You can switch the check off with **Auto-check for updates on startup** on the **Mod** tab.
+The launcher does not look for updates by itself.

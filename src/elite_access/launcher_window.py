@@ -217,6 +217,7 @@ class LauncherFrame(wx.Frame):
         self.chk_auto_attach = wx.CheckBox(self.settings_box, label='')
         self.chk_eddn = wx.CheckBox(self.settings_box, label='')
         self.chk_auto_check_updates = wx.CheckBox(self.settings_box, label='')
+        self.chk_auto_check_updates.Show(_updater.LAUNCHER_UPDATES_ENABLED)
         set_sizer.Add(self.chk_horizon, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_proximity, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_post_jump, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
@@ -240,6 +241,7 @@ class LauncherFrame(wx.Frame):
         tools_sizer.Add(self.btn_help, 1, wx.EXPAND | wx.ALL, 4)
         tools_outer.Add(tools_sizer, 0, wx.EXPAND)
         self.btn_check_update = wx.Button(self.tools_box, label='')
+        self.btn_check_update.Show(_updater.LAUNCHER_UPDATES_ENABLED)
         tools_outer.Add(self.btn_check_update, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
         root.Add(tools_outer, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
@@ -298,7 +300,7 @@ class LauncherFrame(wx.Frame):
         update_failed = bool(update_result_file is not None and self._report_update_result_file(update_result_file, speak=auto_start))
         if auto_start:
             self.controller.start()
-            if initial_snap.settings.auto_check_updates and not update_failed:
+            if _updater.LAUNCHER_UPDATES_ENABLED and initial_snap.settings.auto_check_updates and not update_failed:
                 self._start_update_check(manual=False)
         if not initial_snap.game_detected:
             self.notebook.SetSelection(self.launcher_tabs.controls_page_index)

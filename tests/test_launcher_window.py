@@ -563,12 +563,26 @@ class LauncherWindowTests(unittest.TestCase):
                 self.assertFalse(fail_done.exists())
                 self.assertFalse(fail_stage.exists())
 
+                # Updates switched off: no startup check even with the saved setting on, and no controls.
+                with patch.object(self.controller, 'start'), \
+                     patch('elite_access.updater.LAUNCHER_UPDATES_ENABLED', False), \
+                     patch.object(LauncherFrame, '_start_update_check') as start_chk:
+                    off_frame = LauncherFrame(self.controller, auto_start=True)
+                    try:
+                        start_chk.assert_not_called()
+                        self.assertFalse(off_frame.btn_check_update.IsShown())
+                        self.assertFalse(off_frame.chk_auto_check_updates.IsShown())
+                    finally:
+                        off_frame.Close()
+                        self._app.ProcessPendingEvents()
+
                 # Successful update result still allows startup auto-check when enabled.
                 ok_stage = Path(tempfile.mkdtemp(prefix='eda-update-ok-'))
                 ok_done = ok_stage / 'update-done.json'
                 ok_done.write_text(json.dumps({'ok': True, 'version': '1.0.0-beta.3', 'staging_root': str(ok_stage)}), encoding='utf-8')
                 with patch.object(self.controller, 'start'), \
                      patch.object(self.controller, '_speak_notice'), \
+                     patch('elite_access.updater.LAUNCHER_UPDATES_ENABLED', True), \
                      patch.object(LauncherFrame, '_start_update_check') as start_chk:
                     ok_frame = LauncherFrame(self.controller, auto_start=True, update_result_file=ok_done)
                     try:

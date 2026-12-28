@@ -66,14 +66,9 @@ When you are finished, press `Ctrl + Alt + F12` or close the launcher window (`A
 
 ### Updating
 
-Portable builds can check for and install updates directly from the `Latest` release on [GitHub Releases](https://github.com/sheldon-im/elite-dangerous-access/releases):
+This version has no releases of its own yet, so the launcher does not look for updates. Run `git pull` in the mod's folder to update it, then start the mod again. Your `runtime/` folder, which holds your settings and logs, stays as it is.
 
-1. **Automatic & Manual Checks:** The launcher checks for updates automatically on startup (controlled by **Auto-check for updates on startup** in settings, enabled by default). You can also run a manual check anytime using the **Check for Updates** button in the **Mod** tab.
-2. **Versions & Same-Tag Hotfixes:** Checks detect both newer versions and newer same-tag hotfixes by comparing content and ZIP SHA-256 hashes along with the build timestamp, without downgrading.
-3. **Verified In-Place Replacement:** Downloads are verified with Windows TLS (OS root CA, OCSP/CRL revocation check, and a strict GitHub host allowlist) and SHA-256 checks before files are replaced in place. Your `runtime/` folder (settings and logs) is preserved, and replacement failures roll back automatically.
-4. **Confirmation & No Game Interruption:** The updater prompts for confirmation before installing and never steals focus while you are playing or when the launcher is in the background. It restarts only the launcher while leaving Elite Dangerous running.
-5. **Read-Only Folders:** If installed in a read-only folder such as `Program Files`, the updater requests Windows administrator approval (UAC) to swap the files, then relaunches the launcher with standard user permissions.
-6. **Source Checkouts & CLI Check:** Source/Git checkouts are check-only; update them with `git pull` instead. For a read-only CLI check, run `python access.py --check-update` (exit code `0` up to date, `10` update available, `1` error).
+`python access.py --check-update` still reports the latest release of the [original mod](https://github.com/sheldon-im/elite-dangerous-access/releases). That is a different version, so do not install it over this one.
 
 ---
 
