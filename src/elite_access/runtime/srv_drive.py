@@ -268,10 +268,10 @@ class SrvDriveMixin:
         """Runs on the provider's thread."""
         self._srv_gauge = (snapshot, time.monotonic())
 
-    def _srv_lights(self) -> tuple[str | None, str | None] | None:
+    def _srv_lights(self) -> list[str | None] | None:
         """The lights for "Board Ship" and the brake. The first is only logged, because nobody has seen it change yet."""
         gauge = self._srv_gauge
-        return (gauge[0].board_light, gauge[0].brake_light) if gauge is not None else None
+        return [gauge[0].board_light, gauge[0].brake_light] if gauge is not None else None  # the log takes no tuples
 
     def _gauge_lines(self, drive: Drive, moment: Moment, now: float) -> list[tuple[str, int, str]]:
         gauge = self._srv_gauge

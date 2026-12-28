@@ -50,6 +50,7 @@ class _Worker(SrvDriveMixin, _Driver):
         return [line for line in self.spoken if line.startswith(start)]
 
     def record(self, *args):
+        super().record(*args)
         self.logged.append(args)
 
     def sync(self, **more):

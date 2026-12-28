@@ -9,6 +9,7 @@ from unittest import mock
 
 from elite_access.dashboard_input import DashboardKeyGate
 from elite_access.i18n import use_language
+from elite_access.protocol import Observation
 from elite_access.runtime import beacon_switch
 from elite_access.runtime.beacon_line import BeaconLineMixin
 from elite_access.runtime.beacon_switch import BeaconSwitchMixin
@@ -66,8 +67,9 @@ class _Ship(ObjectTrackingMixin, BeaconLineMixin, BeaconSwitchMixin, RadarCompas
     def deliver(self, messages):
         self.spoken += messages
 
-    def record(self, *_args):
-        pass
+    def record(self, source, kind, payload):
+        """As strict as the real log, which stops the whole mod when something in it is not plain JSON."""
+        Observation('build', 'session', 1, '2026-12-27T21:00:00+00:00', source, kind, payload)
 
     def source(self):
         return self._resolve_live_compass_snapshot(COMPASS).source
