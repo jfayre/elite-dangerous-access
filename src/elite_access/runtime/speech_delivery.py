@@ -452,7 +452,7 @@ class SpeechDeliveryMixin:
                 self.provider.set_hud_monitoring(False)
                 self.provider.set_ship_computer_monitoring(False)
                 self.provider.set_orbital_monitoring(False)
-                self.provider.set_srv_monitoring(False)
+                self.provider.set_ground_monitoring('srv')
             except Exception:
                 pass
         self._hud_monitor_active = False

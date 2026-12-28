@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import math
 from typing import Iterator
 
-from .ground import GroundView
+from ..ground_map import GroundView
 
 STEP_M = 2.0  # our own choice, one cell of the height field
 SLOPE_S, SLOPE_LEAST_M, SLOPE_MOST_M = 3.0, 12.0, 150.0  # our own choice: the slope is the mean over the next three seconds

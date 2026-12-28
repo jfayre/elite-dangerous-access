@@ -13,7 +13,7 @@ from elite_access.srv.speech import DriveSpeech, DriveState
 from native.scaleform.models import HudTelemetrySnapshot
 from test_srv_destination import POINTER
 from test_srv_drive import Clock, _Worker
-from test_srv_ground import pose
+from test_ground_map import pose
 from test_srv_switches import TURRET, _Provider, _Sync
 
 class _Cockpit(DashboardSyncMixin, _Sync):

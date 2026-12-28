@@ -11,7 +11,7 @@ import threading
 from typing import Callable
 
 from ..i18n import pick, t
-from .ground import GroundView, Pose, Turn, Vec3
+from ..ground_map import GroundView, Pose, Turn, Vec3
 from .route import AIM_M, Route, RouteFollower, plan_route
 
 # These numbers are our own choices, except for the 15 meters, which were agreed with the owner.

@@ -1,4 +1,4 @@
-"""The provider reads the SRV beside the menus, and nothing while it is switched off."""
+"""The provider reads the ground beside the menus, and nothing while it is switched off."""
 from __future__ import annotations
 
 from array import array
@@ -9,7 +9,7 @@ import unittest
 
 from elite_access.menu_acquisition import HostContextProof
 from elite_access.product_provider import ProviderStopProof
-from elite_access.srv.ground import Grid, Pose
+from elite_access.ground_map import Grid, Pose
 from elite_access.ui import UIProvider
 from elite_access.ui.reader import _DefaultScaleformReader
 from native.ship_state import ShipStateHub
@@ -23,23 +23,24 @@ GRIDS = (Grid(1, array('f')),)
 
 class _Reader:
     def __init__(self):
-        self.reads, self.again = 0, 0
+        self.reads, self.again, self.sources = 0, 0, set()
 
     def read_focus(self, context, *, gui_focus=None, should_abort=None):
         return None
 
-    def read_srv(self, context):
+    def read_ground(self, context, source):
+        self.sources.add(source)
         self.reads += 1
         return POSE, GRIDS
 
-    def read_srv_again(self):
+    def read_ground_again(self, source):
         self.again += 1
 
     def close(self):
         return ProviderStopProof(no_attach_verified=True, recovery_required=False, detail='closed')
 
 
-class SrvPollingTests(unittest.TestCase):
+class GroundPollingTests(unittest.TestCase):
     def setUp(self):
         self.reader = _Reader()
         self.provider = UIProvider(Path('C:/synthetic'), host_check=lambda ctx, _h: HostContextProof(ctx, 'tok', True, True),
@@ -63,15 +64,23 @@ class SrvPollingTests(unittest.TestCase):
         def take(pose, grids):
             got.append((pose, grids))
             return len(got) == 1
-        self.provider.set_srv_monitoring(True, callback=take, interval_s=0.05)
+        self.provider.set_ground_monitoring('srv', take, interval_s=0.05)
         self.wait_for(lambda: len(got) >= 3)
         self.assertEqual(got[0], (POSE, GRIDS))
         self.assertEqual(self.reader.again, 1)
 
+    def test_switching_one_source_off_leaves_the_other(self):
+        self.provider.set_ground_monitoring('srv', lambda *_: False, interval_s=0.05)
+        self.provider.set_ground_monitoring('ship', lambda *_: False, interval_s=0.05)
+        self.provider.set_ground_monitoring('srv')
+        self.reader.sources.clear()
+        self.wait_for(lambda: self.reader.sources)
+        self.assertEqual(self.reader.sources, {'ship'})
+
     def test_off_reads_nothing(self):
-        self.provider.set_srv_monitoring(True, callback=lambda *_: False, interval_s=0.05)
+        self.provider.set_ground_monitoring('srv', lambda *_: False, interval_s=0.05)
         self.wait_for(lambda: self.reader.reads)
-        self.provider.set_srv_monitoring(False)
+        self.provider.set_ground_monitoring('srv')
         time.sleep(0.1)
         reads = self.reader.reads
         time.sleep(0.3)
@@ -86,7 +95,7 @@ class HubTests(unittest.TestCase):
         hub = ShipStateHub()
 
         def count():
-            pose, grids = hub.read_srv(memory, {'build_id': BUILD})
+            pose, grids = hub.read_ground('srv', memory, {'build_id': BUILD})
             self.assertEqual(pose.entity, SRV)
             return len(grids)
         self.assertEqual([count() for _ in range(3)], [3, 2, 0])
@@ -98,12 +107,12 @@ class HubTests(unittest.TestCase):
     def test_without_an_srv_there_is_nothing(self):
         memory = SrvMemory(vehicles=())
         memory.build_id = BUILD
-        self.assertEqual(ShipStateHub().read_srv(memory, {'build_id': BUILD}), (None, ()))
+        self.assertEqual(ShipStateHub().read_ground('srv', memory, {'build_id': BUILD}), (None, ()))
 
     def test_the_reader_has_both_calls(self):
         reader = _DefaultScaleformReader(Path('C:/synthetic'))
-        reader.read_srv_again()  # nothing was read yet
-        self.assertTrue(callable(reader.read_srv))
+        reader.read_ground_again('srv')  # nothing was read yet
+        self.assertTrue(callable(reader.read_ground))
 
 
 if __name__ == '__main__':

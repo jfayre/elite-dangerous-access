@@ -10,7 +10,7 @@ from typing import Callable, Iterable
 
 from ..i18n import pick, t
 from ..vectors import dot
-from .ground import Grid, Ground, GroundView, Pose
+from ..ground_map import Grid, Ground, GroundView, Pose
 from .guide import RouteGuide
 from .speech import DriveSpeech
 from .terrain import STANDING_MS, Edge, edge_ahead, slope_ahead

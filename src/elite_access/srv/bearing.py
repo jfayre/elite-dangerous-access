@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from ..vectors import Vec3, cross, dot
-from .ground import Pose
+from ..ground_map import Pose
 
 
 def level_snapshot(snapshot: Any) -> Any:

@@ -61,7 +61,7 @@ class SrvDriveMixin:
             self._srv_target, self._srv_gravity_tries, self._srv_gauge = (None, 0.0, False), 0, None
         if want != self._srv_monitor_active:
             self._srv_monitor_active = want
-            self.provider.set_srv_monitoring(want, callback=self._on_srv_sample if want else None)
+            self.provider.set_ground_monitoring('srv', self._on_srv_sample if want else None)
         if vehicle_ctx not in ('srv', None):  # None is a moment in which nobody knows
             self._end_srv_drive()
 

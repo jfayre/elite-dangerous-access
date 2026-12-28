@@ -4,7 +4,7 @@ from dataclasses import replace
 import math
 import unittest
 
-from elite_access.srv.ground import Grid, Ground, HeightField, Pose, Turn
+from elite_access.ground_map import Grid, Ground, HeightField, Pose, Turn
 
 # A made-up turn between the two systems: the grid's x, y and z as seen in the coordinates of the pose, 37 degrees about a tilted up.
 _UP = (0.36, 0.48, 0.80)
@@ -73,6 +73,29 @@ def known_ground(slope=0.0):
 
 def rise(view, way):
     return view.field.height(view.x + view.dx * way, view.z + view.dz * way) - view.field.height(view.x, view.z)
+
+
+class SpacingTests(unittest.TestCase):
+    def test_a_coarser_field_reads_points_that_are_far_apart(self):
+        """The grids around the ship have a point every 4 to 6 meters."""
+        def slope(x, z):
+            return 0.2 * x - 0.1 * z
+        fine, coarse = HeightField(), HeightField(4.0, 8.0)
+        for field in (fine, coarse):
+            field.add(grid(slope, step=6.0))
+        places = [(7.3 * n - 40, 5.1 * n - 20) for n in range(10)]
+        for x, z in places:
+            self.assertAlmostEqual(coarse.height(x, z), slope(x, z), delta=0.05)
+        self.assertIn(None, [fine.height(x, z) for x, z in places])
+
+    def test_the_ground_passes_its_spacing_on(self):
+        ground = Ground(4.0, 8.0)
+        drive(ground, (0, 0.3, 0.6, 0.9, 1.1, 1.2), level, grids(level))
+        self.assertEqual(ground.view().field.cell_m, 4.0)
+        self.assertFalse(ground.all_read)
+        ground.feed_grid(grid(level, left=0))
+        drive(ground, (1.3, 1.4, 1.5))
+        self.assertTrue(ground.all_read)
 
 
 class TurnTests(unittest.TestCase):

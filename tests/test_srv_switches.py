@@ -95,6 +95,8 @@ class _Provider(UIProvider):
         super().__init__('C:/synthetic', host_check=None)
 
     def __getattribute__(self, name):
+        if name == 'set_ground_monitoring':
+            return lambda source, callback=None, **_more: self.on.__setitem__(source, callback is not None)
         if name.startswith('set_') and name.endswith('_monitoring'):
             return lambda enabled, **_more: self.on.__setitem__(name[4:-11], enabled)
         return super().__getattribute__(name)

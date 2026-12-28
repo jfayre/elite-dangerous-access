@@ -1,4 +1,4 @@
-"""The ground around the SRV as a height field.
+"""The ground around the ship or the SRV as a height field.
 
 The game gives the place of the SRV in two coordinate systems. ``Pose.position`` does not jump while the SRV drives. ``Pose.place`` is the
 same point in the system of the ground grids, where y points up, and the game moves the origin of that one every few hundred meters. The
@@ -16,9 +16,9 @@ from array import array
 from dataclasses import dataclass
 import math
 
-from ..vectors import Vec3, dot
+from .vectors import Vec3, dot
 
-CELL_M = 2.0  # our own choice, close to the 2 to 3 meters between the points of a fine grid
+CELL_M = 2.0  # our own choice, close to the 2 to 3 meters between the points of a fine grid around the SRV
 REACH_M = 3.5  # our own choice of how far a point of the ground counts for the height next to it
 SAME_ORIGIN_M = 0.05  # over 839 readings of a drive the turn was off by less than 0.001 meters while the origin stood still
 QUIET_POSES = 2
@@ -51,15 +51,15 @@ class Turn:
 
 @dataclass(frozen=True)
 class Pose:
-    """Where the SRV is and which way it points."""
+    """Where the ship or the SRV is and which way it points."""
 
     entity: int
     position: Vec3
-    right: Vec3  # the three axes of the SRV itself, which leans with the ground
+    right: Vec3  # its own three axes, which lean with the ground or in a turn
     roof: Vec3
     nose: Vec3
     up: Vec3  # away from the planet, not the roof of the SRV
-    forward_ms: float  # below 0 in reverse
+    forward_ms: float  # below 0 in reverse. Always 0 for the ship, whose speed is not read here
     place: Vec3  # the same point as position, in grid coordinates, y up
     turn: Turn | None  # None in the instant in which the game changes these numbers
 
@@ -74,19 +74,21 @@ class HeightField:
 
     There are about 300,000 cells around the SRV, so each is a number that leads to its place in one long row of floats."""
 
-    def __init__(self) -> None:
+    def __init__(self, cell_m: float = CELL_M, reach_m: float = REACH_M) -> None:
+        """The points within ``reach_m`` count for a height, which has to be less than twice ``cell_m`` and more than the gap between points."""
+        self.cell_m, self.reach_m = cell_m, reach_m
         self._cells: dict[int, int] = {}
         self._sums = array('d')  # for each cell the number of points and the sums of x, z and y
 
     def add(self, grid: Grid) -> None:
-        cells, sums, points = self._cells, self._sums, grid.points
+        cells, sums, points, cell = self._cells, self._sums, grid.points, self.cell_m
         for n in range(0, len(points) - 2, 3):
             x, y, z = points[n], points[n + 1], points[n + 2]
             # A comparison with nan is never true, so broken numbers fall out here too.
             if not (-FARTHEST_POINT_M < x < FARTHEST_POINT_M and -FARTHEST_POINT_M < y < FARTHEST_POINT_M
                     and -FARTHEST_POINT_M < z < FARTHEST_POINT_M):
                 continue
-            key = int(x // CELL_M) * _ROW + int(z // CELL_M)
+            key = int(x // cell) * _ROW + int(z // cell)
             at = cells.get(key)
             if at is None:
                 at = len(sums)
@@ -98,8 +100,8 @@ class HeightField:
 
     def height(self, x: float, z: float) -> float | None:
         """The height at a point, by the plane through the points around it. None where no grid was read."""
-        i, k = math.floor(x / CELL_M - 0.5), math.floor(z / CELL_M - 0.5)
-        cells, sums = self._cells, self._sums
+        i, k = math.floor(x / self.cell_m - 0.5), math.floor(z / self.cell_m - 0.5)
+        cells, sums, reach = self._cells, self._sums, self.reach_m
         w = wx = wz = wy = wxx = wzz = wxz = wxy = wzy = 0.0
         for a in range(i - 1, i + 3):
             for b in range(k - 1, k + 3):
@@ -108,7 +110,7 @@ class HeightField:
                     continue
                 n, dx, dz, y = sums[at:at + 4]
                 dx, dz, y = dx / n - x, dz / n - z, y / n
-                near = 1.0 - math.sqrt(dx * dx + dz * dz) / REACH_M
+                near = 1.0 - math.sqrt(dx * dx + dz * dz) / reach
                 if near <= 0.0:
                     continue
                 w += near
@@ -146,8 +148,8 @@ class GroundView:
 class _Set:
     """The ground in one place of the origin."""
 
-    def __init__(self, turn: Turn) -> None:
-        self.turn, self.field = turn, HeightField()
+    def __init__(self, turn: Turn, field: HeightField) -> None:
+        self.turn, self.field = turn, field
         self.all_read = False
 
     def holds(self, pose: Pose) -> bool:
@@ -170,11 +172,12 @@ class _Set:
 
 
 class Ground:
-    """The ground around the SRV, kept over moves of the origin.
+    """The ground around the ship or the SRV, kept over moves of the origin.
 
     ``work`` may run on another thread than the rest. Only ``feed_pose`` takes new ground into use."""
 
-    def __init__(self) -> None:
+    def __init__(self, cell_m: float = CELL_M, reach_m: float = REACH_M) -> None:
+        self._spacing = cell_m, reach_m
         self.forget()
 
     def forget(self) -> None:
@@ -197,7 +200,7 @@ class Ground:
         if moved:
             if other or math.dist(pose.position, last.position) > LEAP_M:
                 self.forget()
-            self._new, self._quiet, self._held = _Set(pose.turn), 0, []
+            self._new, self._quiet, self._held = _Set(pose.turn, HeightField(*self._spacing)), 0, []
         else:
             self._quiet += 1
             self._due += [(ground, grid) for ground, grid, since in self._held if self._quiet - since >= QUIET_POSES]
@@ -227,6 +230,11 @@ class Ground:
             ground, grid = self._due.pop(0)
             ground.field.add(grid)
             ground.all_read = ground.all_read or grid.left == 0
+
+    @property
+    def all_read(self) -> bool:
+        """Whether every grid that the game has is in the ground in use."""
+        return self._new is None and self._used is not None and self._used.all_read
 
     def view(self) -> GroundView | None:
         """The ground as it is known, or None while it is not."""

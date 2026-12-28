@@ -14,7 +14,7 @@ from elite_access.srv.bearing import level_bearing
 from native.surroundings import SpaceObject
 from test_beacon_switch import COMPASS, _Ship
 from test_srv_destination import POINTER
-from test_srv_ground import grids, level, pose
+from test_ground_map import grids, level, pose
 from test_srv_switches import TURRET, _Driver, _Provider
 
 AHEAD = replace(COMPASS, vector=(0.0, 1.0, 0.0), azimuth_deg=0.0, off_axis_deg=0.0)
