@@ -75,9 +75,7 @@ def read_parts(session: Any, build_id: str | None, before: tuple[Part, ...] = ()
         rows = entries(session, known['places'])
         found = _read_batch_chunked(session, [(r[1] + known['place_at'], 12, *r[3:]) for r in rows])
         at = {r[0]: struct.unpack('<3f', raw) for r, raw in zip(rows, found)}
-        states = [r for r in entries(session, known['states']) if r[0] in at]
-        wrecks = _read_batch_chunked(session, [(r[1] + known['wrecked_at'], 1, *r[3:]) for r in states])
-        gone = {r[0] for r, raw in zip(states, wrecks) if any(raw)}
+        gone = _wrecks(session, known, at)
         at = {e: p for e, p in at.items() if _finite_vec3(p) and e not in gone}
         return at, *([r for r in entries(session, known[name]) if r[0] in at] for name in ('symbols', 'names'))
 
@@ -94,6 +92,13 @@ def read_parts(session: Any, build_id: str | None, before: tuple[Part, ...] = ()
     return _with_boxes(session, known, parts, {p.entity: p for p in before if p.low != p.high})
 
 
+def _wrecks(session: Any, known: dict[str, Any], wanted: Any) -> set[int]:
+    """Which of these things were shot. Belongs into an open packet."""
+    states = [r for r in entries(session, known['states']) if r[0] in wanted]
+    raw = _read_batch_chunked(session, [(r[1] + known['wrecked_at'], 1, *r[3:]) for r in states])
+    return {r[0] for r, one in zip(states, raw) if any(one)}
+
+
 def _symbols(session: Any, rows: list) -> dict[int, str]:
     def symbol(row: Any) -> str:
         thing = follow(session, row, 0x70)
@@ -101,11 +106,25 @@ def _symbols(session: Any, rows: list) -> dict[int, str]:
     return read_each(session, rows, symbol)
 
 
-def read_special(session: Any, build_id: str | None, wanted: set[int]) -> dict[int, str]:
-    """Which of these things are ramps, platforms or terminals."""
+def read_special(session: Any, build_id: str | None, wanted: set[int]) -> tuple[dict[int, str], set[int]] | None:
+    """Which of these things are ramps, platforms or terminals, and which were shot. None when that could not be read."""
     known = KNOWN_SETTLEMENT_PLACES_BY_BUILD.get(build_id or '')
-    rows = packet(session, lambda: [r for r in entries(session, known['symbols']) if r[0] in wanted]) if known is not None and wanted else None
-    return {e: kind for e, symbol in _symbols(session, rows or []).items() for start, kind in _SPECIAL if symbol.casefold().startswith(start)}
+    if known is None or not wanted:
+        return {}, set()
+    found = packet(session, lambda: ([r for r in entries(session, known['symbols']) if r[0] in wanted], _wrecks(session, known, wanted)))
+    if found is None:
+        return None
+    rows, wrecks = found
+    symbols = _symbols(session, rows)
+    if len(symbols) < len(rows) / 2:
+        return None
+    return {e: kind for e, symbol in symbols.items() for start, kind in _SPECIAL if symbol.casefold().startswith(start)}, wrecks
+
+
+def read_part_entities(session: Any, build_id: str | None) -> set[int] | None:
+    """All parts of the settlements around, also those that nobody goes to. None when that could not be read."""
+    known = KNOWN_SETTLEMENT_PLACES_BY_BUILD.get(build_id or '')
+    return packet(session, lambda: {row[0] for row in entries(session, known['places'])}) if known is not None else None
 
 
 def _with_boxes(session: Any, known: dict[str, Any], parts: list[Part], before: dict[int, Part]) -> tuple[Part, ...]:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Iterator
+from typing import Callable, Iterator
 
 from ..ground_map import GroundView
 
@@ -67,20 +67,24 @@ def edge_ahead(view: GroundView, gravity_g: float | None) -> Edge | None:
     ahead = 1.0 if view.forward_ms > 0 else -1.0
     dx, dz, hurts = view.dx * ahead, view.dz * ahead, fall_that_hurts(gravity_g)
     found = next(edges(view.field, view.x, view.z, dx, dz, max(EDGE_LEAST_M, EDGE_S * speed) + STEP_M / 2, hurts), None)
-    return None if found is None else Edge(*found, _clear_side(view, dx, dz, ahead, hurts))
+    return None if found is None else Edge(*found, clear_side(view, lambda x, z: is_clear(view, x, z, hurts)))
 
 
-def _clear_side(view: GroundView, dx: float, dz: float, ahead: float, hurts: float) -> str | None:
+def clear_side(view: GroundView, is_free: Callable[[float, float], bool]) -> str | None:
+    """'left' or 'right' of the driver, whichever needs the smaller turn. None when neither is free."""
+    ahead = 1.0 if view.forward_ms > 0 else -1.0
+    dx, dz = view.dx * ahead, view.dz * ahead
     for turn in range(TURN_DEG, MOST_TURN_DEG + 1, TURN_DEG):
         c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
         for to_right in (-1.0, 1.0):  # of the way it rolls. The right of a direction (dx, dz) is (dz, -dx)
-            if _is_clear(view, dx * c + dz * s * to_right, dz * c - dx * s * to_right, hurts):
+            if is_free(dx * c + dz * s * to_right, dz * c - dx * s * to_right):
                 return 'right' if to_right * ahead > 0 else 'left'
     return None
 
 
-def _is_clear(view: GroundView, dx: float, dz: float, hurts: float) -> bool:
-    steps = range(int(CLEAR_M / STEP_M) + 1)
+def is_clear(view: GroundView, dx: float, dz: float, hurts: float, far: float = CLEAR_M) -> bool:
+    """Whether the ground is known that far and has no edge."""
+    steps = range(int(far / STEP_M) + 1)
     if any(view.field.height(view.x + dx * STEP_M * i, view.z + dz * STEP_M * i) is None for i in steps):
         return False
-    return next(edges(view.field, view.x, view.z, dx, dz, CLEAR_M, hurts), None) is None
+    return next(edges(view.field, view.x, view.z, dx, dz, far, hurts), None) is None

@@ -12,14 +12,13 @@ from typing import Any
 from ..ground_map import GroundView
 from ..i18n import pick, t
 from .raised import Raised
-from .terrain import STANDING_MS, TURN_DEG, MOST_TURN_DEG
+from .terrain import STANDING_MS, clear_side, fall_that_hurts, is_clear
 from .walls import Walls
 
 STEPS_M = (150.0, 100.0, 50.0, 20.0)
 SOON_S, SOON_LEAST_M = 4.0, 20.0
 LARGE_M = 5.0  # half the longer side of something large
 SIDE_M = 2.0  # from the middle of the SRV to its side
-ROLLS_OVER_M = 0.8  # the SRV rolls over what is lower than this
 LOOK_M = 1.0
 CLEAR_FOR_M = 60.0  # how much free way makes a side clear
 OTHER_M = 12.0  # something this much nearer or farther than expected is another thing
@@ -42,7 +41,7 @@ def _first(ground: Raised, walls: Walls, x: float, z: float, dx: float, dz: floa
         height = ground.height(*here)
         if height is None or before is None:
             return None
-        box = walls.at((here[0], height + ROLLS_OVER_M + SIDE_M, here[1]), SIDE_M, without)
+        box = walls.at((here[0], height, here[1]), SIDE_M, without)
         if box is None and height > before and ground.has_step((here[0] - dx * LOOK_M, here[1] - dz * LOOK_M), here, before, height):
             return Barrier(at, WALL, True)  # the side of a platform or a ramp
         if box is not None:
@@ -59,16 +58,10 @@ def barrier_ahead(view: GroundView, ground: Raised, walls: Walls, without: Any =
     return _first(ground, walls, view.x, view.z, view.dx * way, view.dz * way, STEPS_M[0], without)
 
 
-def clear_side(view: GroundView, ground: Raised, walls: Walls) -> str | None:
-    """'left' or 'right' of the driver, whichever needs the smaller turn. None when neither is free."""
-    way = 1.0 if view.forward_ms > 0 else -1.0
-    dx, dz = view.dx * way, view.dz * way
-    for turn in range(TURN_DEG, MOST_TURN_DEG + 1, TURN_DEG):
-        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-        for to_right in (-1.0, 1.0):  # see ``terrain``: the right of a direction (dx, dz) is (dz, -dx)
-            if _first(ground, walls, view.x, view.z, dx * c + dz * s * to_right, dz * c - dx * s * to_right, CLEAR_FOR_M) is None:
-                return 'right' if to_right * way > 0 else 'left'
-    return None
+def free_side(view: GroundView, ground: Raised, walls: Walls, gravity_g: float | None) -> str | None:
+    """The side without anything in the way and without an edge."""
+    hurts = fall_that_hurts(gravity_g)
+    return clear_side(view, lambda dx, dz: is_clear(view, dx, dz, hurts, CLEAR_FOR_M) and _first(ground, walls, view.x, view.z, dx, dz, CLEAR_FOR_M) is None)
 
 
 def barrier_line(barrier: Barrier, side: str | None) -> str:

@@ -127,7 +127,7 @@ class LandingMixin:
         if self.engine is None:
             return
         if guide is None or (guide.place is not None and not self._ground_is_tracked()):  # landed, or something else has the beacon
-            if guide is not None and not guide.asking:
+            if guide is not None and (not guide.asking or guide.asks_by_itself):
                 guide.end()
         if self._ground_is_tracked() and (guide is None or guide.place is None or self._gives_up_landing()):
             text = self._end_tracking(pick('추적 중지', 'Tracking stopped'))

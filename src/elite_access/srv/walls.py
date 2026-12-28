@@ -19,20 +19,24 @@ DATALINK = 'datalink'  # a terminal to scan, see ``shot``
 # platform begins 0.8 meters below the top of the platform's box, and the lamps stand 13 meters from the middle of the road.
 RISE_M, RIM_M, LANE_M = 4.8, 0.8, 9.0
 SIDE_M = 2.0  # our own choice of the room to the side of a ramp
+ROLLS_OVER_M, TALL_M = 0.8, 4.0  # our own choice: the SRV rolls over what is lower, and drives under what hangs higher
+TARGET_M = 15.0  # our own choice: a box with a larger radius is no target but the hall beside it
 SQUARE_ON = 0.05  # below this the turn of a box says too little about its size
 
 
 class _Box:
-    __slots__ = ('middle', 'axes', 'half', 'radius', 'kind')
+    __slots__ = ('middle', 'axes', 'half', 'radius', 'kind', 'owner', 'wrecked', 'low', 'high')
 
     def __init__(self, solid: Any, turn: Turn) -> None:
         half = tuple((b - a) / 2.0 for a, b in zip(solid.low, solid.high))
         self.middle: Vec3 = turn.point(tuple((a + b) / 2.0 for a, b in zip(solid.low, solid.high)))
         axes = solid.axes or ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-        self.half: Vec3 = _real_half(axes, half)
+        self.half: Vec3 = real_half(axes, half)
         self.axes = tuple(map(turn.direction, axes))
         self.radius = math.hypot(*self.half)
-        self.kind = solid.kind
+        self.kind, self.owner, self.wrecked = solid.kind, solid.owner, solid.wrecked
+        rise = sum(abs(axis[1]) * h for axis, h in zip(self.axes, self.half))
+        self.low, self.high = self.middle[1] - rise, self.middle[1] + rise
 
     def at(self, share: Vec3) -> Vec3:
         """A point in it, as shares of half its size along its own axes."""
@@ -52,15 +56,18 @@ class _Box:
         return top - RISE_M * (self.half[0] - along) / (2.0 * self.half[0])
 
     def blocks(self, p: Vec3, margin: float) -> bool:
-        """Whether an SRV at this point would touch it."""
+        """Whether an SRV that stands on the ground at this point would touch it. ``margin`` counts to the sides only."""
+        ground = p[1]
         if self.kind == RAMP:
             if self.surface(p[0], p[2]) is not None:
                 return False
             side = self.surface(p[0], p[2], sides=True)
-            return side is not None and side > p[1] - 0.6
-        if self.kind == PLATFORM and p[1] >= self.middle[1] + self.half[1] - 1.0:
+            return side is not None and side > ground + ROLLS_OVER_M
+        if self.kind == PLATFORM and ground >= self.high - 2.0 * RIM_M:
             return False
-        return self.holds(p, margin)
+        if self.high <= ground + ROLLS_OVER_M or self.low >= ground + TALL_M:
+            return False
+        return self.holds((p[0], min(self.high, max(self.low, ground + ROLLS_OVER_M)), p[2]), margin)
 
     def holds(self, p: Vec3, margin: float) -> bool:
         away = (p[0] - self.middle[0], p[1] - self.middle[1], p[2] - self.middle[2])
@@ -91,7 +98,7 @@ class _Box:
         return first
 
 
-def _real_half(axes: tuple[Vec3, Vec3, Vec3], half: Vec3) -> Vec3:
+def real_half(axes: tuple[Vec3, Vec3, Vec3], half: Vec3) -> Vec3:
     """Half the size of a box along its own axes, from half the size of the box around it."""
     a, b, c = (tuple(abs(axis[j]) for axis in axes) for j in range(3))  # each side of the outer box is a sum of the three inner ones
     size = dot(a, cross(b, c))
@@ -119,12 +126,12 @@ class Walls:
                     self._buckets.setdefault((i, k), []).append(box)
 
     def near(self, p: Vec3, margin: float) -> bool:
-        """Whether a point is in one of them or nearer to it than ``margin``, which can be up to 4 meters."""
+        """Whether an SRV on the ground at this point would be nearer than ``margin`` to one of them, which can be up to 4 meters."""
         return any(box.blocks(p, margin) for box in self._buckets.get((int(p[0] // BUCKET_M), int(p[2] // BUCKET_M)), ()))
 
-    def smallest_at(self, p: Vec3) -> _Box | None:
-        """The smallest one around a point, which is the thing itself when the point is its place."""
-        return min((b for b in self.boxes if b.holds(p, 1.0)), key=lambda b: b.radius, default=None)
+    def of(self, place: Vec3, entity: int | None = None) -> _Box | None:
+        """The box of a thing. Without its entity the smallest one around its place counts, unless that is a whole building."""
+        return min((b for b in self.boxes if b.holds(place, 1.0) and (b.owner == entity or b.radius <= TARGET_M)), key=lambda b: b.radius, default=None)
 
     def at(self, p: Vec3, margin: float, without: Any = None) -> _Box | None:
         """The one that an SRV at this point would touch."""

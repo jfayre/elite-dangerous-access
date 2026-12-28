@@ -21,8 +21,8 @@ from elite_access.ground_map import Pose, Vec3
 from native.component_lists import entries, packet
 from native.ground_reader import BUILD, KNOWN_GROUND_PLACES_BY_BUILD, GridReader, is_direction, read_stand
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
-from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD, read_special
-from native.solid_things import read_solids, without_ground
+from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD, read_part_entities, read_special
+from native.solid_things import LARGEST_THING_M, read_solids, without_ground
 
 KNOWN_SRV_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
@@ -36,7 +36,6 @@ BARRELS_M = 1.2  # above the middle of the SRV
 MOUNTED_WITHIN_M, GUN_AGAIN_S = 1.5, 2.0  # our own choices
 SOLIDS_EVERY_S = 3.0  # our own choice. New rocks come into reach as the SRV moves
 ROCKS_LEAST = 5  # our own choice of how many bodies of one thing are rocks
-LARGEST_THING_M = 250.0  # our own choice: what has a larger body and is no part of a settlement is the ground itself
 
 
 class SrvReader(GridReader):
@@ -65,14 +64,17 @@ class SrvReader(GridReader):
     def _solids(session: Any, build_id: str | None, own: int) -> tuple | None:
         known = KNOWN_SETTLEMENT_PLACES_BY_BUILD.get(build_id or '')
         solids = read_solids(session, known, {own}) if known is not None else None
-        if solids is None:
+        parts = read_part_entities(session, build_id) if solids is not None else None
+        if parts is None:
+            return None  # the list from before stays in use
+        things = without_ground(solids, own, LARGEST_THING_M, parts)
+        special = read_special(session, build_id, {s.owner for s in things} & parts)
+        if special is None:
             return None
-        parts = packet(session, lambda: {row[0] for row in entries(session, known['places'])})
-        things = without_ground(solids, own, LARGEST_THING_M, parts or ())
-        kinds = read_special(session, build_id, {s.owner for s in things} & (parts or set()))
+        kinds, wrecks = special
         bodies = Counter(s.owner for s in things)  # all rocks belong to one thing
-        kinds = {owner: kinds.get(owner) or ('wall' if owner in (parts or ()) else 'rock' if n >= ROCKS_LEAST else None) for owner, n in bodies.items()}
-        return tuple(s._replace(kind=kinds[s.owner]) for s in things)
+        kinds = {owner: kinds.get(owner) or ('wall' if owner in parts else 'rock' if n >= ROCKS_LEAST else None) for owner, n in bodies.items()}
+        return tuple(s._replace(kind=kinds[s.owner], wrecked=s.owner in wrecks) for s in things)
 
     def driver_nose(self) -> Vec3 | None:
         """Which way the SRV pointed a moment ago, or None while nobody drives one."""

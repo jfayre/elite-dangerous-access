@@ -71,6 +71,7 @@ class SrvDriveMixin:
     _srv_route_for: tuple | None = None  # what the route leads to, or what the pilot wanted no route to
     _srv_panel_goal: tuple[Goal, float] | None = None
     _srv_panel_asked = -1e9
+    _srv_aimed_at = -1e9
     _srv_aimed: Goal | None = None  # what the beacon was last on. In turret mode the scanner gives nothing, so this is kept
     _srv_sight: GunSight | None = None
     _srv_blocked: tuple[tuple, float, bool] | None = None  # the target behind something, since when, and whether it was said
@@ -113,7 +114,7 @@ class SrvDriveMixin:
             if drive.over and drive.pose is not None and self._srv_drive is drive:
                 drive.close()
                 self._srv_panel_goal = self._srv_route_for = None
-                self._srv_drive, self._srv_arrived = Drive(self._drive_aside), None
+                self._srv_drive, self._srv_arrived, self._srv_aimed = Drive(self._drive_aside), None, None
         self._point_drive_beacon()
         return again
 
@@ -140,6 +141,9 @@ class SrvDriveMixin:
             if moment is not None and compass is not None:
                 on = self._srv_goal(moment, now) if compass.source in ('tracked', 'radar_target') else None
                 self._srv_aimed = on or (self._srv_aimed if self._turret_leads() else None)
+                self._srv_aimed_at = now
+            elif moment is not None and now - self._srv_aimed_at > BEACON_FRESH_S and not self._turret_leads():
+                self._srv_aimed = None  # let go of
             if self._turret_leads() and moment is not None:
                 self._cue_driver(None)
                 self.spatial_beacon.update_compass(self._turret_cue(drive, moment))
@@ -175,6 +179,8 @@ class SrvDriveMixin:
         shot, to_grid = self._shot_at(drive, moment, goal), moment.view.to_grid
         if shot.own is not None and shot.own.kind == DATALINK:
             return None  # that is scanned and not shot, and the chime of the beacon says when
+        if shot.own is not None and shot.own.wrecked:
+            return None
         gun, aim = to_grid.point(moment.pose.gun[0]), to_grid.direction(moment.pose.gun[1])
         way = tuple(b - a for a, b in zip(gun, shot.aim))
         far = math.hypot(*way)
@@ -348,7 +354,7 @@ class SrvDriveMixin:
     @staticmethod
     def _shot_at(drive: Drive, moment: Moment, goal: Goal) -> Shot:
         view = moment.view
-        return Shot(*drive.surroundings(view), view.to_grid.point(goal.position), goal.farthest_m)
+        return Shot(*drive.surroundings(view), view.to_grid.point(goal.position), goal.farthest_m, goal.entity)
 
     def _shot_lines(self, drive: Drive, moment: Moment, goal: Goal, now: float) -> list[str]:
         """End the way as soon as the shot is clear, so that the beacon is on the target again."""
@@ -460,7 +466,9 @@ class SrvDriveMixin:
     def _without_srv_echo(self, kind: Any, event: dict[str, Any], messages: list) -> list:
         """The journal reports the hull too, in large steps. While the gauge is read, its line is enough."""
         drive = self._srv_drive
-        if kind != 'HullDamage' or event.get('PlayerPilot') is False or drive is None or not drive.speech.knows_hull:
+        gauge = self._srv_gauge_seen or self._srv_gauge
+        fresh = gauge is not None and time.monotonic() - gauge[1] <= GAUGE_FRESH_S  # it is not read behind a panel or another window
+        if kind != 'HullDamage' or event.get('PlayerPilot') is False or drive is None or not drive.speech.knows_hull or not fresh:
             return messages
         return [m for m in messages if m.key != 'ship:hull_damage']
 
@@ -509,7 +517,7 @@ class SrvDriveMixin:
         if self._srv_arrived is not None:
             if found.distance_m > LEFT_AGAIN_M:
                 self._srv_arrived = None
-        elif found.distance_m <= REACHED_M:
+        elif found.distance_m <= REACHED_M and not (self._srv_drive.guide.goal is not None and self._srv_drive.guide.goal.shot):
             self._srv_arrived = key
             self._srv_drive.guide.switch_off()
             name = tracked_name(self._as_the_pilot_knows_them((found,))[0])

@@ -470,6 +470,9 @@ class FlightMonitorsMixin:
                 )
             )
         )
+        on_ground = getattr(self, '_ground_is_tracked', None)
+        if callable(on_ground) and on_ground():  # close to the ground the pilot has to hear that the ship is upside down
+            beacon_combat_tracking = False
         while not self.stop.is_set() and not self._orbital_samples.empty():
             try:
                 snap = self._orbital_samples.get_nowait()

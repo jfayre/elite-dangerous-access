@@ -92,6 +92,13 @@ class ShotKeyTests(unittest.TestCase):
         self.assertEqual([s for s in worker.spoken if s == 'Clear shot'], ['Clear shot'])
         self.assertLessEqual(math.hypot(100 - x, z), 50.5)
 
+    def test_close_to_the_target_it_still_leads_away(self):
+        worker = self.worker()
+        worker.objects = (replace(worker.objects[0], distance_m=15.0),)
+        self.assertRegex(self.press(worker)[0], r'^Route to a clear shot')
+        worker.go([0.0] * 5, speed=0.0)
+        self.assertTrue(worker._srv_drive.guide.on)
+
     def test_no_place(self):
         yard = tuple(solid(100.0 + x, z, half, 20.0, 11) for x, z, half in (
             (30.0, 0.0, (2.0, 20.0, 32.0)), (-30.0, 0.0, (2.0, 20.0, 32.0)), (0.0, 30.0, (32.0, 20.0, 2.0)), (0.0, -30.0, (32.0, 20.0, 2.0))))

@@ -178,6 +178,20 @@ class RouteKeyTests(unittest.TestCase):
             self.assertEqual(plan.call_count, 1)
         self.assertEqual(worker.spoken, [])
 
+    def test_a_rock_that_turns_up_on_the_route_needs_a_new_plan(self):
+        """Also when nothing solid was around at the start. This once ended the whole mod."""
+        from test_srv_shot_key import solid
+        for before in ((), (solid(0.0, 150.0, (2.0, 2.0, 2.0), 2.0, 5),)):
+            with self.subTest(before=len(before)):
+                worker = self.worker()
+                worker._srv_drive.solids = before
+                worker.press()
+                worker._srv_drive.solids = (*before, solid(40.0, 0.0, (3.0, 3.0, 3.0), 3.0, 5))
+                with mock.patch('elite_access.srv.guide.plan_route', return_value=Route(((5.0, 0.0), (150.0, 0.0)), 145.0, True)) as plan:
+                    for _ in range(40):
+                        worker.drive([5.0], 150.0)
+                    self.assertGreaterEqual(plan.call_count, 1)
+
     def test_an_unfinished_route_goes_on_when_the_srv_gets_to_its_end(self):
         worker = self.worker(replace(HOUSE, distance_m=900.0))
         worker.press()

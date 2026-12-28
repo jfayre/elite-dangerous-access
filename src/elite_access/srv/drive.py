@@ -11,7 +11,7 @@ from typing import Any, Callable, Iterable
 from ..i18n import pick, t
 from ..vectors import dot
 from ..ground_map import Grid, Ground, GroundView, Pose
-from .barrier import BarrierWatch, barrier_ahead, barrier_line, clear_side
+from .barrier import BarrierWatch, barrier_ahead, barrier_line, free_side
 from .guide import RouteGuide
 from .raised import Raised
 from .walls import Walls
@@ -135,7 +135,7 @@ class Drive:
             return []
         rolls = abs(moment.pose.forward_ms) >= STANDING_MS
         said = self._edge_lines(moment, gravity_g, now) if rolls else []
-        return (said or (self._barrier_lines(moment, goal, now) if rolls else [])) + self._ground_lines(moment, rolls, now)
+        return (said or (self._barrier_lines(moment, goal, gravity_g, now) if rolls else [])) + self._ground_lines(moment, rolls, now)
 
     def _edge_lines(self, moment: Moment, gravity_g: float | None, now: float) -> list[tuple[str, int, str]]:
         if self._edge[0] is not moment:
@@ -150,17 +150,17 @@ class Drive:
         self._edge_said = now
         return [(edge_line(edge), EDGE_PRIORITY, 'srv:edge')]
 
-    def _barrier_lines(self, moment: Moment, goal: Any, now: float) -> list[tuple[str, int, str]]:
+    def _barrier_lines(self, moment: Moment, goal: Any, gravity_g: float | None, now: float) -> list[tuple[str, int, str]]:
         view = moment.view
         if view is None or moment.in_the_air or not self.solids:
             return []
         ground, walls = self.surroundings(view)
-        own = walls.smallest_at(view.to_grid.point(goal.position)) if goal is not None else None
+        own = walls.of(view.to_grid.point(goal.position), goal.entity) if goal is not None else None
         barrier = barrier_ahead(view, ground, walls, own)
         if not self._watch.due(barrier, abs(moment.pose.forward_ms), self.guide.on, now):
             return []
         near = barrier.distance_m <= 50.0
-        return [(barrier_line(barrier, clear_side(view, ground, walls) if near else None), BARRIER_PRIORITY if near else FAR_BARRIER_PRIORITY, 'srv:barrier')]
+        return [(barrier_line(barrier, free_side(view, ground, walls, gravity_g) if near else None), BARRIER_PRIORITY if near else FAR_BARRIER_PRIORITY, 'srv:barrier')]
 
     def _ground_lines(self, moment: Moment, rolls: bool, now: float) -> list[tuple[str, int, str]]:
         if moment.in_the_air:

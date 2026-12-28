@@ -393,6 +393,55 @@ class GuideTests(unittest.TestCase):
         flight.square = Square(0.0, 0.0, 60.0, 90.0)
         self.assertEqual(flight.be(0.0, 0.0, times=4), ['Too steep there for this ship, Left Alt N for the next place'])
 
+    # --- what the review of 28 December 2026 found ------------------------------------------------------------
+
+    def at_place(self, flight):
+        view = flight.guide._ground.view()
+        x, _y, z = view.to_grid.point(flight.guide.place.position)
+        return x, z
+
+    def test_a_larger_ship_looks_at_the_rocks_again(self):
+        flight = Flight(level)
+        flight.find()
+        x, z = self.at_place(flight)
+        flight.rocks = (self.rock(x + 20.0, z),)
+        flight.be(x - 60.0, z, times=8)
+        self.assertEqual(self.at_place(flight), (x, z))  # beside the usual ship
+        flight.square = Square(0.0, 0.0, 40.0, 60.0)
+        self.assertRegex(' '.join(flight.be(x - 60.0, z, times=12)), 'Rocks there')
+
+    def test_a_ship_that_lies_beside_the_place_does_not_refuse_it(self):
+        flight = Flight(level)
+        flight.find()
+        x, z = self.at_place(flight)
+        said = flight.be(x - 15.0, z, 1.0, times=40, footing=Footing(4.0, 0.5, False))
+        self.assertFalse(any('Unsuitable' in line for line in said), said)
+        self.assertEqual(flight.guide._refused, [])
+
+    def test_rocks_that_come_during_the_search_are_looked_at(self):
+        flight, held = Flight(level), []
+        flight.be(0.0, 0.0, times=10)
+        flight.guide._aside = held.append
+        flight.guide.ask(flight.now if hasattr(flight, 'now') else 0.0)
+        flight.be(0.0, 0.0, times=2)
+        search = next(w for w in held if 'search' in w.__qualname__)
+        flight.rocks = (self.rock(4.0, 4.0, 5.0),)
+        flight.be(0.0, 0.0, times=1)
+        search()
+        flight.guide._aside = lambda work: work()
+        self.assertRegex(' '.join(flight.be(0.0, 0.0, 200.0, times=1) + flight.be(-60.0, 0.0, times=12)), 'Rocks there')
+
+    def test_nothing_leads_down_while_the_mod_looks_for_another_place(self):
+        flight, held = Flight(level), []
+        flight.find()
+        x, z = self.at_place(flight)
+        flight.be(x - 12.0, z, times=3)
+        flight.guide._aside = held.append
+        flight.rocks = (self.rock(x + 2.0, z, 5.0),)
+        flight.be(x - 12.0, z, times=2)
+        self.assertTrue(flight.guide.asks_by_itself)
+        self.assertEqual(flight.be(x, z, times=3), [])
+
     def test_the_end_forgets_the_place(self):
         flight = Flight()
         flight.find()

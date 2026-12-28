@@ -4,9 +4,10 @@ import unittest
 
 from elite_access.ground_map import GroundView
 from elite_access.i18n import use_language
-from elite_access.srv.barrier import BarrierWatch, barrier_ahead, barrier_line, clear_side
+from elite_access.srv.barrier import BarrierWatch, barrier_ahead, barrier_line, free_side
 from elite_access.srv.raised import Raised
 from test_srv_ramp import LOWER, PLATFORM, UPPER
+from test_srv_terrain import Field
 from test_srv_shot import FLAT, SAME, solid, walls
 
 HALL = solid((0.0, 5.0, 100.0), (20.0, 5.0, 10.0))._replace(kind='wall')
@@ -31,7 +32,7 @@ class BarrierTests(unittest.TestCase):
             v = view(z, x, speed)
             found = barrier_ahead(v, ground, ones)
             if watch.due(found, speed, on_route, z / speed):
-                said.append((round(z), barrier_line(found, clear_side(v, ground, ones) if found.distance_m <= 50 else None)))
+                said.append((round(z), barrier_line(found, free_side(v, ground, ones, 0.1) if found.distance_m <= 50 else None)))
             z += speed * 0.15
         return said
 
@@ -46,8 +47,17 @@ class BarrierTests(unittest.TestCase):
         sides = set()
         for x in (40.0, -40.0):  # a second building closes one side
             ones = walls(HALL, solid((x, 5.0, 60.0), (30.0, 5.0, 60.0), owner=3)._replace(kind='wall'))
-            sides.add(clear_side(view(60.0), Raised(FLAT, ones), ones))
+            sides.add(free_side(view(60.0), Raised(FLAT, ones), ones, 0.1))
         self.assertEqual(sides, {'left', 'right'})
+
+    def test_a_side_with_an_edge_or_unknown_ground_is_not_clear(self):
+        for left in (-40.0, None):
+            field = Field(lambda x, z, left=left: left if x > 10 else 0.0, reach=400.0)
+            ones = walls(HALL)
+            for way in (1.0, -1.0):
+                field = Field(lambda x, z, left=left, way=way: left if x * way > 10 else 0.0, reach=400.0)
+                v = GroundView(field, 0.0, 60.0, 0.0, 1.0, 10.0, SAME)
+                self.assertEqual(free_side(v, Raised(field, ones), ones, 0.1), 'left' if way > 0 else 'right')
 
     def test_a_small_rock_only_when_the_srv_is_soon_there(self):
         said = self.drive(ROCK, to=55.0)
@@ -64,7 +74,7 @@ class BarrierTests(unittest.TestCase):
 
     def test_the_target_itself_is_not_in_the_way(self):
         ones = walls(HALL)
-        self.assertIsNone(barrier_ahead(view(), Raised(FLAT, ones), ones, ones.smallest_at((0.0, 5.0, 100.0))))
+        self.assertIsNone(barrier_ahead(view(), Raised(FLAT, ones), ones, ones.of((0.0, 5.0, 100.0), HALL.owner)))
 
     def test_a_ramp_is_a_wall_only_from_the_side(self):
         ones = walls(PLATFORM, UPPER, LOWER)

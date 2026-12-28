@@ -109,7 +109,7 @@ class LandingReaderTests(unittest.TestCase):
         memory.body(0x950000, (0.0, -5.0, 0.0), (30.0, 5.0, 30.0))  # and a small one
         memory.body(-8, (0.0, 0.0, 0.0), (40.0, 40.0, 40.0))  # belongs to nothing
         found = reader.read(memory, BUILD, SHIP).rocks
-        self.assertEqual(sorted((r.middle, r.radius) for r in found), [((4.0, 6.0, 5.0), 3.0), ((21.0, 1.0, 1.0), 1.0)])
+        self.assertEqual(sorted((r.middle, r.radius) for r in found), [((4.0, 6.0, 5.0), 4.0), ((21.0, 1.0, 1.0), 1.0)])
         self.assertIsNone(reader.read(memory, BUILD, SHIP).rocks)  # not with every reading
 
     def test_the_hub_reads_the_ship_with_its_grids(self):

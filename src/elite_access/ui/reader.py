@@ -196,12 +196,18 @@ class _DefaultScaleformReader:
         """Which way the SRV points, or None while the pilot is not in one."""
         return self._ship_hub.srv.driver_nose() if self._ship_hub is not None else None
 
+    _hud_was_driving = False
+
     def read_hud(self, context: ProductContext, *, topic: str = 'all', max_attempts: int = 3):
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
         snapshot = None
         driving = {'in_srv': True} if self._driver_nose() is not None else {}
+        if bool(driving) != self._hud_was_driving:  # the gauges of the SRV and of the ship are two, and the found ones stay in use
+            self._hud_was_driving = bool(driving)
+            for name in ('telemetry', 'compass'):
+                getattr(cache, 'hud_roots_fast', {}).pop(name, None)
         for _attempt in range(max(1, int(max_attempts))):
             snapshot = handler.read_hud_telemetry(session, game=game, topic=topic, cache=cache, **driving)
             if snapshot is not None:
@@ -215,7 +221,7 @@ class _DefaultScaleformReader:
             or (need_heat and snapshot.heat_text is None)
             or (need_distance and snapshot.target_distance is None)
         )
-        if needs_ship_fallback and topic != 'srv':  # those are the readings of the ship
+        if needs_ship_fallback and topic != 'srv' and not driving:  # those are the readings of the ship
             try:
                 ss_res = self.read_ship_state_snapshot(
                     context,

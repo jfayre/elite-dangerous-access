@@ -5,9 +5,7 @@ import struct
 import unittest
 from unittest import mock
 
-from native.component_lists import entries
-from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD
-from native.solid_things import Solid
+from native.solid_things import Solid, without_ground
 from native.srv_reader import BUILD, KNOWN_SRV_PLACES_BY_BUILD, SrvReader
 from test_surroundings import BASE, Memory
 
@@ -105,9 +103,20 @@ class PoseTests(unittest.TestCase):
         rock, tile, hall = Solid(5, (0.0, 0.0, 0.0), (3.0, 3.0, 3.0)), Solid(6, (0.0, 0.0, 0.0), (900.0, 50.0, 900.0)), Solid(7, (0.0, 0.0, 0.0), (300.0, 50.0, 90.0))
         reader = SrvReader()
         with mock.patch('native.srv_reader.read_solids', return_value=[rock, tile, hall, Solid(SRV, (0.0, 0.0, 0.0), (4.0, 2.0, 4.0))]), \
-                mock.patch('native.srv_reader.entries', side_effect=lambda session, place, real=entries: [(7,)] if place == KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD]['places'] else real(session, place)):
+                mock.patch('native.srv_reader.read_part_entities', return_value={7}), mock.patch('native.srv_reader.read_special', return_value=({}, set())):
             self.assertEqual(reader.read_pose(SrvMemory(), BUILD).solids, (rock, hall._replace(kind='wall')))  # without the ground and the SRV itself
             self.assertIsNone(reader.read_pose(SrvMemory(), BUILD).solids)  # the next ones have none, because it takes longer
+
+    def test_when_a_part_of_it_fails_the_old_list_stays(self):
+        rock = Solid(5, (0.0, 0.0, 0.0), (3.0, 3.0, 3.0))
+        for parts, special in ((None, ({}, set())), ({5}, None)):
+            with mock.patch('native.srv_reader.read_solids', return_value=[rock]), mock.patch('native.srv_reader.read_part_entities', return_value=parts), \
+                    mock.patch('native.srv_reader.read_special', return_value=special):
+                self.assertIsNone(SrvReader().read_pose(SrvMemory(), BUILD).solids)
+
+    def test_a_huge_boulder_does_not_take_the_other_rocks_with_it(self):
+        boulder, rock, tiles = Solid(5, (0.0, 0.0, 0.0), (200.0, 200.0, 200.0)), Solid(5, (0.0, 0.0, 0.0), (3.0, 3.0, 3.0)), [Solid(6, (0.0, 0.0, 0.0), (900.0, 50.0, 900.0))] * 3
+        self.assertEqual(without_ground([boulder, rock, rock, *tiles], SRV, 250.0), [rock, rock])
 
     def test_a_turn_that_does_not_fit_the_two_points_is_left_out(self):
         memory = SrvMemory()

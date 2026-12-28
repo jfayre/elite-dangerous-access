@@ -74,6 +74,18 @@ class GunToneTests(unittest.TestCase):
     def test_a_terminal_has_the_chime_and_no_tone(self):
         self.assertIsNone(self.aim(self.worker(TURRET._replace(kind='datalink'))))
 
+    def test_no_tone_for_a_wreck(self):
+        self.assertIsNone(self.aim(self.worker(TURRET._replace(wrecked=True))))
+
+    def test_a_target_that_was_let_go_is_forgotten(self):
+        worker = self.worker()
+        self.aim(worker)
+        self.assertIsNotNone(worker._srv_aimed)
+        worker.objects = ()
+        for _ in range(40):
+            worker.sample(pose(0.0, 0.0, speed=0.0), compass=None)
+        self.assertIsNone(worker._srv_aimed)
+
     def test_the_tone_ends_with_the_drive(self):
         worker = self.worker()
         self.aim(worker)

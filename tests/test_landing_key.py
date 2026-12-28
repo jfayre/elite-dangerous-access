@@ -196,6 +196,29 @@ class LandingKeyTests(unittest.TestCase):
                     self.assertEqual(lander.press(), 'Beacon on tracked flat ground')
                     self.assertEqual(lander.beacon.source, 'tracked')
 
+    def test_the_angle_key_near_the_place_says_where_it_is(self):
+        lander = self.lander()
+        lander.look()
+        x, _y, z = lander._flat_guide._ground.view().to_grid.point(lander._flat_guide.place.position)
+        lander.be(x - 15.0, z, times=3)
+        lander._point_beacon_afresh()
+        self.assertFalse(lander.beacon.active)
+        self.assertRegex(lander._resting_ground_line(lander.beacon), 'tracked flat ground$')
+        lander.be(x - 60.0, z, times=3)
+        lander._point_beacon_afresh()
+        self.assertIsNone(lander._resting_ground_line(lander.beacon))
+
+    def test_a_search_of_the_mod_ends_when_the_pilot_stops(self):
+        lander = self.lander()
+        lander.look()
+        lander._landing_aside = lambda _work: None
+        lander._flat_guide._aside = lambda _work: None
+        lander._flat_guide._ask_again(self.clock.now)
+        lander._handle_object_hotkey('object_track')
+        lander.be(0.0, 0.0, times=10)
+        self.assertIsNone(lander._tracked_object)
+        self.assertFalse(lander._flat_guide is not None and lander._flat_guide.asking)
+
     def test_home_stops_it_although_a_rock_was_chosen_before(self):
         lander = self.lander(terrace, ROCK)
         lander._handle_object_hotkey('object_next')
