@@ -5,7 +5,7 @@ import threading
 import time
 import unittest
 
-from elite_access.srv.ground import Grid, HeightField
+from elite_access.ground_map import Grid, HeightField
 from elite_access.srv.route import RouteFollower, plan_route, steepest_climb
 from elite_access.srv.terrain import EDGE_DEG
 from test_srv_terrain import Field

@@ -1,0 +1,323 @@
+"""Finding flat ground around the ship and leading the pilot onto it, on made-up ground."""
+from __future__ import annotations
+
+from dataclasses import replace
+import math
+import threading
+import time
+import unittest
+from unittest import mock
+
+from elite_access.i18n import use_language
+from elite_access.landing.flat import find_flat, slope_at
+from elite_access.landing.guide import FlatGuide
+from elite_access.landing.square import Footing, LandingReading, Square
+from elite_access.ground_map import HeightField
+from test_ground_map import grids, level, pose
+
+SQUARE = Square(0.0, 0.0, 21.0, 20.0)
+NOSES = {'north': (1.0, 0.0), 'east': (0.0, 1.0), 'south': (-1.0, 0.0), 'slanted': (0.6, 0.8)}
+
+
+def terrace(x, _z, *, start=60.0, end=110.0):
+    """A slope of 17 degrees with a level step in it."""
+    return 0.3 * (x if x < start else start if x < end else x - (end - start))
+
+
+def narrow(x, z):
+    return terrace(x, z, start=60.0, end=72.0)
+
+
+def steep(x, _z):
+    return 0.3 * x
+
+
+def field(h):
+    made = HeightField(4.0, 8.0)
+    for one in grids(h):
+        made.add(one)
+    return made
+
+
+class SearchTests(unittest.TestCase):
+    def test_the_slope_is_the_one_of_the_ground_whatever_the_heading(self):
+        ground = field(steep)
+        for dx, dz in NOSES.values():
+            self.assertAlmostEqual(slope_at(ground, 10.0, 5.0, dx, dz, SQUARE), 16.7, delta=0.1)
+        self.assertIsNone(slope_at(ground, 900.0, 0.0, 1.0, 0.0, SQUARE))
+
+    def test_the_nearest_flat_place(self):
+        for nose in NOSES.values():
+            spot, _far = find_flat(field(terrace), 0.0, 0.0, *nose, SQUARE)
+            self.assertTrue(66.0 <= spot.x <= 100.0, spot)
+            self.assertLess(abs(spot.z), 9.0)
+            self.assertLess(spot.slope_deg, 4.0)
+            self.assertAlmostEqual(spot.height, 18.0, delta=1.0)
+
+    def test_a_step_with_no_room_for_drifting_is_left_out(self):
+        self.assertIsNone(find_flat(field(narrow), 0.0, 0.0, 1.0, 0.0, SQUARE)[0])
+
+    def test_nothing_found_says_how_far_was_searched(self):
+        spot, far = find_flat(field(steep), 0.0, 0.0, 1.0, 0.0, SQUARE)
+        self.assertIsNone(spot)
+        self.assertEqual(far, 200.0)  # only the corners of the ground reach farther
+        self.assertEqual(find_flat(HeightField(4.0, 8.0), 0.0, 0.0, 1.0, 0.0, SQUARE), (None, 0.0))
+
+    def test_places_near_one_that_was_offered_are_skipped(self):
+        first, _far = find_flat(field(terrace), 0.0, 0.0, 1.0, 0.0, SQUARE)
+        second, _far = find_flat(field(terrace), 0.0, 0.0, 1.0, 0.0, SQUARE, [(first.x, first.z)])
+        self.assertGreaterEqual(math.hypot(second.x - first.x, second.z - first.z), 25.0)
+
+    def test_steep_ground_all_around_is_searched_quickly(self):
+        ground, began = field(steep), time.perf_counter()
+        find_flat(ground, 0.0, 0.0, 1.0, 0.0, SQUARE)
+        self.assertLess(time.perf_counter() - began, 3.0)
+
+
+def all_grids(h, origin=(0.0, 0.0, 0.0)):
+    """As the reader gives them, each with the number of those that are left."""
+    found = grids(h, origin=origin)
+    return [replace(one, left=len(found) - 1 - n) for n, one in enumerate(found)]
+
+
+class YieldTests(unittest.TestCase):
+    def test_a_long_search_lets_the_other_threads_work(self):
+        """The interpreter runs one thread at a time, and the readers of the flight warnings must not wait for the search."""
+        ground, gaps, done = field(steep), [], threading.Event()
+
+        def other():
+            last = time.perf_counter()
+            while not done.is_set():
+                time.sleep(0)
+                now = time.perf_counter()
+                gaps.append(now - last)
+                last = now
+        with mock.patch('elite_access.landing.flat.time.sleep', wraps=time.sleep) as rest:
+            thread = threading.Thread(target=other)
+            thread.start()
+            find_flat(ground, 0.0, 0.0, 1.0, 0.0, SQUARE)
+            done.set()
+            thread.join()
+        self.assertGreater(rest.call_count, 20)
+        self.assertGreater(len(gaps), 1000)
+
+
+class Flight:
+    """A ship over made-up ground, with a clock."""
+
+    def __init__(self, h=terrace, *, nose=(1.0, 0.0), square=SQUARE):
+        self.h, self.nose, self.square, self.now, self.origin = h, nose, square, 100.0, (0.0, 0.0, 0.0)
+        self.guide, self.left, self.said, self.gear = FlatGuide(lambda work: work()), all_grids(h), [], True
+
+    def be(self, x, z, up=50.0, *, times=1, step=0.5, footing=None, listen=True):
+        """Be at a place for some readings, and hear what is said there."""
+        said = []
+        for _ in range(times):
+            self.now += step
+            at = pose(x, z, h=self.h, nose=self.nose, up=up, origin=self.origin)
+            reading = LandingReading(at, at.right, at.nose, self.square, footing)
+            again = self.guide.feed(reading, tuple(self.left), self.now)
+            self.left = all_grids(self.h, self.origin) if again else []
+            if listen:
+                said += self.guide.lines(self.now, self.gear)
+        self.said += said
+        return said
+
+    def find(self, x=0.0, z=0.0, up=50.0):
+        self.be(x, z, up, times=8)
+        self.guide.ask(self.now)
+        return self.be(x, z, up, times=12)
+
+
+class GuideTests(unittest.TestCase):
+    def setUp(self):
+        language = use_language('en')
+        language.__enter__()
+        self.addCleanup(language.__exit__, None, None, None)
+
+    def test_what_is_said_about_the_place(self):
+        self.assertRegex(Flight().find()[0], r'^Flat ground, (6|7|8)\d meters, ahead, (1[4-9]|2\d) meters higher, (level ground|slope [123] degrees?)$')
+        self.assertRegex(Flight(nose=(0.0, 1.0)).find()[0], r'^Flat ground, \d\d meters, right, ')
+        self.assertEqual(Flight(level).find()[0], 'Flat ground right below, level ground')
+
+    def test_the_answer_waits_for_the_ground(self):
+        flight = Flight()
+        flight.guide.ask(flight.now)
+        said = flight.be(0.0, 0.0, times=14)
+        self.assertTrue(said[-1].startswith('Flat ground, '), said)
+
+    def test_ground_that_never_comes_and_ground_without_a_flat_place(self):
+        flight = Flight()
+        flight.left = []
+        flight.guide.ask(flight.now)
+        flight.guide.feed(None, (), flight.now)
+        self.assertEqual(flight.guide.lines(flight.now + 1.5, True), ['Searching'])
+        self.assertEqual(flight.guide.lines(flight.now + 7.0, True), ['Ground not known here'])
+        self.assertEqual(flight.guide.lines(flight.now + 9.0, True), [])
+        self.assertEqual(Flight(steep).find()[-1], 'No flat ground within 200 meters')
+
+    def test_a_second_press_gives_the_next_place(self):
+        flight = Flight()
+        flight.find()
+        first = flight.guide.place
+        flight.guide.ask(flight.now)
+        flight.be(0.0, 0.0, times=3)
+        second = flight.guide.place
+        self.assertGreaterEqual(math.dist(first.position, second.position), 25.0)
+        self.assertNotEqual(first.serial, second.serial)
+        flight.be(0.0, 0.0, times=30)  # longer than ten seconds
+        flight.guide.ask(flight.now)
+        flight.be(0.0, 0.0, times=3)
+        self.assertAlmostEqual(math.dist(first.position, flight.guide.place.position), 0.0, places=3)
+
+    def test_the_beacon_is_level_and_climbs_over_a_ridge(self):
+        flight = Flight()
+        flight.find()
+        aim = flight.guide.aim(flight.now)
+        self.assertFalse(aim.quiet)
+        self.assertGreater(aim.unit_ruf[2], 0.99)
+        self.assertAlmostEqual(aim.unit_ruf[1], 0.0, places=2)
+        flight.be(0.0, 0.0, 10.0)  # the ground on the way rises to 18 meters
+        aim = flight.guide.aim(flight.now)
+        self.assertAlmostEqual(aim.unit_ruf[1] / aim.unit_ruf[2] * aim.distance_m, 28.0, delta=2.0)
+
+    def test_the_beacon_is_right_for_a_ship_that_leans(self):
+        flight = Flight()
+        flight.find()
+        at = pose(0.0, 0.0, h=terrace, up=50.0)
+        tilt = math.radians(20.0)
+        nose = tuple(math.cos(tilt) * n + math.sin(tilt) * u for n, u in zip(at.nose, at.up))
+        roof = tuple(math.cos(tilt) * u - math.sin(tilt) * n for n, u in zip(at.nose, at.up))
+        flight.guide.feed(LandingReading(type(at)(**{**at.__dict__, 'nose': nose, 'roof': roof}), at.right, at.nose, SQUARE, None), (), flight.now)
+        self.assertAlmostEqual(math.degrees(math.asin(flight.guide.aim(flight.now).unit_ruf[1])), -20.0, delta=0.5)
+
+    def test_old_readings_give_no_direction(self):
+        flight = Flight()
+        flight.find()
+        self.assertIsNone(flight.guide.aim(flight.now + 2.0))
+        self.assertEqual(flight.guide.lines(flight.now + 2.0, True), [])
+
+    def test_the_place_stays_when_the_game_moves_the_origin(self):
+        flight = Flight()
+        flight.find()
+        before = flight.guide.place.position
+        flight.origin = (300.0, 20.0, -150.0)
+        flight.be(20.0, 0.0, times=8)
+        self.assertEqual(flight.guide.place.position, before)
+        aim = flight.guide.aim(flight.now)
+        self.assertGreater(aim.unit_ruf[2], 0.99)
+
+    def near(self, right, ahead, nose=(1.0, 0.0), up=30.0, flight=None):
+        """What is said with the place this far to the right and ahead."""
+        flight = flight or Flight(level, nose=nose)
+        if flight.guide.place is None:
+            flight.find()
+            flight.be(-60.0, -60.0)
+        x, _y, z = pose(0, 0).turn.point(flight.guide.place.position)
+        nx, nz = nose
+        return flight.be(x - ahead * nx - right * nz, z - ahead * nz + right * nx, up), flight
+
+    def test_corrections_name_the_side_and_the_larger_part_first(self):
+        for nose in NOSES.values():
+            self.assertEqual(self.near(-8.0, 3.0, nose)[0], ['8 meters left, 3 forward'])
+            self.assertEqual(self.near(4.0, -11.0, nose)[0], ['11 meters back, 4 right'])
+        self.assertEqual(self.near(0.8, 6.2)[0], ['6 meters forward'])
+
+    def test_the_beacon_rests_near_the_place(self):
+        _said, flight = self.near(0.0, 20.0)
+        self.assertTrue(flight.guide.aim(flight.now).quiet)
+        self.near(0.0, 30.0, flight=flight)
+        self.assertTrue(flight.guide.aim(flight.now).quiet)
+        self.near(0.0, 40.0, flight=flight)
+        self.assertFalse(flight.guide.aim(flight.now).quiet)
+
+    def test_corrections_come_with_changes_and_not_too_often(self):
+        said, flight = self.near(0.0, 20.0)
+        self.assertEqual(said, ['20 meters forward'])
+        said = [self.near(0.0, 20.0 - n, flight=flight)[0] for n in range(1, 13)]  # two meters a second, twice a second
+        said = [line for lines in said for line in lines]
+        self.assertEqual(said, ['16 meters forward', '12 meters forward', '8 meters forward'])
+        self.assertEqual([self.near(0.0, 8.5, flight=flight)[0] for _ in range(8)], [[]] * 8)
+
+    def test_a_pilot_who_stops_just_short_of_the_place_is_told_again(self):
+        """From 6 to 4 meters is less than the change that is worth a line, and still not over the place."""
+        said, flight = self.near(0.0, 6.0)
+        self.assertEqual(said, ['6 meters forward'])
+        said = [line for _ in range(16) for line in self.near(0.0, 4.1, flight=flight)[0]]
+        self.assertEqual(said, ['4 meters forward'])
+        said = [line for _ in range(60) for line in self.near(0.0, 4.1, flight=flight)[0]]
+        self.assertEqual(said, ['4 meters forward', '4 meters forward'])
+
+    def test_a_place_close_by_gives_its_distance_once(self):
+        flight = Flight()
+        said = flight.find(56.0)
+        self.assertEqual(len(said), 1, said)
+        self.assertRegex(said[0], '^Flat ground, 16 meters, ahead')
+        self.assertEqual(flight.be(56.0, 0.0, times=6), [])
+
+    def test_when_all_places_were_offered(self):
+        flight = Flight(lambda x, z: terrace(math.hypot(x, z), 0.0, start=150.0, end=151.0) if math.hypot(x, z) > 30 else 9.0)
+        self.assertEqual(flight.find()[0][:23], 'Flat ground right below')
+        flight.guide.ask(flight.now)
+        self.assertEqual(flight.be(0.0, 0.0, times=8)[-1], 'No other flat ground within 200 meters')
+
+    def test_a_search_that_breaks_still_answers(self):
+        flight = Flight()
+        with mock.patch('elite_access.landing.guide.find_flat', side_effect=ValueError):
+            self.assertEqual(flight.find()[-1:], ['Ground not known here'])
+        self.assertFalse(flight.guide.busy)
+
+    def test_over_the_place_it_is_quiet_until_the_ship_drifts_away(self):
+        _said, flight = self.near(0.0, 8.0)
+        self.assertEqual(self.near(1.0, 2.0, flight=flight)[0], ['Over flat ground, sink with F'])
+        self.assertEqual([self.near(0.0, 4.5, up=10.0, flight=flight)[0] for _ in range(6)], [[]] * 6)
+        self.assertEqual(self.near(-6.0, 0.0, flight=flight)[0], ['6 meters left'])
+        self.assertEqual(self.near(0.0, 0.0, flight=flight)[0], ['Over flat ground, sink with F'])
+
+    def test_with_the_gear_up_the_pilot_hears_that_first(self):
+        _said, flight = self.near(0.0, 8.0)
+        flight.gear = False
+        self.assertEqual(self.near(0.0, 0.0, flight=flight)[0], ['Over flat ground, landing gear up'])
+        flight.gear = True
+        self.assertEqual(self.near(0.0, 0.0, flight=flight)[0], ['Over flat ground, sink with F'])
+
+    def test_ground_that_refuses_the_ship(self):
+        _said, flight = self.near(0.0, 0.0)
+        x, _y, z = pose(0, 0).turn.point(flight.guide.place.position)
+        refused = Footing(9.0, 0.0, False)
+        self.assertEqual(flight.be(x, z, 5.0, times=9, footing=refused), [])
+        self.assertEqual(flight.be(x, z, 5.0, times=3, footing=refused), ['Refused here, Left Alt N for the next place'])
+        self.assertEqual(flight.be(x + 10.0, z, 20.0, times=5), [])
+        self.assertTrue(flight.guide.aim(flight.now).quiet)
+        before = flight.guide.place.position
+        flight.be(x, z, times=30)
+        flight.guide.ask(flight.now)
+        flight.be(x, z, times=3)
+        self.assertGreaterEqual(math.dist(before, flight.guide.place.position), 25.0)
+
+    def test_a_short_touch_or_ground_that_is_fine_is_no_refusal(self):
+        _said, flight = self.near(0.0, 0.0)
+        x, _y, z = pose(0, 0).turn.point(flight.guide.place.position)
+        for footing in (Footing(9.0, 0.0, False), Footing(9.0, 0.0, True), None, Footing(9.0, 1.4, False)):
+            self.assertEqual(flight.be(x, z, 5.0, times=7, footing=footing), [])
+
+    def test_a_larger_ship_than_was_thought(self):
+        """The game tells the size of the square only near the ground, with the gear down."""
+        flight = Flight(lambda x, z: 2.0 * terrace(x, z), square=None)
+        flight.find()
+        self.assertIsNotNone(flight.guide.place)
+        flight.square = Square(0.0, 0.0, 60.0, 90.0)
+        self.assertEqual(flight.be(0.0, 0.0, times=4), ['Too steep there for this ship, Left Alt N for the next place'])
+
+    def test_the_end_forgets_the_place(self):
+        flight = Flight()
+        flight.find()
+        self.assertTrue(flight.guide.busy)
+        flight.guide.end()
+        self.assertFalse(flight.guide.busy)
+        self.assertIsNone(flight.guide.place)
+        self.assertEqual(flight.be(0.0, 0.0, times=3), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

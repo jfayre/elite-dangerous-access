@@ -286,6 +286,7 @@ class PlanetaryFlightMonitor:
         destination_in_view: bool = False,
         destination_here: bool = False,
         planet_is_goal: bool = False,
+        too_steep: bool = False,
         hud_snap: Any | None = None,
         compass_snap: Any | None = None,
         verbosity: str = 'normal',
@@ -805,7 +806,8 @@ class PlanetaryFlightMonitor:
 
         # 7. Manual surface landingGuide transitions + flat-terrain chime
         if lg_shown:
-            if suitable and (now - self._last_terrain_chime_at) >= TERRAIN_CHIME_EVERY_S:
+            # The game calls slopes suitable that then refuse the ship, so its verdict alone is not enough for the notes.
+            if suitable and not too_steep and (now - self._last_terrain_chime_at) >= TERRAIN_CHIME_EVERY_S:
                 self._last_terrain_chime_at = now
                 terrain_chime = True
             eff_state = 1 if (suitable and lg_locked and lg_state == 0) else lg_state

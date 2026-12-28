@@ -575,7 +575,8 @@ class HotkeysMixin:
         height = self._read_valid_state('position.altitude')
         if not isinstance(height, (int, float)):
             return pick('고도를 지금 읽을 수 없음', "The altitude can't be read right now")
-        return format_landing(snap, altitude_m=float(height), sink_mps=self.planetary_monitor.sink_mps, landing_gear=landing_gear)
+        return format_landing(snap, altitude_m=float(height), sink_mps=self.planetary_monitor.sink_mps, landing_gear=landing_gear,
+                              slope_deg=getattr(self, '_ground_slope', lambda: None)())
 
     def _handle_docking_status_hotkey(self) -> None:
         if self._hotkey_out_of_game_blocked():
@@ -834,6 +835,9 @@ class HotkeysMixin:
         if topic == 'compass_beacon':
             self._handle_compass_beacon_toggle()
             return
+        if topic == 'flat_ground':
+            self._handle_flat_ground_hotkey()
+            return
         if topic == 'beacon_switch':
             self._handle_beacon_switch_hotkey()
             return
@@ -895,6 +899,8 @@ class HotkeysMixin:
         receding = bool(getattr(flight_mon, 'supercruise_receding', False))
         if topic == 'distance' and (driver_line := self._driver_place_line(self._driver_compass())) is not None:
             text = driver_line
+        elif topic == 'distance' and (ground_line := self._ground_place_line()) is not None:
+            text = ground_line
         elif topic == 'distance':
             text = build_destination_readout(self, snap, supercruise=supercruise, receding=receding)
         else:

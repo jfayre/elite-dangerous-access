@@ -13,7 +13,7 @@ from elite_access.srv.route import Route
 from native.surroundings import SpaceObject
 from test_srv_destination import POINTER
 from test_srv_drive import AHEAD, Clock, _Worker
-from test_srv_ground import level
+from test_ground_map import level
 
 HOUSE = SpaceObject(('part', 5), 'building', 150.0, (0.0, 0.0, 1.0))
 LINK = SpaceObject(('part', 6), 'terminal', 120.0, (0.0, 0.0, 1.0))
@@ -62,7 +62,7 @@ def _way(ahead, left):
 
 
 def _at(x, z, h):
-    from test_srv_ground import pose
+    from test_ground_map import pose
     return pose(x, z, h=h, speed=5.0)
 
 

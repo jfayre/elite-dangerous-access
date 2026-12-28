@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from elite_access.srv.ground import GroundView, Turn
+from elite_access.ground_map import GroundView, Turn
 from elite_access.srv.terrain import edge_ahead, fall_that_hurts, slope_ahead
 
 FLAT = Turn(((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0, 0, 0))

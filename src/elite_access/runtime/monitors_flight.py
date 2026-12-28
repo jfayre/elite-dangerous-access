@@ -495,6 +495,7 @@ class FlightMonitorsMixin:
                 docked=docked_now,
                 landed=landed_now,
                 landing_gear=landing_gear_now,
+                too_steep=getattr(self, '_ground_too_steep', bool)(),
                 hud_snap=hud_snap,
                 compass_snap=compass_snap,
                 guided_stage=guided_stage,

@@ -12,7 +12,7 @@ import time
 from ..destination import current_destination
 from ..i18n import pick, t
 from .beacon_line import BeaconSubject
-from .object_tracking import tracked_name
+from .object_tracking import GROUND, tracked_name
 
 GONE_S = 1.5  # our own choice: one missed reading does not end the choice
 UNNAMED = ('radar',)  # the radar shows a target that the list of objects does not know
@@ -41,6 +41,14 @@ class BeaconSwitchMixin:
             return UNNAMED, True
         return found, objects is not None
 
+    def _picked_subject(self, now: float) -> BeaconSubject | None:
+        """What the beacon is on. Near flat ground to land on it rests, but that is still what the pilot picked."""
+        subject = self._beacon_subject(now)
+        tracked = getattr(self, '_tracked_object', None)
+        if subject is None and self._beacon_choice is None and tracked is not None and tracked.key[0] == GROUND:
+            return BeaconSubject(('tracked', tracked.key), t('추적 중인 {name}', 'tracked {name}', name=tracked.name))
+        return subject
+
     def _handle_beacon_switch_hotkey(self) -> None:
         text = self._switch_beacon(time.monotonic())
         self.deliver([self.engine.make_message(text, 55, f'hud:beacon_switch:{time.monotonic_ns()}', scope='hud_query')])
@@ -56,7 +64,7 @@ class BeaconSwitchMixin:
             return pick('착륙 중에는 비콘을 전환할 수 없습니다', 'The beacon rests until you take off')
         if flags.get('interdicted'):
             return pick('차단 중에는 비콘을 전환할 수 없습니다', "The beacon can't be switched during an interdiction")
-        before = self._beacon_subject(now)
+        before = self._picked_subject(now)
         if self._beacon_choice is None and _on_target(before):
             return self._to_destination(before, now)
         return self._to_target(before, flags, now)
@@ -78,7 +86,7 @@ class BeaconSwitchMixin:
         choice = self._beacon_choice
         if choice is not None:
             self._forget_beacon_choice()
-            after = self._beacon_subject(now)
+            after = self._picked_subject(now)
             if _on_target(after):
                 name = self._target_name() if after.key[0] == 'target' else None
                 return self._say_beacon_on(after, t('표적, {name}', 'target, {name}', name=name) if name else after.text)

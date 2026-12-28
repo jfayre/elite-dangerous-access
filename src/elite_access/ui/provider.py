@@ -20,13 +20,13 @@ from ..menu_acquisition import HostContextProof
 from ..product_provider import ProductContext, ProviderStopProof
 from ..protocol import SpeechMessage
 from .fss_polling import FssPollingMixin
+from .ground_polling import GroundPollingMixin
 from .messages import MessagesMixin
 from .monitor_polling import MonitorPollingMixin
 from .polling import PollingMixin, _HostVerificationError, _ProviderStopped
 from .reader import _DefaultScaleformReader
 from .request_polling import RequestPollingMixin
 from .snapshots import SnapshotsMixin
-from .srv_polling import SrvPollingMixin
 from .transitions import TransitionsMixin
 
 
@@ -38,7 +38,7 @@ class UIProvider(
     SnapshotsMixin,
     MessagesMixin,
     FssPollingMixin,
-    SrvPollingMixin,
+    GroundPollingMixin,
 ):
     """Single-worker Scaleform UI provider for menus, options, dialogs, and cockpit panels."""
 
@@ -180,8 +180,8 @@ class UIProvider(
         self._docking_req_event = threading.Event()
         self._docking_done_event = threading.Event()
         self._fss_callback = None
-        self._srv_callback = None
-        self._srv_interval_s = 0.15
+        self._ground_callbacks: dict = {}
+        self._ground_interval_s = 0.15
         self._docking_monitor_enabled = False
         self._docking_monitor_callback = None
         self._docking_monitor_interval_s = 0.25
@@ -548,7 +548,7 @@ class UIProvider(
             self._docking_monitor_enabled = False
             self._docking_monitor_callback = None
             self._fss_callback = None
-            self._srv_callback = None
+            self._ground_callbacks.clear()
             self._cs_monitor_enabled = False
             self._cs_monitor_callback = None
             self._collision_monitor_enabled = False

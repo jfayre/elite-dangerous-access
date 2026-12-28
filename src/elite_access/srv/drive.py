@@ -10,7 +10,7 @@ from typing import Callable, Iterable
 
 from ..i18n import pick, t
 from ..vectors import dot
-from .ground import Grid, Ground, GroundView, Pose
+from ..ground_map import Grid, Ground, GroundView, Pose
 from .guide import RouteGuide
 from .speech import DriveSpeech
 from .terrain import STANDING_MS, Edge, edge_ahead, slope_ahead
@@ -50,7 +50,7 @@ class Drive:
     """``feed`` belongs to the thread that reads the game and ``lines`` to the one that speaks. ``aside`` runs slow work elsewhere."""
 
     def __init__(self, aside: Callable[[Callable[[], None]], None]) -> None:
-        self._aside, self._working = aside, False
+        self._aside = aside
         self._ground = Ground()
         self.speech, self.guide = DriveSpeech(), RouteGuide(aside)
         self._moment: Moment | None = None
@@ -83,12 +83,7 @@ class Drive:
                 self._none_since = now
             return False
         self._none_since = None
-        again = self._ground.feed_pose(pose)
-        for grid in grids:
-            self._ground.feed_grid(grid)
-        if self._ground.waiting and not self._working:
-            self._working = True
-            self._aside(self._work)
+        again = self._ground.take(pose, grids, self._aside)
         view = self._ground.view()
         here = view.field.height(view.x, view.z) if view is not None else None
         in_the_air = here is not None and view.to_grid.point(pose.position)[1] - here > IN_THE_AIR_M
@@ -97,12 +92,6 @@ class Drive:
             self.slope_deg = slope
         self._moment = Moment(pose, now, view, in_the_air, slope is not None)
         return again
-
-    def _work(self) -> None:
-        try:
-            self._ground.work()
-        finally:
-            self._working = False
 
     @property
     def without_pose(self) -> bool:
