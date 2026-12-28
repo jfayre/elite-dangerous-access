@@ -481,6 +481,10 @@ Open the Internal Panel with `4` and press `E` until you hear "Fire Groups". The
 4. The last column says "new group". Putting something in it creates that group.
 5. `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read a summary one line at a time. It says what is on each trigger in each group, and then what is not assigned to any group.
 
+### Prospecting asteroids
+
+A prospector limpet needs a trigger in a fire group, and limpets in the cargo hold. When it reaches an asteroid, you hear what is in it, with the largest share first, such as "Asteroid: Platinum 28.9%, Gold 12.2%. Material Content: High". If the asteroid has a core or has been mined before, you also hear "Core: Alexandrite" or "62% remaining". An empty one is "Asteroid depleted". With speech set to quiet, the mod does not say this.
+
 ## Weapon range and the lock tone
 
 In combat, a steady tone tells you that your gun is locked on and that its shots reach the ship. The tone gets louder as your hits get stronger.
