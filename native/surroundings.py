@@ -60,6 +60,8 @@ import struct
 from typing import Any, Callable
 
 from native.component_lists import Row, entries, follow, letters, packet, pointer, read_each, text_key
+from native.settlement import PARTS_EVERY_S, Part, read_parts
+from native.srv_reader import KNOWN_SRV_PLACES_BY_BUILD
 from native.sensor_recipes import KNOWN_SENSOR_RECIPES_BY_BUILD
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
 
@@ -143,6 +145,7 @@ class SpaceObject:
     human: bool = False  # another player flies this ship
     own_name: bool = False  # the contents of the canister are its name, as with an escape pod
     depleted: bool = False  # a rock with nothing left, which the game has told the pilot
+    own: bool = False  # the pilot's own ship, while they drive the SRV
 
 
 @dataclass
@@ -166,6 +169,11 @@ class SurroundingsCache:
     depleted_at: float = -1e9
     system: tuple[int, int, int] | None = None  # the system's number, how many bodies, and where their list is
     bodies: tuple[Any, ...] = ()  # row, number, kind, name and radius of each star, planet and moon
+    driving: bool = False  # our own scanner belongs to an SRV
+    own_ship: int = 0  # the last ship whose scanner was our own
+    vehicle_at: float = -1e9
+    parts: tuple[Part, ...] = ()  # of the settlement around the SRV
+    parts_at: float = -1e9
 
     def forget_rocks(self) -> None:
         self.rocks, self.slots, self.sizes = {}, {}, {}
@@ -652,6 +660,29 @@ def _seen_from_ship(place: Vec3, own: Vec3, axes: tuple[Vec3, Vec3, Vec3]) -> tu
     return distance, tuple(sum(x * y for x, y in zip(away, axis)) / distance for axis in axes)
 
 
+def _learn_vehicle(session: Any, build_id: str, sensor: int, scanner_type: int, cache: SurroundingsCache) -> None:
+    """Whether the pilot drives an SRV, and which ship is theirs. After a restart of the mod in the SRV nobody knows the ship."""
+    def work() -> tuple[int, bool]:
+        own = pointer(session.object_fields(sensor, scanner_type, ((_ENTITY, 8),))[(_ENTITY, 8)])
+        return own, any(row[0] == own for row in entries(session, KNOWN_SRV_PLACES_BY_BUILD[build_id]['vehicle']))
+    found = packet(session, work) if build_id in KNOWN_SRV_PLACES_BY_BUILD else None
+    if found is None or not found[0]:
+        return
+    own, cache.driving = found
+    if not cache.driving:
+        cache.own_ship, cache.parts, cache.parts_at = own, (), -1e9
+
+
+def _seen_part(part: Part, own: Vec3, axes: tuple[Vec3, Vec3, Vec3]) -> SpaceObject | None:
+    """A part of the settlement as seen from the SRV. The distance is to the box, and the direction to its middle."""
+    middle = tuple((a + b) / 2 for a, b in zip(part.low, part.high))
+    seen = _seen_from_ship(middle, own, axes)
+    if seen is None:
+        return None
+    gap = math.hypot(*(max(low - at, 0.0, at - high) for low, at, high in zip(part.low, own, part.high)))
+    return SpaceObject(('part', part.entity), part.kind, gap, seen[1], model=part.model, name_key=part.name_key)
+
+
 def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache: SurroundingsCache, now: float,
                       affiliations: dict[int, str] | None = None, body_marks: tuple = ()) -> tuple[SpaceObject, ...] | None:
     """Everything around the ship, nearest first. None on a build whose places are not known."""
@@ -660,6 +691,10 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
         return None
     contacts = (*sensors.contacts, *getattr(sensors, 'far_contacts', ()))
     entities = {c.entity for c in contacts if c.entity}
+    scanner = KNOWN_SENSOR_RECIPES_BY_BUILD[build_id or '']['sensor_vtable_rva']
+    if now - cache.vehicle_at >= KINDS_EVERY_S:
+        cache.vehicle_at = now
+        _learn_vehicle(session, build_id, sensors.sensor_addr, scanner, cache)
     news = any(e not in cache.kinds and e not in cache.models for e in entities)
     if entities and now - cache.kinds_at >= (KINDS_EVERY_S if news else 5 * KINDS_EVERY_S):
         cache.kinds_at = now
@@ -676,14 +711,20 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
             kind = STATION
         else:  # beacons and wrecks stay in place just as wakes do, so what is in none of the lists has no known kind
             kind = cache.kinds.get(c.entity) or UNKNOWN
+        own = cache.driving and c.entity == cache.own_ship and kind == SHIP
         name_key, own_name = cache.names.get(c.entity, (None, False)) if kind != SHIP else (None, False)
         out.append(SpaceObject(
             key=('contact', c.handle_obj), kind=kind, distance_m=c.distance_m, unit_ruf=c.unit_xyz,
             model=details.get(kind, cache.types).get(c.entity), police=c.entity in cache.police, affiliation=(affiliations or {}).get(c.handle_obj), is_target=c.is_locked,
             name_key=name_key, own_name=own_name, pilot=cache.pilots.get(c.entity) if kind == SHIP else None,
-            human=kind == SHIP and c.entity in cache.humans))
+            human=kind == SHIP and c.entity in cache.humans, own=own))
     axes = getattr(sensors, 'own_axes', None)
-    scanner = KNOWN_SENSOR_RECIPES_BY_BUILD[build_id or '']['sensor_vtable_rva']
+    if axes is not None and cache.driving:
+        if now - cache.parts_at >= PARTS_EVERY_S:
+            cache.parts_at = now
+            parts = read_parts(session, build_id, cache.parts)
+            cache.parts = cache.parts if parts is None else parts
+        out += [o for o in (_seen_part(p, sensors.own_pos, axes) for p in cache.parts if p.entity not in entities) if o is not None]
     if axes is not None and body_marks:
         out += _find_bodies(session, scanner, recipe, cache, sensors, body_marks)
     if axes is not None:

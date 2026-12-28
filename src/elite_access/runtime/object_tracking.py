@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from ..i18n import pick, t
-from ..object_list import BODIES, ObjectList, direction, distance_text, label, scanned_pilot
+from ..object_list import BODIES, PARTS, ObjectList, direction, distance_text, label, scanned_pilot
 from .constants import DRIVES_OR_FLIES, ship_is_landed
 
 FRESH_S = 2.5
@@ -44,7 +44,7 @@ def tracked_name(o: Any) -> str:
     if o.kind in BODIES and o.name:
         return o.name
     name = label(o)
-    own_words = o.kind == 'rock' or o.kind in BODIES or (o.kind in ('ship', 'station', 'unknown') and not o.model and not o.name)
+    own_words = o.own or (o.kind in PARTS and not o.name) or o.kind == 'rock' or o.kind in BODIES or (o.kind in ('ship', 'station', 'unknown') and not o.model and not o.name)
     return name[:1].lower() + name[1:] if own_words else name
 
 

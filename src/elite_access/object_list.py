@@ -41,6 +41,7 @@ def is_hostile(o: Any) -> bool:
 
 
 BODIES = ('star', 'planet', 'moon')
+PARTS = ('terminal', 'structure', 'building')  # of a settlement
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,7 @@ CATEGORIES: tuple[Category, ...] = (
     Category('hostile', lambda: pick('적대 함선', 'Hostile ships'), is_hostile),
     Category('ships', lambda: pick('기타 함선', 'Other ships'), lambda o: o.kind == 'ship' and not is_hostile(o)),
     Category('stations', lambda: pick('정거장', 'Stations'), lambda o: o.kind == 'station'),
+    Category('settlement', lambda: pick('정착지', 'Settlement'), lambda o: o.kind in PARTS),
     Category('bodies', lambda: pick('항성과 행성', 'Stars and planets'), lambda o: o.kind in BODIES),
     Category('cargo', lambda: pick('화물', 'Cargo'), lambda o: o.kind in ('cargo', 'material')),
     Category('chunks', lambda: pick('채굴 조각', 'Mining Fragments'), lambda o: o.kind == 'chunk'),
@@ -74,8 +76,18 @@ def limpet_name(kind: str | None) -> str:
     }.get(kind or '') or pick('림펫', 'Limpet')
 
 
+def part_name(kind: str, model: str | None) -> str:
+    """What a part of a settlement is called when the game has no name for it."""
+    return {
+        'generator': pick('발전기', 'Generator'), 'shield': pick('발전기 보호막', 'Generator shield'), 'hatch': pick('해치', 'Hatch'),
+        'canister': pick('캐니스터', 'Canister'), 'silos': pick('저장고', 'Silos'), 'crates': pick('상자', 'Crates'),
+    }.get(model or '') or {'terminal': pick('단말기', 'Terminal'), 'building': pick('건물', 'Building')}.get(kind) or pick('구조물', 'Structure')
+
+
 def label(o: Any) -> str:
     """What an object is called, such as "Hostile Eagle" or "Large rock"."""
+    if o.own:
+        return pick('내 함선', 'Your ship')
     if o.kind == 'ship':
         if o.affiliation == 'unresolved':  # the scanner has noticed it but does not know the type yet, and neither does a sighted pilot
             return pick('미식별 함선', 'Unidentified ship')
@@ -108,6 +120,8 @@ def label(o: Any) -> str:
         return f'{o.name}, {kind}' if o.name else kind[:1].upper() + kind[1:]
     if o.name:
         return o.name
+    if o.kind in PARTS:
+        return part_name(o.kind, o.model)
     return {
         'station': pick('정거장', 'Station'), 'wake': pick('웨이크', 'Wake'),
     }.get(o.kind) or pick('미확인 물체', 'Unknown object')
@@ -135,7 +149,7 @@ def direction(unit_ruf: Sequence[float] | None) -> str | None:
 
 
 def describe(o: Any, *, tracked: bool = False) -> str:
-    seen = o.affiliation != 'unresolved'
+    seen = o.affiliation != 'unresolved' and not o.own
     parts = [label(o), pick('플레이어', 'player') if seen and o.human else None, o.pilot if seen else None, distance_text(o.distance_m), direction(o.unit_ruf)]
     if o.is_target:
         parts.append(pick('표적', 'your target'))
