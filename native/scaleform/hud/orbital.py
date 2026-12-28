@@ -5,6 +5,7 @@ import math
 import re
 import struct
 
+from elite_access.landing.square import TOO_STEEP_DEG, slope_text
 from elite_access.native_client import NativeReadError
 from native.current_menu_probe import BUILD_ID, Limits, identity_key, number
 from native.menu_discovery import DiscoveryPacket
@@ -753,7 +754,13 @@ def _landing_guide_text(snap: OrbitalHudSnapshot) -> str | None:
     return _pick('착륙 가능 지형', 'suitable terrain')
 
 
-def format_landing(snap: OrbitalHudSnapshot | None, *, altitude_m: float, sink_mps: float | None, landing_gear: bool) -> str:
+def _ground_slope_text(slope_deg: float, suitable: bool) -> str:
+    """Where the game finds the ground unsuitable, nobody knows whether the slope is the reason, so only the number is said there."""
+    text = slope_text(slope_deg)
+    return f"{text}, {_pick('너무 가파를 수 있음', 'probably too steep')}" if suitable and slope_deg > TOO_STEEP_DEG else text
+
+
+def format_landing(snap: OrbitalHudSnapshot | None, *, altitude_m: float, sink_mps: float | None, landing_gear: bool, slope_deg: float | None = None) -> str:
     """Whether the ship can land here on open ground, for Left Alt+L. The ground comes first, then the ship, its height and how fast it sinks.
 
     The game judges the ground only with the landing gear down and close to it. The first time was at 99 meters (Matet 3, 2026-12-26).
@@ -766,8 +773,11 @@ def format_landing(snap: OrbitalHudSnapshot | None, *, altitude_m: float, sink_m
         parts = [_pick('지면 아직 확인 안 됨', 'Ground not checked yet')]
     else:
         parts = [_pick('착륙 가능 지형', 'Suitable terrain') if snap.suitable_terrain else _pick('착륙 불가 지형', 'Unsuitable Terrain')]
+        verdict = parts[0]
+        if slope_deg is not None:
+            parts.append(_ground_slope_text(slope_deg, snap.suitable_terrain))
         own = ' '.join(snap.landing_feedback.split()) if isinstance(snap.landing_feedback, str) else ''
-        if own and own.casefold() != parts[0].casefold():
+        if own and own.casefold() != verdict.casefold():
             parts.append(own)
         elif not own and snap.suitable_terrain and not snap.landing_locked:
             parts.append(_pick('정렬 안 됨', 'not aligned'))

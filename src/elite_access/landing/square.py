@@ -4,7 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..ground_map import Pose
+from ..i18n import pick, t
 from ..vectors import Vec3
+
+FLAT_DEG = 8.0  # our own choice of what to lead the pilot to. Ground of 3.9 and 8.9 degrees took the ship
+TOO_STEEP_DEG = 10.0  # our own choice between 8.9 degrees and 13.9, where the game refused the ship. Its own limit is 20
 
 
 @dataclass(frozen=True)
@@ -33,3 +37,10 @@ class LandingReading:
     ahead: Vec3
     square: Square | None  # None before the first measurement near the ground
     footing: Footing | None
+
+
+def slope_text(slope_deg: float) -> str:
+    degrees = round(slope_deg)
+    if degrees < 1:
+        return pick('평평한 지면', 'level ground')
+    return t('경사 {n}도', 'slope {n} degree' if degrees == 1 else 'slope {n} degrees', n=degrees)
