@@ -46,8 +46,6 @@ If you own Odyssey, choose **Elite Dangerous: Horizons** as the game version, be
 
 These belong to the mod. Use the **left** `Alt` key.
 
-- `Ctrl+Alt+F9` gives help for the screen you are on.
-- `Ctrl+Alt+F10` repeats the last announcement.
 - `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read more about a screen, one line at a time.
 - `Left Alt + R` reads your system, fuel and route, and whether the ship can jump.
 - `Left Alt + D` reads your destination and its distance.
