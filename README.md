@@ -45,7 +45,7 @@ Some parts of **Elite Dangerous** are still in progress or planned for future up
 
 1. **Odyssey On-Foot Gameplay:** Currently being built separately and not yet included in this release. If your account owns Odyssey, select **Elite Dangerous: Horizons** (Live) in the **Elite Launcher** tab of the accessibility launcher before pressing Play.
 2. **In-Game Training / Pilot Assessment:** Elite Dangerous's built-in tutorial does not report normal flight or mission events reliably. Start directly in **Solo Play** in the starter system `Matet` using the [Player Tutorial](tutorial.md).
-3. **Surface Mapping (DSS), SRV Driving & Asteroid Mining:** Planned on the roadmap and not yet playable.
+3. **Surface Mapping (DSS) & Asteroid Mining:** Planned on the roadmap and not yet playable. For driving an SRV, see [Driving an SRV](docs/REFERENCE.md#driving-an-srv).
 4. **Exterior Manual Mail-Slot Entry & Rough Open-Terrain Landings:** Manual docking guidance (`Left Alt + L`) covers landing-pad alignment once docking is granted (including exterior pads and inside stations), not flying through a station's exterior mail slot (keep a Docking Computer for entering enclosed stations); planetary landings are currently tuned for surface starports rather than rough open terrain.
 5. **In-Game GalNet News & Powerplay 2.0:** Planned for future updates (launcher GalNet news articles are already readable in the launcher's **GalNet & News** tab).
 6. **Platform & Screen Reader:** Built for **Windows 10/11 (64-bit)** with **NVDA** on **Elite Dangerous Live**. Legacy 3.8, Linux/Proton, and other screen readers are not officially supported yet.

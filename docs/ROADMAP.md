@@ -57,7 +57,7 @@ Everything below is available now in the Live ship game (**Elite Dangerous: Hori
 1. **Surface Mapping (DSS):**
    - Audio and speech guidance for Detailed Surface Scanner (`DSS`) probe aiming and mapping coverage.
 2. **Surface Recon Vehicle (SRV):**
-   - SRV cockpit instruments, Wave Scanner sound and speech guidance, slope/roll warnings, turret aiming, and surface material scooping.
+   - Wave Scanner sound and speech guidance, turret aiming, jumps, warnings of rocks and walls, and surface material scooping. Driving from place to place is in the mod already, see [Driving an SRV](REFERENCE.md#driving-an-srv).
 3. **Asteroid Mining & Refining:**
    - Prospector and collector limpet status, asteroid mineral readouts, refinery bin management, and laser/core mining feedback.
 4. **More Full-Screen Interfaces:**
