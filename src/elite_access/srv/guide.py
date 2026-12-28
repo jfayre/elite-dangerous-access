@@ -110,14 +110,14 @@ class RouteGuide:
             if not stop.is_set():
                 self._result = (stop, _Plan(route, view.to_grid, goal, _free_lines(view.field, walls)))
 
-        def safely() -> None:
+        def plan_safely() -> None:
             try:
                 plan()
             except Exception:  # without this the route would stay on and never lead anywhere
                 if not stop.is_set():
                     self._result = (stop, _Plan(None, view.to_grid, goal))
                 raise
-        self._aside(safely)
+        self._aside(plan_safely)
 
     def update(self, goal: Goal | None, view: GroundView | None, pose: Pose, gravity_g: float | None, now: float, solids: tuple | None = None) -> list[str]:
         """Take in a finished plan and ask for a new one when it is time. What is to be said comes back."""
