@@ -59,7 +59,7 @@ import math
 import struct
 from typing import Any, Callable
 
-from native.component_lists import Row, entries, packet, pointer
+from native.component_lists import Row, entries, follow, letters, packet, pointer, read_each, text_key
 from native.sensor_recipes import KNOWN_SENSOR_RECIPES_BY_BUILD
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
 
@@ -98,7 +98,6 @@ MARK_FITS = math.cos(math.radians(0.5))  # our own choice. In Matet every mark w
 _MOST_BODIES, _PLACE, _PLACE_AT, _AXES_AT = 1024, 0x180, 0x160, 0x100
 LIMPETS = ('hatch_breaker', 'fuel_transfer', 'collector', 'prospector', 'repair', 'research', 'decontamination', 'recon')
 _OWN_NAME = 3  # in the definition of a canister: the thing is called by its contents alone
-_LONGEST_KEY = 200
 NAME_AGAIN_S = 30.0  # how long to wait before a text that was not found is looked for again
 
 ROCK_LIMIT_M = 10_000.0  # our own choice of how far a pilot can make out a rock
@@ -221,38 +220,8 @@ def _text(raw: bytes) -> str:
     return raw.split(b'\0')[0].decode('ascii', 'ignore')
 
 
-def _follow(session: Any, row: Row, offset: int) -> int:
-    """Where a pointer in a component leads."""
-    _entity, at, _raw, slot, block, length = row
-    return pointer(session.read(at + offset, 8, slot, block, length))
-
-
-def _key(session: Any, row: Row, offset: int) -> str:
-    """The key of a text that a component points to."""
-    return _letters(session, row[1] + offset, _follow(session, row, offset))
-
-
-def _letters(session: Any, slot: int, link: int) -> str:
-    """One of the game's texts. ``slot`` holds its address ``link``."""
-    if not link:
-        return ''
-    length = struct.unpack('<Q', session.read(link, 8, slot, link, 8))[0]
-    if not 0 < length <= _LONGEST_KEY:
-        return ''
-    raw = session.read(link + 0x14, length, slot, link, 0x14 + length)
-    return raw.split(b'\0')[0].decode('utf-8', 'ignore').strip()
-
-
-def _each(session: Any, rows: list[Row], read_one: Callable[[Row], Any]) -> dict[int, Any]:
-    """What was read for each row, by entity. If one of them spoils the packet, they are read one by one, so that only that one is lost."""
-    together = packet(session, lambda: {row[0]: read_one(row) for row in rows}) if rows else {}
-    if together is None:
-        together = {row[0]: packet(session, lambda row=row: read_one(row)) for row in rows}
-    return {entity: found for entity, found in together.items() if found}
-
-
 def _flown_by_a_human(session: Any, owner: Row) -> bool:
-    return not session.read(owner[1] + 0xA9, 1, *owner[3:])[0] and bool(_follow(session, owner, 0x80))
+    return not session.read(owner[1] + 0xA9, 1, *owner[3:])[0] and bool(follow(session, owner, 0x80))
 
 
 def read_human_ships(session: Any, build_id: str | None) -> frozenset[int] | None:
@@ -268,7 +237,7 @@ def read_human_ships(session: Any, build_id: str | None) -> frozenset[int] | Non
         entity = row[0]
         handle = pointer(session.read(entity + 0x28, 8, row[1] + _ENTITY, entity, 0x30))
         return struct.unpack('<Q', session.read(handle + 0xB0, 8, entity + 0x28, handle, 0xB8))[0] if handle else 0
-    return frozenset(_each(session, owners, number).values())
+    return frozenset(read_each(session, owners, number).values())
 
 
 def _learn_details(session: Any, recipe: dict[str, Any], entities: set[int], cache: SurroundingsCache) -> None:
@@ -285,7 +254,7 @@ def _learn_details(session: Any, recipe: dict[str, Any], entities: set[int], cac
         return
 
     def wake(row: Row) -> str | None:
-        definition = _follow(session, row, 0x50)
+        definition = follow(session, row, 0x50)
         raw = session.read(definition, 0x34, row[1] + 0x50, definition, 0x34) if definition else bytes(0x34)
         named, high = struct.unpack_from('<Q', raw, 0x18)[0], struct.unpack_from('<H', raw, 0x30)[0]
         return ('high' if high else 'low') if named else None
@@ -296,46 +265,46 @@ def _learn_details(session: Any, recipe: dict[str, Any], entities: set[int], cac
 
     def jumped(row: Row) -> tuple[str, bool] | None:  # the game knows the pilot of every wake, but shows it only after a scan
         scanned = session.read(row[1] + 0x278, 1, *row[3:])[0]
-        key = _key(session, row, 0x270) if scanned else ''
+        key = text_key(session, row, 0x270) if scanned else ''
         return (key, False) if key else None
 
     def target(row: Row) -> tuple[str, bool] | None:
-        key = _key(session, row, 0x270)
+        key = text_key(session, row, 0x270)
         return (key, False) if key else None
 
     def item(row: Row, offset: int = 0x70) -> tuple[str, bool] | None:
-        thing = _follow(session, row, offset)
-        symbol = _letters(session, thing + 8, pointer(session.read(thing + 8, 8, row[1] + offset, thing, 0x10))) if thing else ''
+        thing = follow(session, row, offset)
+        symbol = letters(session, thing + 8, pointer(session.read(thing + 8, 8, row[1] + offset, thing, 0x10))) if thing else ''
         return (f'{symbol}_name', False) if symbol else None
 
     def station(row: Row) -> tuple[str, bool] | None:
-        name = _key(session, row, 0x390)
+        name = text_key(session, row, 0x390)
         return (name if name.startswith('$') else f'&{name}', False) if name else None  # it is the text itself, not a key
 
     def canister(row: Row) -> tuple[str, bool] | None:
-        key, definition = _key(session, row, 0x3A0), _follow(session, row, 0x50)
+        key, definition = text_key(session, row, 0x3A0), follow(session, row, 0x50)
         alone = bool(definition) and session.read(definition + 0x10, 1, row[1] + 0x50, definition, 0x11)[0] == _OWN_NAME
         return (key, alone) if key else None
     people: dict[int, Row] = {}
 
     def pilot(row: Row) -> str | None:
         if session.read(row[1] + 0xA9, 1, *row[3:])[0]:
-            return _key(session, row, 0xA0)
-        handle = _follow(session, row, 0x80)
+            return text_key(session, row, 0xA0)
+        handle = follow(session, row, 0x80)
         if not handle:
             return None
         if not people:
             people.update({r[0]: r for r in entries(session, recipe['people'])})
         person = people.get(pointer(session.read(handle + 0xC8, 8, row[1] + 0x80, handle, 0xD0)))
-        return (_key(session, person, 0x1B0) or _key(session, person, 0x188)) if person else None
-    cache.humans = set(_each(session, rows['owners'], lambda row: _flown_by_a_human(session, row)))
+        return (text_key(session, person, 0x1B0) or text_key(session, person, 0x188)) if person else None
+    cache.humans = set(read_each(session, rows['owners'], lambda row: _flown_by_a_human(session, row)))
     # Texts such as "$ShipName_Police_Independent;" are no names of people.
-    cache.pilots = {e: p for e, p in _each(session, rows['owners'], pilot).items() if not p.startswith('$')}
-    cache.types = {**_each(session, rows[WAKE], wake), **_each(session, rows[LIMPET], limpet)}
+    cache.pilots = {e: p for e, p in read_each(session, rows['owners'], pilot).items() if not p.startswith('$')}
+    cache.types = {**read_each(session, rows[WAKE], wake), **read_each(session, rows[LIMPET], limpet)}
     # The game asks for the name of a target first, and for that of an item last.
-    cache.names = {**_each(session, rows['items'], item), **_each(session, rows['named'], target), **_each(session, rows[CARGO], canister),
-                   **_each(session, rows[MATERIAL], lambda row: item(row, 0x1E8)), **_each(session, rows[WAKE], jumped),
-                   **_each(session, rows['stations'], station)}
+    cache.names = {**read_each(session, rows['items'], item), **read_each(session, rows['named'], target), **read_each(session, rows[CARGO], canister),
+                   **read_each(session, rows[MATERIAL], lambda row: item(row, 0x1E8)), **read_each(session, rows[WAKE], jumped),
+                   **read_each(session, rows['stations'], station)}
 
 
 def _text_for(o: SpaceObject, look_up: Callable[[str], str | None]) -> str | None:
@@ -604,7 +573,7 @@ def _learn_bodies(session: Any, slot: int, count: int, rows_at: int, recipe: dic
             inner, outer = (struct.unpack('<d', session.read(links[k] + at, 8, rows_at + k * 16 + 8, links[k], 0x800))[0] for at in recipe['ring'])
             if 1e5 < inner < outer < 1e13:
                 rings.setdefault(parent[k], []).append((
-                    k, struct.unpack_from('<Q', a, 0x18)[0], _letters(session, links[k] + 0x28, pointer(a, 0x28)), inner, outer))
+                    k, struct.unpack_from('<Q', a, 0x18)[0], letters(session, links[k] + 0x28, pointer(a, 0x28)), inner, outer))
     radius_at, out = recipe['body_radius'], []
     for k, a in about.items():
         if types[k] in (1, 2):
@@ -614,7 +583,7 @@ def _learn_bodies(session: Any, slot: int, count: int, rows_at: int, recipe: dic
             if place is not None:
                 at, form = place
                 radius = struct.unpack(form, session.read(links[k] + at, struct.calcsize(form), rows_at + k * 16 + 8, links[k], 0x800))[0]
-            out.append((k, struct.unpack_from('<Q', a, 0x18)[0], kind, _letters(session, links[k] + 0x28, pointer(a, 0x28)),
+            out.append((k, struct.unpack_from('<Q', a, 0x18)[0], kind, letters(session, links[k] + 0x28, pointer(a, 0x28)),
                         float(radius) if radius is not None and 1e3 < radius < 2e12 else None, tuple(rings.get(k, ()))))
     return tuple(out)
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import struct
-from typing import Any
+from typing import Any, Callable
 
 from elite_access.native_client import NativeReadError
 from native.menu_watch_probe import PacketAnchorChanged
@@ -12,6 +12,7 @@ Row = tuple[int, int, bytes, int, int, int]  # entity, address and bytes of a co
 
 _MOST_ENTRIES = 1024  # of one list of components
 _MOST_PARTS = 32  # blocks of one list
+_LONGEST_KEY = 200
 _READ_ERRORS = (NativeReadError, OSError, RuntimeError, ValueError, KeyError, struct.error)
 
 
@@ -71,3 +72,33 @@ def entries(session: Any, place: tuple[int, int]) -> list[Row]:
         seen.add(block)
         block = following
     return out
+
+
+def follow(session: Any, row: Row, offset: int) -> int:
+    """Where a pointer in a component leads."""
+    _entity, at, _raw, slot, block, length = row
+    return pointer(session.read(at + offset, 8, slot, block, length))
+
+
+def text_key(session: Any, row: Row, offset: int) -> str:
+    """The key of a text that a component points to."""
+    return letters(session, row[1] + offset, follow(session, row, offset))
+
+
+def letters(session: Any, slot: int, link: int) -> str:
+    """One of the game's texts. ``slot`` holds its address ``link``."""
+    if not link:
+        return ''
+    length = struct.unpack('<Q', session.read(link, 8, slot, link, 8))[0]
+    if not 0 < length <= _LONGEST_KEY:
+        return ''
+    raw = session.read(link + 0x14, length, slot, link, 0x14 + length)
+    return raw.split(b'\0')[0].decode('utf-8', 'ignore').strip()
+
+
+def read_each(session: Any, rows: list[Row], read_one: Callable[[Row], Any]) -> dict[int, Any]:
+    """What was read for each row, by entity. If one of them spoils the packet, they are read one by one, so that only that one is lost."""
+    together = packet(session, lambda: {row[0]: read_one(row) for row in rows}) if rows else {}
+    if together is None:
+        together = {row[0]: packet(session, lambda row=row: read_one(row)) for row in rows}
+    return {entity: found for entity, found in together.items() if found}
