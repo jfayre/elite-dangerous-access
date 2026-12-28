@@ -67,7 +67,7 @@ def edge_ahead(view: GroundView, gravity_g: float | None) -> Edge | None:
     ahead = 1.0 if view.forward_ms > 0 else -1.0
     dx, dz, hurts = view.dx * ahead, view.dz * ahead, fall_that_hurts(gravity_g)
     found = next(edges(view.field, view.x, view.z, dx, dz, max(EDGE_LEAST_M, EDGE_S * speed) + STEP_M / 2, hurts), None)
-    return None if found is None else Edge(*found, clear_side(view, lambda x, z: is_clear(view, x, z, hurts)))
+    return None if found is None else Edge(*found, clear_side(view, lambda x, z: without_edge(view, x, z, hurts)))
 
 
 def clear_side(view: GroundView, is_free: Callable[[float, float], bool]) -> str | None:
@@ -82,7 +82,7 @@ def clear_side(view: GroundView, is_free: Callable[[float, float], bool]) -> str
     return None
 
 
-def is_clear(view: GroundView, dx: float, dz: float, hurts: float, far: float = CLEAR_M) -> bool:
+def without_edge(view: GroundView, dx: float, dz: float, hurts: float, far: float = CLEAR_M) -> bool:
     """Whether the ground is known that far and has no edge."""
     steps = range(int(far / STEP_M) + 1)
     if any(view.field.height(view.x + dx * STEP_M * i, view.z + dz * STEP_M * i) is None for i in steps):

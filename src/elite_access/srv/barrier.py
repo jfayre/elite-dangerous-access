@@ -12,7 +12,7 @@ from typing import Any
 from ..ground_map import GroundView
 from ..i18n import pick, t
 from .raised import Raised
-from .terrain import STANDING_MS, clear_side, fall_that_hurts, is_clear
+from .terrain import STANDING_MS, clear_side, fall_that_hurts, without_edge
 from .walls import Walls
 
 STEPS_M = (150.0, 100.0, 50.0, 20.0)
@@ -61,7 +61,7 @@ def barrier_ahead(view: GroundView, ground: Raised, walls: Walls, without: Any =
 def free_side(view: GroundView, ground: Raised, walls: Walls, gravity_g: float | None) -> str | None:
     """The side without anything in the way and without an edge."""
     hurts = fall_that_hurts(gravity_g)
-    return clear_side(view, lambda dx, dz: is_clear(view, dx, dz, hurts, CLEAR_FOR_M) and _first(ground, walls, view.x, view.z, dx, dz, CLEAR_FOR_M) is None)
+    return clear_side(view, lambda dx, dz: without_edge(view, dx, dz, hurts, CLEAR_FOR_M) and _first(ground, walls, view.x, view.z, dx, dz, CLEAR_FOR_M) is None)
 
 
 def barrier_line(barrier: Barrier, side: str | None) -> str:
