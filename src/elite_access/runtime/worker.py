@@ -407,6 +407,10 @@ class ProductWorker(
                         first_failure = self.state.get('last_error') != str(error) or self.state['product_running']
                         self.state['last_error'] = str(error)
                         if first_failure:
+                            try:
+                                self._note_broken_part('poll', error)
+                            except Exception as record_error:
+                                self.state['stop_record_error'] = type(record_error).__name__
                             self.pause(reason='runtime_failed')
                             if self.state['phase'] != PRODUCT_RECOVERY:
                                 self.publish('failed', required=False)

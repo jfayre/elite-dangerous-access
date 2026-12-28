@@ -1621,6 +1621,18 @@ class ProductWorkerTests(unittest.TestCase):
         self.handle.request_termination.assert_not_called()
         self.assertEqual(self.worker.state['phase'], 'closed')
 
+    def test_a_fault_that_stops_the_mod_is_logged_with_its_place(self):
+        def broken(**_kw):
+            self.handle.probe.return_value = {'identity': self.identity, 'status': 'exited',
+                'running': False, 'handle_verified': True, 'signaled': True, 'exit_code': 0}
+            right, up, forward = None
+
+        with patch.object(self.worker, 'bootstrap'), patch.object(self.worker, 'poll', side_effect=broken):
+            self.worker.run()
+        fault, = [row['payload'] for row in self.records if row['kind'] == 'part_failed']
+        self.assertIn('cannot unpack', fault['error'])
+        self.assertIn('test_product_runtime.py:', fault['where'])
+
     def test_product_worker_applies_language_setting_on_init_and_apply_settings(self):
         from elite_access.launcher_settings import LauncherSettings
 
