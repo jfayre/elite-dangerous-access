@@ -111,6 +111,21 @@ class RouteKeyTests(unittest.TestCase):
         worker._on_compass_sample(POINTER)
         self.assertEqual(worker.press()[0], 'No route, the distance is not known')
 
+    def test_the_beacon_is_off(self):
+        worker = self.worker()
+        worker.spatial_beacon.enabled = False
+        worker.press()
+        self.assertEqual(worker.spoken, ['Beacon is off'])
+
+    def test_a_goal_has_the_place_that_the_scanner_saw(self):
+        """The SRV turns, so its direction is newer than the scanner's reading."""
+        worker = self.worker(None)
+        there = _at(150.0, 0.0, level).position
+        worker.track(replace(HOUSE, place=there, unit_ruf=(0.3, 0.0, 0.95)))
+        with mock.patch('elite_access.srv.guide.plan_route', return_value=None) as plan:
+            worker.press()
+        self.assertLess(math.dist(plan.call_args.args[2], (150.0, 0.0)), 0.5)
+
     def test_nothing_chosen(self):
         worker = self.worker(None)
         worker._on_compass_sample(None)

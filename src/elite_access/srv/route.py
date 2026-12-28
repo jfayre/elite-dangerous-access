@@ -24,7 +24,7 @@ CLOSE_ENOUGH_M = 20.0  # the mod says "Reached" from here on
 END_LOOKS_M = (12.0, 40.0)  # where the ground has to be missing before a place counts as its end
 AIM_M = 25.0  # agreed with the owner
 BACK_M, ON_M = 20.0, 80.0  # how far from the last place on the route the next one is looked for
-_CLIMBS = ((0.1, 55.0), (1.0, 25.0))  # the owner climbed 53 degrees at 0.10 G without slowing down. Nobody has tried it at 1 G
+LEAST_CLIMB_DEG, MOST_CLIMB_DEG = 25.0, 55.0  # the owner climbed 53 degrees at 0.10 G without slowing down. Nobody has tried it at 1 G
 _AROUND = tuple((i, k, CELL_M * math.hypot(i, k)) for i in (-1, 0, 1) for k in (-1, 0, 1) if i or k)
 _REST_EVERY = 500  # cells, after which other threads get a turn
 
@@ -38,9 +38,8 @@ class Route:
 
 def steepest_climb(gravity_g: float | None) -> float:
     """The steepest way up that is planned, in degrees. An unknown gravity counts as 1 G."""
-    (low, most), (high, least) = _CLIMBS
-    share = (min(high, max(low, high if gravity_g is None else gravity_g)) - low) / (high - low)
-    return most + (least - most) * share
+    lightness = 1.0 / min(1.0, max(0.1, 1.0 if gravity_g is None else gravity_g))  # 1 at 1 G and 10 at 0.1 G
+    return LEAST_CLIMB_DEG + (MOST_CLIMB_DEG - LEAST_CLIMB_DEG) * (lightness - 1.0) / 9.0
 
 
 class _Planner:

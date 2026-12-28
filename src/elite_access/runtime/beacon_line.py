@@ -89,7 +89,9 @@ class BeaconLineMixin:
         if source == 'tracked' and tracked is not None:
             return BeaconSubject(('tracked', tracked.key), t('추적 중인 {name}', 'tracked {name}', name=tracked.name))
         if source == 'location_pointer':
-            name = getattr(compass, 'target_name', None) or pick('목표 지점', 'waypoint')
+            # The game's label for the arrow is "Target", which sounds like a target that the pilot has selected.
+            name = None if flags.get('srv') else getattr(compass, 'target_name', None)
+            name = name or pick('목표 지점', 'waypoint')
             return BeaconSubject(('pointer', name), name)
         return self._destination_subject(now)
 

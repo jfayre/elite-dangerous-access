@@ -534,8 +534,7 @@ class RadarCompassMixin:
                 combat_audio.update_hostiles(())
 
         eval_fn = getattr(self, '_evaluate_enhanced_beacon', None)
-        # The ways around planets and obstacles are for ships.
-        if not decision.is_combat and not flags.get('srv') and callable(eval_fn) and getattr(self, 'enhanced_router', None) is not None:
+        if not decision.is_combat and callable(eval_fn) and getattr(self, 'enhanced_router', None) is not None:
             try:
                 sol = eval_fn(
                     compass_snap=effective,

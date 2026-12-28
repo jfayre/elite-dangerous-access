@@ -77,7 +77,8 @@ class PlanTests(unittest.TestCase):
         self.assertLess(math.dist(route.points[-1], (0.0, 150.0)), 20)
 
     def test_climb_limit(self):
-        self.assertEqual([round(steepest_climb(g)) for g in (0.05, 0.1, 0.55, 1.0, 2.0, None)], [55, 55, 40, 25, 25, 25])
+        self.assertEqual([round(steepest_climb(g)) for g in (0.05, 0.1, 0.55, 1.0, 2.0, None)], [55, 55, 28, 25, 25, 25])
+        self.assertLess(steepest_climb(0.3), 33.0)
         field = Field(lambda x, z: math.tan(math.radians(30)) * min(60.0, max(0.0, z - 20)), reach=120.0)
         self.assertTrue(plan_route(field, (0.0, 0.0), (0.0, 100.0), 0.1).complete)
         self.assertIsNone(plan_route(field, (0.0, 0.0), (0.0, 100.0), 1.0))

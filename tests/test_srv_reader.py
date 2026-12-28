@@ -87,6 +87,13 @@ class PoseTests(unittest.TestCase):
         pose = SrvReader().read_pose(memory, BUILD)
         self.assertEqual((pose.position, pose.turn), (POSITION, None))
 
+    def test_one_failed_reading_does_not_end_the_drive(self):
+        reader, memory = SrvReader(), SrvMemory()
+        reader.read_pose(memory, BUILD)
+        self.assertEqual(reader.driver_nose(), (0, 0, 1))
+        self.assertIsNone(reader.read_pose(SrvMemory(vehicles=()), BUILD))
+        self.assertEqual(reader.driver_nose(), (0, 0, 1))
+
     def test_no_vehicle_gives_none(self):
         self.assertIsNone(SrvReader().read_pose(SrvMemory(vehicles=()), BUILD))
 

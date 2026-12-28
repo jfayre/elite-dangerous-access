@@ -322,7 +322,7 @@ The beacon leads to whatever you picked last. That is an object from the [object
 
 The note of the ticks and the choir tells you about the ground in front of the nose. A high note is a climb, a low note is a descent, and the middle note is level ground. The note keeps its height while the SRV is in the air. If you hear "Ground not known", the mod has no data about the ground ahead, and the middle note then means nothing until you hear "Ground known".
 
-Within 20 meters of an object or a target you hear "Reached" and its name, and the beacon goes quiet. It comes back when you are more than 40 meters away or pick something else.
+Within 20 meters of an object or a target you hear "Reached" and its name, and the beacon goes quiet. It comes back when you are more than 40 meters away or pick something else. With the beacon switched off there is no "Reached" and no route.
 
 ### Edges
 

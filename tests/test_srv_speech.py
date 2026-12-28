@@ -7,9 +7,11 @@ import unittest
 from unittest import mock
 
 from elite_access.i18n import use_language
+from elite_access.runtime.assists import AssistsMixin
 from elite_access.runtime.dashboard_sync import DashboardSyncMixin
 from elite_access.srv.speech import DriveSpeech, DriveState
 from native.scaleform.models import HudTelemetrySnapshot
+from test_srv_destination import POINTER
 from test_srv_drive import Clock, _Worker
 from test_srv_ground import pose
 from test_srv_switches import TURRET, _Provider, _Sync
@@ -65,6 +67,21 @@ class _Cockpit(DashboardSyncMixin, _Sync):
         return True
 
     def _sync_dashboard_assists_and_monitors(self, **_more):
+        pass
+
+
+class _Restarted(AssistsMixin, _Worker):
+    """The mod has just been started, and the beacon is still off."""
+
+    def __init__(self, clock, **more):
+        super().__init__(clock, **more)
+        self._manual_beacon_enabled = False
+        self.spatial_beacon.status.return_value = {}
+
+    def _ensure_beacon_and_align(self):
+        pass
+
+    def _sync_dashboard_context(self):
         pass
 
 
@@ -217,6 +234,44 @@ class WorkerTests(unittest.TestCase):
             worker.go([1.0], speed=5.0)
             worker._poll_beacon_line(self.clock.now)
         self.assertEqual(worker.spoken[1:], ['Beacon on target, Generator'])
+
+    def test_a_missed_reading_does_not_name_the_target_again(self):
+        worker = _Worker(self.clock, TURRET)
+        worker.objects = (TURRET,)
+        worker.start()
+        for _ in range(3):
+            worker.go([1.0] * 3, speed=5.0, objects=())
+            worker.go([1.0] * 8, speed=5.0)
+        self.assertEqual(worker.heard('Beacon on'), ['Beacon on target, Defence Turret'])
+        worker.go([1.0] * 12, speed=5.0, objects=())
+        worker.go([1.0] * 8, speed=5.0)
+        self.assertEqual(len(worker.heard('Beacon on')), 2)
+
+    def test_the_hull_of_the_ship_is_not_said_after_boarding(self):
+        worker = _Worker(self.clock)
+        worker.start()
+        worker._on_srv_gauge(HudTelemetrySnapshot(throttle_desired=0.0, hull_text='60%'))
+        worker.go([0.0] * 3, speed=0.0)
+        for _ in range(12):  # the SRV is gone, and the gauges are those of the ship already
+            self.clock.now += 0.1
+            worker._on_srv_sample(None, ())
+            worker._on_srv_gauge(HudTelemetrySnapshot(throttle_desired=0.0, hull_text='45%'))
+            worker._poll_srv_drive()
+        self.assertEqual(worker.spoken, [])
+
+    def test_the_waypoint_is_not_called_target(self):
+        worker = _Worker(self.clock)
+        worker.start()
+        for _ in range(12):
+            worker.go([1.0], speed=5.0, compass=POINTER)
+            worker._poll_beacon_line(self.clock.now)
+        self.assertEqual(worker.spoken, ['Beacon on waypoint'])
+
+    def test_the_beacon_is_on_after_a_restart_in_the_srv(self):
+        for vehicle in ('srv', 'on_foot'):
+            worker = _Restarted(self.clock, vehicle=vehicle)
+            worker._switch_beacon_on_by_default()
+            self.assertEqual(worker._manual_beacon_enabled, vehicle == 'srv')
 
     def test_target_is_named_without_the_beacon_too(self):
         worker = _Worker(self.clock)

@@ -15,7 +15,7 @@ from ..star_avoidance import format_star_evasion_callout
 from ..stick_input import SteeringSticks
 from ..ui import UIProvider
 from ..windows import InputGuard, foreground_pid
-from .constants import drives
+from .constants import DRIVES_OR_FLIES, drives
 from .radar_compass import in_hyperspace
 
 DETOUR_JUST_SAID_S = 4.0  # our own choice: the same direction is not said twice at an arrival
@@ -371,7 +371,7 @@ class AssistsMixin:
             return
         if (
             not self._is_in_game_cockpit()
-            or self._read_valid_state('context.vehicle') != 'ship'
+            or self._read_valid_state('context.vehicle') not in DRIVES_OR_FLIES
             or self._read_valid_state('vehicle.docked') is not False
         ):
             return

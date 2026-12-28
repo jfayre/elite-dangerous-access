@@ -105,6 +105,11 @@ class Drive:
             self._working = False
 
     @property
+    def without_pose(self) -> bool:
+        """Whether the last reading found no SRV."""
+        return self._none_since is not None
+
+    @property
     def over(self) -> bool:
         """Whether the pilot has left the SRV, or it was destroyed."""
         return self._none_since is not None and self._fed_at - self._none_since >= GONE_S

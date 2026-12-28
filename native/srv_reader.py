@@ -60,7 +60,8 @@ class SrvReader:
         known = KNOWN_SRV_PLACES_BY_BUILD.get(build_id or '')
         self._row = None
         pose = packet(session, lambda: self._pose(session, known)) if known is not None else None
-        self._last = (pose, time.monotonic()) if pose is not None else None
+        if pose is not None:  # one failed reading does not end the drive
+            self._last = (pose, time.monotonic())
         return pose
 
     def driver_nose(self) -> Vec3 | None:

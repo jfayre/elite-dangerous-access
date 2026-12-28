@@ -469,6 +469,7 @@ class DashboardTacticalSyncMixin:
         last_mode_dec = getattr(self, '_last_beacon_mode_decision', None)
         in_combat_tracking = bool(
             not supercruise_now
+            and vehicle_ctx != 'srv'  # its guns are out all the time
             and (
                 hardpoints_now
                 or (last_mode_dec is not None and getattr(last_mode_dec, 'is_combat', False))

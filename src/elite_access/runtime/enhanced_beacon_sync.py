@@ -724,6 +724,11 @@ class EnhancedBeaconSyncMixin:
         router = getattr(self, 'enhanced_router', None)
         if engine is None or enh_lock is None or router is None:
             return None
+        if (getattr(self, '_cached_flight_flags', None) or {}).get('srv'):
+            # Everything from here on leads ships through space. Whoever drives has sounds of their own and asks for directions with a key.
+            with enh_lock:
+                self._latest_enhanced_solution = None
+            return None
 
         owner_tid = getattr(self, '_owner_thread_id', None)
         is_bg = from_callback or (owner_tid is not None and threading.get_ident() != owner_tid)

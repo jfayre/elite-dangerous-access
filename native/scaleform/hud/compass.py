@@ -15,6 +15,7 @@ from native.scaleform.hud._fast_root import (
     _batch_fields,
     _batch_refs,
     capture_hud_fast_entry,
+    gauges_fit,
     validate_hud_roots_fast,
 )
 from native.scaleform.hud.compass_math import (
@@ -358,6 +359,11 @@ def read_compass_state(
             class_name_fn=_cached_class_name,
             packet_cls=DiscoveryPacket,
         )
+        in_srv = driver_nose is not None
+        if fast_hit is not None and not all(gauges_fit(t['root'], in_srv) for t in fast_hit['targets'] if t['cls'] == 'CockpitGaugePanelApp'):
+            fast_hit = None
+            if cache is not None:
+                cache.hud_roots_fast.pop('compass', None)  # so that the search below notes the right ones
         if fast_hit is not None:
             gauge_tgts = [t for t in fast_hit['targets'] if t['cls'] == 'CockpitGaugePanelApp']
             sights_tgts = [t for t in fast_hit['targets'] if t['cls'] == 'TargetSightsApp']
@@ -459,7 +465,7 @@ def read_compass_state(
                             break
                         continue
 
-                    if cls != 'CockpitGaugePanelApp':
+                    if cls != 'CockpitGaugePanelApp' or not gauges_fit(root, in_srv):
                         continue
 
                     fast_targets.append({

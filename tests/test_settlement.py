@@ -150,6 +150,14 @@ class InTheList(unittest.TestCase):
         self.assertAlmostEqual(house.distance_m, 10.0, places=3)
         self.assertEqual(house.unit_ruf, (0.0, 0.0, 1.0))
 
+    def test_each_thing_has_its_place(self):
+        memory = Town()
+        memory.body(HOUSE, (-50.0, -15.0, 10.0), (50.0, 15.0, 110.0))
+        found = {o.kind: o.place for o in around(memory, contact(3, 0x81, 90.0, OTHER_SHIP), own=(5.0, 0.0, 0.0))}
+        self.assertEqual((found['building'], found['terminal']), ((0.0, 0.0, 60.0), (0.0, 0.0, 104.0)))
+        self.assertIsNotNone(found['ship'])
+        self.assertIsNone(next(o for o in around(Town(driving=False), contact(3, 0x81, 90.0, OTHER_SHIP)) if o.kind == 'ship').place)
+
     def test_inside_the_box_is_zero(self):
         memory = Town()
         memory.body(HOUSE, (-50.0, -5.0, -10.0), (50.0, 30.0, 110.0))

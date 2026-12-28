@@ -1,7 +1,9 @@
 """What works in the SRV. The game calls the pilot landed there, although only the ship is."""
 from __future__ import annotations
 
+from dataclasses import replace
 import inspect
+import math
 import time
 from types import SimpleNamespace
 import unittest
@@ -76,15 +78,13 @@ class ListAndBeaconTests(unittest.TestCase):
         self.assertEqual(driver.press(), 'Beacon on target, Defence Turret')
         self.assertIn('until you take off', _Driver(TURRET, vehicle='ship').press())
 
-    def test_no_combat_tones_and_no_planet_guide_in_the_srv(self):
+    def test_no_combat_tones_in_the_srv(self):
         driver = _Driver(TURRET, **{'controls.hardpoints': True, 'warning.danger': True})
         driver.combat_audio = mock.Mock(enabled=True)
-        driver.enhanced_router, driver._evaluate_enhanced_beacon = object(), mock.Mock()
         driver._push_effective_compass_to_assists(driver._resolve_live_compass_snapshot(COMPASS))
         self.assertFalse(driver._last_beacon_mode_decision.is_combat)
         driver.combat_audio.update_crosshair.assert_called_with(None)
         driver.combat_audio.update_hostiles.assert_called_with(())
-        driver._evaluate_enhanced_beacon.assert_not_called()
         driver.spatial_beacon.update_compass.assert_called()
         driver.compass_align.update_compass.assert_called_with(None)
 
@@ -154,6 +154,37 @@ class MonitorTests(unittest.TestCase):
 
     def test_nothing_of_it_on_foot(self):
         self.assertFalse({'radar', 'combat_survival', 'collision', 'docking'} & monitors('on_foot'))
+
+
+class SpaceBeaconTests(unittest.TestCase):
+    """The scanner's monitor leads ships through space. In the SRV it must leave the beacon and the voice alone."""
+
+    def turn(self, vehicle):
+        from native.radar_bridge import RadarSnapshot
+        from test_planet_guidance_runtime import _worker
+        worker, calls = _worker()
+        worker.vals.update({'context.vehicle': vehicle, 'flight.supercruise': False})
+        worker._cached_flight_flags = {'srv': vehicle == 'srv'}
+        base, now = time.monotonic(), [0.0]
+        with use_language('en'), mock.patch('time.monotonic', lambda: base + now[0]):
+            for step in range(60):
+                now[0] = step * 0.12
+                angle = max(10.0, 100.0 - 2.0 * step)
+                compass = replace(COMPASS, source='tracked', azimuth_deg=angle, off_axis_deg=angle, in_front=angle < 90,
+                                  vector=(math.sin(math.radians(angle)), math.cos(math.radians(angle)), 0.0))
+                worker._latest_raw_compass_snap, worker._latest_radar_snap = compass, RadarSnapshot(visible=True)
+                worker._latest_radar_snap_mono = time.monotonic()
+                worker._radar_samples.put(worker._latest_radar_snap)
+                worker._poll_radar_monitor()
+                worker._drain_enhanced_speech()
+        return worker, calls
+
+    def test_no_turn_angles_and_no_flight_sounds_while_driving(self):
+        worker, calls = self.turn('srv')
+        self.assertEqual((worker.said, calls), ([], []))
+        self.assertIsNone(worker._latest_enhanced_solution)
+        worker, calls = self.turn('ship')
+        self.assertTrue(worker.said and calls)  # the same readings do speak in the ship
 
 
 if __name__ == '__main__':

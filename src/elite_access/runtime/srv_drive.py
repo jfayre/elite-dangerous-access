@@ -20,6 +20,8 @@ from ..srv.terrain import STANDING_MS
 from ..ui import UIProvider
 from .object_tracking import tracked_name
 
+ELSEWHERE = ('elsewhere',)  # the beacon is on something that is not in the object list
+LET_GO_S = 1.0  # our own choice: a target that is missing for less than this is still the target
 REACHED_M, LEFT_AGAIN_M = 20.0, 40.0  # agreed with the owner
 BEACON_FRESH_S = 2.5
 GAUGE_FRESH_S = 2.0
@@ -41,6 +43,8 @@ class SrvDriveMixin:
     _srv_gauge: tuple[Any, float] | None = None  # the last reading of the gauges, until it was looked at
     _srv_gauge_seen: tuple[Any, float] | None = None
     _srv_target: tuple[tuple | None, float, bool] = (None, 0.0, False)  # what the game has targeted, since when, and whether it was said
+    _srv_untargeted_since: float | None = None
+    _srv_elsewhere_since: float | None = None
     _srv_logged = 0.0
     _srv_route_always = False  # the setting that leads around steep ground without the key
     _srv_route_for: tuple | None = None  # what the route leads to, or what the pilot wanted no route to
@@ -110,7 +114,7 @@ class SrvDriveMixin:
         moment, compass = drive.moment(now), self._driver_reading(now)
         if moment is None or compass is None:
             return None
-        if self._srv_arrived is not None and self._picked(compass)[0] in (self._srv_arrived, None):
+        if self._srv_arrived is not None and self._picked(compass)[0] in (self._srv_arrived, None, ELSEWHERE):
             return None
         on_route = drive.guide.azimuth(moment.pose)
         if on_route is not None:
@@ -131,7 +135,7 @@ class SrvDriveMixin:
     def _picked(self, compass: Any) -> tuple[tuple | None, Any]:
         """The key of the object the beacon is on, and the object. The key is None while the scanner does not say."""
         if compass.source not in ('tracked', 'radar_target'):
-            return ('elsewhere',), None  # a whole settlement or the arrow of the training
+            return ELSEWHERE, None  # a whole settlement or the arrow of the training
         objects, tracked = self._objects_around() or (), getattr(self, '_tracked_object', None)
         if compass.source == 'tracked':
             key = tracked.key if tracked is not None else None
@@ -151,7 +155,8 @@ class SrvDriveMixin:
             if key is None or found is None or found.unit_ruf is None:
                 return None
             right, up, ahead = found.unit_ruf
-            return Goal(key, moment.pose.at((right, ahead, up), found.distance_m))
+            # The direction is a little older than the pose, so while the SRV turns only the place is right.
+            return Goal(key, found.place or moment.pose.at((right, ahead, up), found.distance_m))
         destination, _known = current_destination(self)
         key = ('panel', destination.name if destination is not None else '')
         last = self._srv_panel_goal
@@ -186,6 +191,8 @@ class SrvDriveMixin:
             return pick('경로 끔', 'Route off')
         if moment is None or moment.view is None:
             return pick('지형 알 수 없음', 'Ground not known')
+        if self.spatial_beacon is None or not self.spatial_beacon.enabled:
+            return pick('비콘이 꺼져 있습니다', 'Beacon is off')
         if self._driver_reading(now) is None:
             return pick('표적도 목적지도 없음', 'No target and no destination')
         goal = self._srv_goal(moment, now, ask=True)
@@ -273,6 +280,9 @@ class SrvDriveMixin:
                 drive.speech.pause()
             return []
         self._srv_gauge_seen, (shown, _at) = gauge, gauge
+        if drive.without_pose:  # the pilot may be back in the ship, and these are its gauges then
+            drive.speech.pause()
+            return []
         hull = parse_percent_value(shown.hull_text)
         return drive.speech.update(DriveState(
             throttle=shown.throttle_desired, hull_pct=None if hull is None else round(hull), forward_ms=moment.pose.forward_ms,
@@ -291,8 +301,14 @@ class SrvDriveMixin:
         if objects is None:
             return []
         key = self._game_target(objects)
-        if key != self._srv_target[0]:
-            self._srv_target = (key, now, False)
+        if key is not None:
+            self._srv_untargeted_since = None
+            if key != self._srv_target[0]:
+                self._srv_target = (key, now, False)
+        elif self._srv_target[0] is not None:
+            self._srv_untargeted_since = now if self._srv_untargeted_since is None else self._srv_untargeted_since
+            if now - self._srv_untargeted_since >= LET_GO_S:
+                self._srv_target = (None, now, False)
         if key is None or self._srv_target[2] or now - self._srv_target[1] < TARGET_SETTLE_S:
             return []
         self._srv_target = (key, now, True)
@@ -310,8 +326,15 @@ class SrvDriveMixin:
         if compass is None:
             return []
         key, found = self._picked(compass)
-        if key is not None and key != self._srv_arrived:
-            self._srv_arrived = None
+        if key != ELSEWHERE:
+            self._srv_elsewhere_since = None
+            if key is not None and key != self._srv_arrived:
+                self._srv_arrived = None
+        elif self._srv_arrived is not None:  # one missed reading of the scanner looks the same as a target that was let go
+            self._srv_elsewhere_since = now if self._srv_elsewhere_since is None else self._srv_elsewhere_since
+            if now - self._srv_elsewhere_since >= LET_GO_S:
+                self._srv_arrived = None
+                self._point_drive_beacon()
         if found is None:
             return []
         if self._srv_arrived is not None:

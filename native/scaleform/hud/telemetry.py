@@ -28,6 +28,7 @@ from native.scaleform.hud._fast_root import (
     _batch_fields,
     _batch_refs,
     capture_hud_fast_entry,
+    gauges_fit,
     validate_hud_roots_fast,
 )
 from native.scaleform.memory import (
@@ -274,6 +275,7 @@ def read_hud_telemetry(
     topic: str = 'all',
     cache: UISessionCache | None = None,
     limits: Limits | None = None,
+    in_srv: bool = False,
 ) -> HudTelemetrySnapshot | None:
     """Read live cockpit HUD telemetry (speed, throttle, heat, shields, hull, target distance).
 
@@ -289,6 +291,7 @@ def read_hud_telemetry(
         cache.clear(session.module_base)
 
     driving = topic == 'srv'
+    in_srv = in_srv or driving
     need_speed = driving or topic in ('all', 'speed', 'summary')
     need_distance = topic in ('all', 'distance', 'summary')
     need_target_combat = topic in ('all', 'combat', 'target')
@@ -563,8 +566,7 @@ def read_hud_telemetry(
             class_name_fn=_cached_class_name,
             packet_cls=DiscoveryPacket,
         )
-        # The ship keeps its gauges while its SRV is out. They stay loaded and are hidden.
-        if fast_hit is not None and fast_hit['targets'] and fast_hit['targets'][0]['root'].get('own_visible') is not False:
+        if fast_hit is not None and fast_hit['targets'] and gauges_fit(fast_hit['targets'][0]['root'], in_srv):
             tgt = fast_hit['targets'][0]
             found_gauge = True
             _read_gauge_root(tgt['graph'], tgt['root'])
@@ -574,7 +576,6 @@ def read_hud_telemetry(
                 recheck=False,
             )
             seen: set[int] = set()
-            hidden: list[tuple[DiscoveryPacket, dict]] = []
             all_settled = True
             scan_clean = True
             try:
@@ -634,8 +635,7 @@ def read_hud_telemetry(
 
                     if cls != 'CockpitGaugePanelApp':
                         continue
-                    if root.get('own_visible') is False:
-                        hidden.append((graph, root))
+                    if not gauges_fit(root, in_srv):
                         continue
 
                     found_gauge = True
@@ -655,9 +655,6 @@ def read_hud_telemetry(
                                 cache.hud_roots_fast['telemetry'] = entry
                     _read_gauge_root(graph, root)
                     break
-            if hidden and not found_gauge:
-                found_gauge = True
-                _read_gauge_root(*hidden[0])
     except BaseException:
         failed = True
         raise

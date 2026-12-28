@@ -146,6 +146,7 @@ class SpaceObject:
     own_name: bool = False  # the contents of the canister are its name, as with an escape pod
     depleted: bool = False  # a rock with nothing left, which the game has told the pilot
     own: bool = False  # the pilot's own ship, while they drive the SRV
+    place: Vec3 | None = None  # where it is while the pilot drives, in the coordinates of the SRV's position
 
 
 @dataclass
@@ -681,7 +682,13 @@ def _seen_part(part: Part, own: Vec3, axes: tuple[Vec3, Vec3, Vec3]) -> SpaceObj
     if seen is None:
         return None
     gap = math.hypot(*(max(low - at, 0.0, at - high) for low, at, high in zip(part.low, own, part.high)))
-    return SpaceObject(('part', part.entity), part.kind, gap, seen[1], model=part.model, name_key=part.name_key)
+    return SpaceObject(('part', part.entity), part.kind, gap, seen[1], model=part.model, name_key=part.name_key, place=middle)
+
+
+def _place_of(contact: Any, own: Vec3, axes: tuple[Vec3, Vec3, Vec3] | None) -> Vec3 | None:
+    if axes is None or contact.unit_xyz is None:
+        return None
+    return tuple(at + contact.distance_m * sum(u * axis[i] for u, axis in zip(contact.unit_xyz, axes)) for i, at in enumerate(own))
 
 
 def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache: SurroundingsCache, now: float,
@@ -730,7 +737,7 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
             key=('contact', c.handle_obj) if part is None else ('part', c.entity), kind=kind, distance_m=c.distance_m, unit_ruf=c.unit_xyz,
             model=model, police=c.entity in cache.police, affiliation=(affiliations or {}).get(c.handle_obj), is_target=c.is_locked,
             name_key=name_key, own_name=own_name, pilot=cache.pilots.get(c.entity) if kind == SHIP else None,
-            human=kind == SHIP and c.entity in cache.humans, own=own))
+            human=kind == SHIP and c.entity in cache.humans, own=own, place=_place_of(c, sensors.own_pos, axes) if cache.driving else None))
     if axes is not None and cache.driving:
         out += [o for o in (_seen_part(p, sensors.own_pos, axes) for p in cache.parts if p.entity not in entities) if o is not None]
     if axes is not None and body_marks:

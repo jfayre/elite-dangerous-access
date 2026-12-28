@@ -166,6 +166,22 @@ class DriveTests(unittest.TestCase):
         worker.go([1.0], speed=5.0)
         self.assertEqual(worker.spoken, ['Reached building'])
 
+    def test_missed_readings_do_not_repeat_the_arrival(self):
+        worker = self.worker(replace(TURRET, distance_m=15.0))
+        worker.start()
+        for _ in range(3):
+            worker.go([1.0] * 3, speed=5.0, objects=())
+            self.assertIsNone(worker.cue)
+            worker.go([1.0] * 3, speed=5.0)
+        self.assertEqual(worker.heard('Reached'), ['Reached Defence Turret'])
+
+    def test_the_beacon_goes_on_when_the_reached_target_is_let_go(self):
+        worker = self.worker(replace(TURRET, distance_m=15.0))
+        worker.start()
+        worker.objects = ()
+        worker.go([1.0] * 12, speed=5.0)
+        self.assertIsNotNone(worker.cue)
+
     def test_another_choice_brings_the_beacon_back(self):
         worker = self.worker(replace(TURRET, distance_m=10.0))
         worker.start()

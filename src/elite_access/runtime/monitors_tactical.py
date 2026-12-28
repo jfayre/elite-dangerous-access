@@ -17,6 +17,7 @@ from ..scoop_target_filter import (
 )
 from ..state_catalog import state_entry_value
 from ..ui import UIProvider
+from .constants import drives
 
 _ORIG_COMPANION_SNAPSHOT = AccessibilityEngine.companion_snapshot
 _ORIG_LOADOUT_MODULES = AccessibilityEngine.loadout_modules
@@ -255,6 +256,8 @@ class TacticalMonitorsMixin:
         )
 
         self.state['radar_3d'] = latest_snap.to_record()
+        if drives(_val):  # the rest is about stars and planets in the way of a ship
+            return
         enh_sol = (
             self._evaluate_enhanced_beacon(enqueue_speech=(not suppress_speech))
             if callable(getattr(self, '_evaluate_enhanced_beacon', None))
