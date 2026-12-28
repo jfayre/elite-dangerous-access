@@ -33,23 +33,27 @@ class _Box:
 
     def cuts(self, a: Vec3, way: Vec3, size: float, margin: float) -> bool:
         """Whether the line from ``a`` along ``way``, which is ``size`` long, goes through it."""
+        return self.meets(a, way, size, margin) is not None
+
+    def meets(self, a: Vec3, way: Vec3, size: float, margin: float = 0.0) -> float | None:
+        """How far along the line it begins, as a share of the whole line. None when the line misses it."""
         to = (self.middle[0] - a[0], self.middle[1] - a[1], self.middle[2] - a[2])
         reach = self.radius + 1.8 * margin
         share = min(1.0, max(0.0, dot(to, way) / (size * size)))
         if math.dist(to, (way[0] * share, way[1] * share, way[2] * share)) > reach:
-            return False
+            return None
         first, last = 0.0, 1.0
         for axis, half in zip(self.axes, self.half):
             start, step, half = -dot(axis, to), dot(axis, way), half + margin
             if abs(step) < 1e-9:
                 if abs(start) > half:
-                    return False
+                    return None
                 continue
             low, high = (-half - start) / step, (half - start) / step
             first, last = max(first, min(low, high)), min(last, max(low, high))
             if first > last:
-                return False
-        return True
+                return None
+        return first
 
 
 def _real_half(axes: tuple[Vec3, Vec3, Vec3], half: Vec3) -> Vec3:

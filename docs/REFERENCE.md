@@ -367,6 +367,8 @@ Rocks are only known up to about 150 meters away. When one turns up on the way, 
 2. Follow the beacon until you hear "Clear shot", and stop there. The beacon is on the target again.
 3. Turn until you hear the choir, select the target with `T` and shoot.
 
+The game selects a generator with `T` only from about 48 meters or nearer, so the way to one ends there. If `T` gives you something else, creep on towards it and press `T` again. A generator can have a shield around it that is open on one side, and the way then leads to that side.
+
 "Clear shot" right after the key means that you can shoot from where you are. "No clear shot found" means that the mod knows no such place. Press the key again on the way to switch the route off. The mod works this out from the boxes around the buildings and from the ground, so a small thing in the way can be missed.
 
 ### Lines and keys while driving

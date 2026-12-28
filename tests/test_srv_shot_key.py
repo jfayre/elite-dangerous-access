@@ -13,7 +13,7 @@ from test_ground_map import level, pose, turned
 from test_srv_drive import Clock
 from test_srv_route_key import _Router, _way
 
-GRID = SpaceObject(('part', 9), 'structure', 100.0, (0.0, 0.0, 1.0), model='generator')
+GRID = SpaceObject(('part', 9), 'structure', 100.0, (0.0, 0.0, 1.0), model='turret')
 
 
 def solid(x, z, half, y, owner):
@@ -81,6 +81,16 @@ class ShotKeyTests(unittest.TestCase):
 
     def test_nothing_in_the_way(self):
         self.assertEqual(self.press(self.worker(solids=SOLIDS[2:])), ['Clear shot'])
+
+    def test_a_generator_is_selected_only_from_near(self):
+        worker = self.worker(solids=SOLIDS[2:])
+        worker.track(replace(worker.objects[0], model='generator'))
+        worker.spoken.clear()
+        self.assertRegex(self.press(worker)[0], r'^Route to a clear shot, [56]0 meters$')
+        worker.spoken.clear()
+        x, z = self.follow(worker)
+        self.assertEqual([s for s in worker.spoken if s == 'Clear shot'], ['Clear shot'])
+        self.assertLessEqual(math.hypot(100 - x, z), 50.5)
 
     def test_no_place(self):
         yard = tuple(solid(100.0 + x, z, half, 20.0, 11) for x, z, half in (

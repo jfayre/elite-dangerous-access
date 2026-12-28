@@ -15,7 +15,7 @@ from ..i18n import pick, t
 from ..srv.bearing import level_bearing
 from ..srv.drive import Drive, Moment
 from ..srv.guide import Goal
-from ..srv.shot import Shot
+from ..srv.shot import ENOUGH, Shot
 from ..srv.speech import DriveState
 from ..srv.steer_sound import DriveCue
 from ..srv.terrain import STANDING_MS
@@ -32,6 +32,7 @@ TARGET_SETTLE_S = 0.5  # our own choice, shorter than the beacon's own line wait
 GRAVITY_AGAIN_S, MOST_GRAVITY_TRIES = 10.0, 6  # our own choice. The display hides the text now and then
 PANEL_AGAIN_S = 30.0  # our own choice of how long the place of a destination from the navigation panel holds
 LOG_EVERY_S = 1.0
+SELECTS_M = {'generator': 48.0, 'shield': 48.0}  # T took the generator of the training at 48 meters and never at 59 or more (28 December 2026)
 SHOT_EVERY_S = 0.4  # our own choice of how often to look whether the shot is clear on the way
 
 
@@ -231,29 +232,37 @@ class SrvDriveMixin:
         goal = self._srv_goal(moment, now) if compass is not None and compass.source in ('tracked', 'radar_target') else None
         if goal is None:
             return pick('표적 없음', 'No target')
-        if self._shot_is_clear(drive, moment, goal):
+        goal = replace(goal, shot=True, farthest_m=self._selects_from(compass))
+        if self._shot_at(drive, moment, goal).is_open(moment.view.x, moment.view.z):
             return pick('사격 가능', 'Clear shot')
         self._srv_route_for, self._srv_arrived, self._srv_shot_clear = goal.key, None, 0
-        drive.guide.switch_on(replace(goal, shot=True), moment.view, self._gravity_here(), now, solids=drive.solids)
+        drive.guide.switch_on(goal, moment.view, self._gravity_here(), now, solids=drive.solids)
         return None
 
+    def _selects_from(self, compass: Any) -> float:
+        """How near the SRV has to be for the game to select this thing."""
+        _key, found = self._picked(compass)
+        return SELECTS_M.get(getattr(found, 'model', None), 1000.0)
+
     @staticmethod
-    def _shot_is_clear(drive: Drive, moment: Moment, goal: Goal) -> bool:
+    def _shot_at(drive: Drive, moment: Moment, goal: Goal) -> Shot:
         view = moment.view
-        shot = Shot(view.field, Walls(drive.solids or (), view.to_grid), view.to_grid.point(goal.position))
-        return shot.is_open(view.x, view.z)
+        return Shot(view.field, Walls(drive.solids or (), view.to_grid), view.to_grid.point(goal.position), goal.farthest_m)
 
     def _shot_lines(self, drive: Drive, moment: Moment, goal: Goal, now: float) -> list[str]:
         """End the way as soon as the shot is clear, so that the beacon is on the target again."""
         if now - self._srv_shot_at < SHOT_EVERY_S or moment.view is None:
             return []
         self._srv_shot_at = now
-        self._srv_shot_clear = self._srv_shot_clear + 1 if self._shot_is_clear(drive, moment, goal) else 0
-        if self._srv_shot_clear < 2 and not drive.guide.is_there(moment.pose):
+        shot, view = self._shot_at(drive, moment, goal), moment.view
+        self._srv_shot_clear = self._srv_shot_clear + 1 if shot.is_open(view.x, view.z) else 0
+        clear = self._srv_shot_clear >= 2
+        if not clear and not drive.guide.is_there(moment.pose):
             return []
+        clear = clear or shot.share(view.x, view.z) >= ENOUGH
         drive.guide.switch_off()
         self._point_drive_beacon()
-        return [pick('사격 가능', 'Clear shot') if self._srv_shot_clear else pick('여기서는 사격할 수 없음', 'No clear shot from here')]
+        return [pick('사격 가능', 'Clear shot') if clear else pick('여기서는 사격할 수 없음', 'No clear shot from here')]
 
     def _route_lines(self, drive: Drive, moment: Moment, now: float) -> list[str]:
         compass = self._driver_reading(now)
@@ -271,7 +280,7 @@ class SrvDriveMixin:
             if was_on and not drive.guide.on:
                 said.append(pick('경로 끔', 'Route off'))
         if goal is not None and drive.guide.goal is not None and drive.guide.goal.shot:
-            goal = replace(goal, shot=True)
+            goal = replace(goal, shot=True, farthest_m=drive.guide.goal.farthest_m)
             said += self._shot_lines(drive, moment, goal, now)
         said += drive.guide.update(goal, moment.view, moment.pose, self._gravity_here(), now, drive.solids)
         if said or drive.guide.on:

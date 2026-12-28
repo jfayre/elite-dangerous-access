@@ -93,8 +93,21 @@ class ShotTests(unittest.TestCase):
         self.assertFalse(shot.is_open(0.0, 0.0))
         self.assertTrue(shot.is_open(110.0, 95.0))
 
-    def test_its_own_box_and_the_shield_around_it_are_not_in_the_way(self):
-        self.assertTrue(self.shot(solid((0.0, 10.0, 95.0), (8.0, 5.0, 7.0), owner=10)).is_open(110.0, 95.0))
+    def test_its_own_box_and_a_thin_cover_around_it_are_not_in_the_way(self):
+        self.assertTrue(self.shot(solid((0.0, 10.0, 95.0), (6.4, 4.2, 6.4), owner=10)).is_open(110.0, 95.0))
+
+    def test_a_shield_that_is_open_at_the_back(self):
+        """As in the training: it covers the generator on all sides but one, where the generator sticks out."""
+        shot = self.shot(solid((-2.0, 10.0, 95.0), (6.5, 5.0, 7.0), owner=10))
+        self.assertTrue(shot.is_open(110.0, 95.0))
+        self.assertFalse(shot.is_open(-110.0, 95.0))
+
+    def test_a_target_that_the_game_selects_only_from_near(self):
+        far, near = self.shot(), Shot(FLAT, walls(*SETTLEMENT), (0.0, 10.0, 95.0), 48.0)
+        self.assertTrue(far.is_open(110.0, 95.0))
+        self.assertFalse(near.is_open(110.0, 95.0))
+        way = find_way(near, (0.0, 0.0), 0.1)
+        self.assertTrue(way is None or math.dist(way.points[-1], (0.0, 95.0)) <= 49.0)
 
     def test_a_hill_is_in_the_way(self):
         ridge = Field(lambda x, z: 30.0 if 80 < x < 90 else 0.0, reach=400.0)

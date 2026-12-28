@@ -23,7 +23,7 @@ MOVED_M = 40.0  # a goal that has moved this far needs a new plan
 PLAN_AGAIN_S = 4.0
 LOOKS_AHEAD_M = 60.0  # a rock that turns up on the route within this needs a new plan
 BESIDE_M = 1.5  # the room the SRV needs to a side while it steers for a point
-THERE_M = 5.0
+THERE_M, PAST_M = 2.5, 1.0  # the end of the route is this near, or this little of it is left beside the SRV
 SLOW_S = 1.0  # without a result for this long, the driver hears that there is something going on
 
 
@@ -32,6 +32,7 @@ class Goal:
     key: tuple
     position: Vec3  # in the coordinates of the SRV's position
     shot: bool = False  # whether the way leads to a place with a clear shot at it, and not to the thing itself
+    farthest_m: float = 1000.0  # from where the game still selects it
 
 
 @dataclass(frozen=True)
@@ -104,7 +105,7 @@ class RouteGuide:
             self._field = view.field
             walls = Walls(solids, view.to_grid, (view.x, y, view.z)) if solids else None
             if goal.shot:
-                route = find_way(Shot(view.field, walls or Walls((), view.to_grid), (x, y, z)), (view.x, view.z), gravity_g, stop)
+                route = find_way(Shot(view.field, walls or Walls((), view.to_grid), (x, y, z), goal.farthest_m), (view.x, view.z), gravity_g, stop)
             else:
                 route = plan_route(view.field, (view.x, view.z), (x, z), gravity_g, stop, walls)
             if not stop.is_set():
@@ -159,7 +160,7 @@ class RouteGuide:
             if self._plan is None or self._follower is None:
                 return False
             x, _y, z = self._plan.turn.point(pose.position)
-            return math.dist((x, z), self._plan.route.points[-1]) <= THERE_M
+            return math.dist((x, z), self._plan.route.points[-1]) <= THERE_M or self._follower.left_m(x, z) <= PAST_M
 
     def _is_old(self, goal: Goal, pose: Pose) -> bool:
         if self._plan is None or self._follower is None:
