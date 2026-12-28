@@ -10,6 +10,7 @@ from ..enhanced_beacon.planet_guide import AROUND, AWAY, GATE
 from ..enhanced_beacon.speech import clean_beacon_destination_name
 from ..i18n import pick, t
 from ..ui import UIProvider
+from .constants import DRIVES_OR_FLIES
 
 # These times are our own choices.
 SETTLE_S = 1.0  # a shorter change, such as one missed reading of the scanner, is not spoken
@@ -155,7 +156,7 @@ class BeaconLineMixin:
         flags = getattr(self, '_cached_flight_flags', None) or {}
         if (
             beacon is None or not beacon.enabled or flags.get('docked') or flags.get('landed')
-            or not self._is_in_game_cockpit() or self._read_valid_state('context.vehicle') != 'ship'
+            or not self._is_in_game_cockpit() or self._read_valid_state('context.vehicle') not in DRIVES_OR_FLIES
         ):
             monitor.reset()
             return

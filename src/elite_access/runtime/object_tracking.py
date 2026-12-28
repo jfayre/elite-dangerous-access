@@ -13,6 +13,7 @@ from typing import Any
 
 from ..i18n import pick, t
 from ..object_list import BODIES, ObjectList, direction, distance_text, label, scanned_pilot
+from .constants import DRIVES_OR_FLIES, ship_is_landed
 
 FRESH_S = 2.5
 OWN_SIZE_M = 60.0  # our own choice: a hit this near to a ship, a chunk or a canister is that thing
@@ -99,8 +100,8 @@ class ObjectTrackingMixin:
         value = self._read_valid_state
         # After a switch to another window the last reading is old for a moment. The keys stay ours all the same.
         gate.configure(object_keys_active=bool(
-            self._is_in_game_cockpit() and value('context.vehicle') == 'ship' and value('navigation.gui_focus') in (None, 0)
-            and value('vehicle.docked') is not True and value('vehicle.landed') is not True
+            self._is_in_game_cockpit() and value('context.vehicle') in DRIVES_OR_FLIES and value('navigation.gui_focus') in (None, 0)
+            and value('vehicle.docked') is not True and not ship_is_landed(value)
             and (self._objects_around() is not None or getattr(self, '_last_surroundings', None) is not None)))
 
     def _handle_object_hotkey(self, topic: str) -> None:

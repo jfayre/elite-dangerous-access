@@ -23,6 +23,7 @@ from ..i18n import pick
 from ..scanner_attitude import SCANNER_FRESH_S, attitude_from_scanner
 from ..state_catalog import state_entry_value
 from ..ui import UIProvider
+from .constants import drives, ship_is_landed
 
 
 def in_hyperspace(worker: Any) -> bool:
@@ -358,7 +359,7 @@ class RadarCompassMixin:
         base['fsd_jump'] = _bool_state('flight.fsd_jump')
         base['glide_mode'] = _bool_state('flight.glide_mode')
         base['docked'] = _bool_state('vehicle.docked')
-        base['landed'] = _bool_state('vehicle.landed')
+        base['landed'], base['srv'] = ship_is_landed(read_val), drives(read_val)
         base['interdicted'] = _bool_state('warning.interdicted')
         base['cargo_scoop'] = _bool_state('controls.cargo_scoop')
         base['hardpoints'] = _bool_state('controls.hardpoints')
@@ -460,7 +461,7 @@ class RadarCompassMixin:
             fsd_jump=bool(flags.get('fsd_jump', False)),
             glide_mode=bool(flags.get('glide_mode', False)),
             docked=bool(flags.get('docked', False)),
-            landed=bool(flags.get('landed', False)),
+            landed=bool(flags.get('landed', False) or flags.get('srv', False)),  # the gun of an SRV has no tone yet
             interdicted=bool(flags.get('interdicted', False)),
             cargo_scoop=bool(flags.get('cargo_scoop', False)),
             hardpoints=bool(flags.get('hardpoints', False)),
@@ -533,7 +534,8 @@ class RadarCompassMixin:
                 combat_audio.update_hostiles(())
 
         eval_fn = getattr(self, '_evaluate_enhanced_beacon', None)
-        if not decision.is_combat and callable(eval_fn) and getattr(self, 'enhanced_router', None) is not None:
+        # The ways around planets and obstacles are for ships.
+        if not decision.is_combat and not flags.get('srv') and callable(eval_fn) and getattr(self, 'enhanced_router', None) is not None:
             try:
                 sol = eval_fn(
                     compass_snap=effective,

@@ -8,6 +8,7 @@ from ..docking_monitor import DockingAudioBeacon
 from ..horizon_beacon import HorizonAudioBeacon
 from ..i18n import pick
 from ..ui import UIProvider
+from .constants import DRIVES_OR_FLIES
 
 
 class DashboardTacticalSyncMixin:
@@ -374,7 +375,7 @@ class DashboardTacticalSyncMixin:
         want_cs_monitor = (
             in_game_now
             and isinstance(self.provider, UIProvider)
-            and vehicle_ctx == 'ship'
+            and vehicle_ctx in DRIVES_OR_FLIES
             and not docked_now
             and gui_focus in (None, 0)
             and not dash_open
@@ -448,7 +449,7 @@ class DashboardTacticalSyncMixin:
         want_radar_monitor = (
             in_game_now
             and isinstance(self.provider, UIProvider)
-            and vehicle_ctx == 'ship'
+            and vehicle_ctx in DRIVES_OR_FLIES
             and not docked_now
             and not ship_dead
             and gui_focus in (None, 0)
