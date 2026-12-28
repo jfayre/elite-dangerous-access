@@ -8,15 +8,16 @@ The greeting in the header is the only place that mentions a fine before its pag
 Universal Cartographics has a list of systems, and a page for each with its bodies. Data can only be sold 20 light years away from its
 system. The list marks the others with a drawing (``_tooClose``), and the page says it in a sentence (``warning``).
 
-Advanced Maintenance has eight icons. Its pages for limpets and for damaged or used up modules have not been recorded, so the buttons
-there keep what ``station_contact`` says about them.
+Advanced Maintenance has eight icons. Its page for damaged or used up modules has not been recorded, so the buttons there keep what
+``station_contact`` says about them. In the window for limpets, recorded on 2026-12-27, the focus stays on Confirm while left and right
+change the amount, so Confirm says the amount and the price.
 """
 from __future__ import annotations
 
 from typing import Any
 
 from elite_access.line_reader import split_lines
-from native.scaleform._i18n import _pick
+from native.scaleform._i18n import _pick, _t
 from native.scaleform.blocks import KINDS, page_lines, row_line
 from native.scaleform.cuts import spoken_part
 from native.scaleform.dom import _find_ancestor
@@ -84,6 +85,17 @@ def _open_page(focus: Focus, layout: dict) -> tuple[str, ...]:
     return (text,) if text else ()
 
 
+def _limpet_order(graph: Any, window: dict) -> tuple[str, ...]:
+    """'8 of 18' and '808 Cr' in the window for limpets. Empty while a part is missing."""
+    names = ('currentValueFieldContainer', 'maxvalueFieldContainer', 'labelFieldContainer')
+    parts = parts_by_name(graph, window, names)
+    amount, most, price = (text_below(graph, parts.get(name)) for name in names)
+    most = most.lstrip('/ ')
+    if not amount.isdigit() or not most.isdigit():
+        return ()
+    return (_t('{1} 중 {0}', '{} of {}', amount, most), *((price,) if price else ()))
+
+
 def contact_page(focus: Focus, reading: Reading) -> None:
     """An icon, Back or a button of the page. The arrows read the greeting, the page and the balance. Runs after station_contact."""
     graph, cache = focus.graph, focus.cache
@@ -114,6 +126,10 @@ def contact_page(focus: Focus, reading: Reading) -> None:
     elif focus.short_cls == 'SubLabelButton' and selectable is False:
         drawn = texts_by_name(graph, focus.node)
         reading.texts = tuple(drawn[field] for field in ('labelField', 'valueField') if field in drawn) or reading.texts
+    elif focus.short_cls == 'DataStoreButton' and focus.name != 'cancelButton':
+        window = _find_ancestor(focus.ancestors, classes=('ConfirmationDataDisplay',))
+        if window is not None:
+            reading.texts = (*reading.texts, *_limpet_order(graph, window[0]))
     kind = _short_class_name(layout[1])
     if selectable is False and kind != _MAINTENANCE:  # there the button says 'Complete' itself
         reading.enabled = False
