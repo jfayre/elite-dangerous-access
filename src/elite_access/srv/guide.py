@@ -13,7 +13,7 @@ from typing import Callable
 from ..i18n import pick, t
 from ..ground_map import GroundView, Pose, Turn, Vec3
 from .raised import Raised
-from .route import AIM_M, BODY_M, Point, Route, RouteFollower, plan_route
+from .route import AIM_M, Point, Route, RouteFollower, plan_route
 from .shot import Shot, find_way
 from .walls import Walls
 
@@ -35,6 +35,10 @@ class Goal:
     position: Vec3  # in the coordinates of the SRV's position
     shot: bool = False  # whether the way leads to a place with a clear shot at it, and not to the thing itself
     farthest_m: float = 1000.0  # from where the game still selects it
+
+    @property
+    def entity(self) -> int | None:
+        return self.key[1] if self.key[0] == 'part' else None
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,7 @@ class RouteGuide:
 
     def _forget(self) -> None:
         self._solids: tuple | None = None
+        self._unlooked = False  # whether these came after the last look along the route
         self._field: object = None
         self._stop: threading.Event | None = None  # of the planning that is under way
         self._result: tuple[threading.Event, _Plan] | None = None
@@ -108,7 +113,7 @@ class RouteGuide:
             field = Raised(getattr(view.field, 'field', view.field), walls) if walls is not None else view.field
             self._field = field
             if goal.shot:
-                route = find_way(Shot(field, walls or Walls((), view.to_grid), (x, y, z), goal.farthest_m), (view.x, view.z), gravity_g, stop)
+                route = find_way(Shot(field, walls or Walls((), view.to_grid), (x, y, z), goal.farthest_m, goal.entity), (view.x, view.z), gravity_g, stop)
             else:
                 route = plan_route(field, (view.x, view.z), (x, z), gravity_g, stop, walls)
             if not stop.is_set():
@@ -129,11 +134,12 @@ class RouteGuide:
             if not self.on:
                 return []
             said = self._take()
-            new, self._solids = solids is not None and solids is not self._solids, solids or self._solids
+            if solids is not None and solids is not self._solids:
+                self._solids, self._unlooked = solids, True
             if self._waits_since is not None and now - self._waits_since >= SLOW_S and self._stop is not None:
                 self._waits_since = None
                 said.append(pick('계획 중', 'Planning'))
-            if self.on and self._stop is None and goal is not None and view is not None and now - self._asked_at >= PLAN_AGAIN_S and (self._is_old(goal, pose) or new and self._is_blocked()):
+            if self.on and self._stop is None and goal is not None and view is not None and now - self._asked_at >= PLAN_AGAIN_S and (self._is_old(goal, pose) or self._is_blocked()):
                 self._start(goal, view, gravity_g, now)
             return said
 
@@ -151,9 +157,11 @@ class RouteGuide:
 
     def _is_blocked(self) -> bool:
         """Whether something that was not known at the last plan is on the route."""
-        if self._plan is None or self._follower is None or not self._solids:
+        if not self._unlooked or self._plan is None or self._follower is None or not self._solids:
             return False
-        is_free = _free_lines(self._field, Walls(self._solids, self._plan.turn))
+        self._unlooked = False
+        walls = Walls(self._solids, self._plan.turn)
+        is_free = _free_lines(Raised(getattr(self._field, 'field', self._field), walls), walls, leaves_m=0.0)  # these points are ahead of the SRV
         points = self._follower.coming(LOOKS_AHEAD_M)
         return any(not is_free(a, b) for a, b in zip(points, points[1:]))
 
@@ -180,14 +188,17 @@ class RouteGuide:
                 return None
             x, _y, z = self._plan.turn.point(pose.position)
             if self._follower.left_m(x, z) < AIM_M and not self._plan.goal.shot:
-                return None
+                end = self._plan.route.points[-1]
+                # A goal inside a building has a wall around it, so the way up to the end of the route counts.
+                if self._plan.is_free is None or self._plan.is_free((x, z), end) or math.dist((x, z), end) < THERE_M:
+                    return None
             to_x, to_z = self._follower.aim(x, z, self._plan.is_free)
             nose_x, _up, nose_z = self._plan.turn.direction(pose.nose)
             ahead, right = (to_x - x) * nose_x + (to_z - z) * nose_z, (to_x - x) * nose_z - (to_z - z) * nose_x
             return math.degrees(math.atan2(right, ahead)) if math.hypot(ahead, right) > 1e-3 else None
 
 
-def _free_lines(field: Raised, walls: Walls | None) -> Callable[[Point, Point], bool] | None:
+def _free_lines(field: Raised, walls: Walls | None, leaves_m: float = LEAVES_M) -> Callable[[Point, Point], bool] | None:
     """Whether the SRV can drive straight from one point to another without touching anything."""
     if walls is None:
         return None
@@ -199,7 +210,7 @@ def _free_lines(field: Raised, walls: Walls | None) -> Callable[[Point, Point], 
             here = tuple(p + (q - p) * n / steps for p, q in zip(a, b))
             y = field.height(*here)
             # Right at the start there may be a wall beside the SRV, which it is just leaving.
-            if y is None or (n * LOOK_STEP_M > LEAVES_M and walls.near((here[0], y + BODY_M, here[1]), BESIDE_M)):
+            if y is None or (n * LOOK_STEP_M >= leaves_m and walls.near((here[0], y, here[1]), BESIDE_M)):
                 return False
             if before is not None and field.has_step(before[0], here, before[1], y):
                 return False

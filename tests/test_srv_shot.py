@@ -39,9 +39,9 @@ class WallTests(unittest.TestCase):
                 one = walls(solid((0.0, 3.0, 50.0), (40.0, 3.0, 2.0), turn))
                 away = math.radians(turn)
                 along, across = (math.cos(away), math.sin(away)), (-math.sin(away), math.cos(away))
-                self.assertTrue(one.near((39 * along[0], 1.0, 50 + 39 * along[1]), 0.0))
-                self.assertFalse(one.near((41 * along[0], 1.0, 50 + 41 * along[1]), 0.0))
-                self.assertFalse(one.near((3 * across[0], 1.0, 50 + 3 * across[1]), 0.0))
+                self.assertTrue(one.near((39 * along[0], 0.0, 50 + 39 * along[1]), 0.0))
+                self.assertFalse(one.near((41 * along[0], 0.0, 50 + 41 * along[1]), 0.0))
+                self.assertFalse(one.near((3 * across[0], 0.0, 50 + 3 * across[1]), 0.0))
 
     def test_a_line_over_a_wall_and_one_into_it(self):
         one = walls(PLATFORM)
@@ -50,12 +50,24 @@ class WallTests(unittest.TestCase):
         self.assertFalse(one.cut((0.0, 1.0, 0.0), (0.0, 1.0, 59.0)))
 
 
+class BoxTests(unittest.TestCase):
+    def test_a_slab_is_rolled_over_and_a_beam_driven_under(self):
+        one = walls(solid((0.0, 0.1, 50.0), (20.0, 0.3, 20.0)), solid((60.0, 9.0, 50.0), (20.0, 2.0, 20.0)))
+        self.assertFalse(one.near((0.0, 0.0, 50.0), 2.8))
+        self.assertFalse(one.near((60.0, 0.0, 50.0), 2.8))
+
+    def test_a_small_target_beside_a_hall_is_not_the_hall(self):
+        one = walls(HALL := solid((0.0, 5.0, 100.0), (30.0, 5.0, 20.0), owner=3))
+        self.assertIsNone(one.of((0.0, 3.0, 79.5)))
+        self.assertIsNotNone(one.of((0.0, 3.0, 100.0), HALL.owner))
+
+
 class RouteTests(unittest.TestCase):
     def test_round_a_wall(self):
         one = walls(solid((0.0, 3.0, 60.0), (30.0, 3.0, 2.0)))
         route = plan_route(FLAT, (0.0, 0.0), (0.0, 120.0), 0.1, walls=one)
         self.assertTrue(route.complete)
-        self.assertFalse(any(one.near((x, 1.2, z), 1.5) for x, z in route.points))
+        self.assertFalse(any(one.near((x, 0.0, z), 1.5) for x, z in route.points))
         self.assertGreater(max(abs(x) for x, _z in route.points), 30.0)
 
     def test_out_of_the_corner_it_is_stuck_in(self):
@@ -72,7 +84,7 @@ class RouteTests(unittest.TestCase):
         one = walls(PLATFORM)
         route = plan_route(FLAT, (0.0, 0.0), (0.0, 100.0), 0.1, walls=one)
         self.assertTrue(route.complete)
-        self.assertFalse(one.near((route.points[-1][0], 1.2, route.points[-1][1]), 1.0))
+        self.assertFalse(one.near((route.points[-1][0], 0.0, route.points[-1][1]), 1.0))
 
     def test_the_aim_does_not_cut_a_corner(self):
         one = walls(solid((0.0, 3.0, 60.0), (30.0, 3.0, 2.0)))
@@ -80,7 +92,7 @@ class RouteTests(unittest.TestCase):
         follower = RouteFollower(route)
         for x, z in route.points:
             to_x, to_z = follower.aim(x, z, lambda a, b: not one.cut((a[0], 1.2, a[1]), (b[0], 1.2, b[1]), 1.0))
-            self.assertFalse(one.cut((x, 1.2, z), (to_x, 1.2, to_z)), (x, z))
+            self.assertFalse(one.cut((x, 0.0, z), (to_x, 1.2, to_z)), (x, z))
 
 
 class ShotTests(unittest.TestCase):
@@ -118,6 +130,22 @@ class ShotTests(unittest.TestCase):
         self.assertAlmostEqual(min(shot.own.half), 0.9)
         self.assertTrue(shot.is_open(0.0, 0.0))
 
+    def test_a_turret_beside_a_terminal_is_not_the_terminal(self):
+        link = solid((8.0, 11.0, 95.0), (1.0, 0.9, 1.0), owner=20)._replace(kind='datalink')
+        self.assertEqual(self.shot(link).own.owner, GENERATOR.owner)
+
+    def test_unknown_ground_is_no_clear_shot(self):
+        gap = Field(lambda x, z: None if 60 < x < 80 else 0.0, reach=400.0)
+        self.assertFalse(self.shot(field=gap).is_open(110.0, 95.0))
+        self.assertFalse(Shot(Field(lambda x, z: 0.0, reach=900.0), walls(*SETTLEMENT), (0.0, 10.0, 95.0)).is_open(500.0, 95.0))  # out of reach
+
+    def test_places_that_can_not_be_reached_do_not_end_the_search(self):
+        """The near side is an island behind a wall all around it."""
+        fence = [solid((x, 4.0, z), half, owner=12)._replace(kind='wall') for x, z, half in (
+            (90.0, 95.0, (1.0, 4.0, 60.0)), (170.0, 95.0, (1.0, 4.0, 60.0)), (130.0, 35.0, (40.0, 4.0, 1.0)), (130.0, 155.0, (40.0, 4.0, 1.0)))]
+        way = find_way(self.shot(*fence), (200.0, 95.0), 0.1)
+        self.assertIsNotNone(way)
+
     def test_a_hill_is_in_the_way(self):
         ridge = Field(lambda x, z: 30.0 if 80 < x < 90 else 0.0, reach=400.0)
         self.assertFalse(self.shot(field=ridge).is_open(110.0, 95.0))
@@ -126,7 +154,7 @@ class ShotTests(unittest.TestCase):
         shot = self.shot()
         way = find_way(shot, (0.0, 55.0), 0.1)
         self.assertTrue(shot.is_open(*way.points[-1]))
-        self.assertFalse(any(shot.walls.near((x, 1.2, z), 1.5) for x, z in way.points[3:]))
+        self.assertFalse(any(shot.walls.near((x, 0.0, z), 1.5) for x, z in way.points[3:]))
         self.assertLess(way.length_m, 200.0)
 
     def test_no_place_at_all(self):

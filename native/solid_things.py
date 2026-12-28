@@ -9,6 +9,7 @@ platform of 88 by 118 meters at the place where the SRV had hit its wall.
 """
 from __future__ import annotations
 
+from collections import Counter
 import math
 import struct
 from typing import Any, Collection, NamedTuple
@@ -25,6 +26,7 @@ KNOWN_SOLID_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
         'body_type': 0x5180B40, 'body_owner': 0x30, 'body_box': (0x40, 0x50), 'body_axes': 0x90,
     },
 }
+LARGEST_THING_M = 250.0  # our own choice: what is larger and no part of a settlement is the ground itself
 _AT_ONCE = 64  # bodies in one packet, so that one that is gone spoils only these
 
 
@@ -33,7 +35,8 @@ class Solid(NamedTuple):
     low: Vec3
     high: Vec3
     axes: tuple[Vec3, Vec3, Vec3] | None = None  # how the thing is turned
-    kind: str | None = None  # 'ramp' or 'platform' for what an SRV can drive on, and 'datalink' for a terminal
+    wrecked: bool = False  # it was shot, but its box is still there
+    kind: str | None = None  # 'ramp' or 'platform' for what an SRV can drive on, 'datalink' for a terminal, 'wall' for other parts of a settlement, or 'rock'
 
 
 def read_solids(session: Any, known: dict[str, Any], beside: set[int]) -> list[Solid] | None:
@@ -60,7 +63,12 @@ def read_solids(session: Any, known: dict[str, Any], beside: set[int]) -> list[S
     out: list[Solid] = []
     for i in range(0, len(links), _AT_ONCE):
         some = links[i:i + _AT_ONCE]
-        for body in packet(session, lambda some=some: _read_batch_chunked(session, [(b, size, slot, b, size) for b, slot in some])) or ():
+        read = packet(session, lambda some=some: _read_batch_chunked(session, [(b, size, slot, b, size) for b, slot in some]))
+        if read is None:  # one that is gone spoils only itself
+            read = [body for b, slot in some if (body := packet(session, lambda b=b, slot=slot: session.read(b, size, slot, b, size))) is not None]
+            if len(read) < len(some) / 2:
+                return None  # more than a few are missing, so the list from before is the better one
+        for body in read:
             low, high = struct.unpack_from('<3f', body, low_at), struct.unpack_from('<3f', body, high_at)
             if pointer(body) == session.module_base + known['body_type'] and _finite_vec3(low) and _finite_vec3(high):
                 axes = tuple(struct.unpack_from('<3f', body, axes_at + 0x10 * i) for i in range(3))
@@ -69,6 +77,11 @@ def read_solids(session: Any, known: dict[str, Any], beside: set[int]) -> list[S
 
 
 def without_ground(solids: list[Solid], own: int, largest_m: float, buildings: Collection[int] = ()) -> list[Solid]:
-    """All of them but the pilot's own vehicle and the ground, whose pieces are larger than ``largest_m``. ``buildings`` may be that large."""
-    ground = {s.owner for s in solids if math.dist(s.low, s.high) > largest_m} - set(buildings)
-    return [s for s in solids if s.owner and s.owner != own and s.owner not in ground]
+    """All of them but the pilot's own vehicle and the ground, whose pieces are larger than ``largest_m``. ``buildings`` may be that large.
+
+    In two copies every piece of the ground was at least 295 meters from corner to corner. All rocks belong to one thing, so one huge boulder
+    must not take the others with it."""
+    large, bodies = Counter(s.owner for s in solids if math.dist(s.low, s.high) > largest_m), Counter(s.owner for s in solids)
+    ground = {owner for owner, n in large.items() if 2 * n >= bodies[owner]} - set(buildings)
+    return [s for s in solids if s.owner and s.owner != own and s.owner not in ground
+            and (s.owner in buildings or math.dist(s.low, s.high) <= largest_m)]

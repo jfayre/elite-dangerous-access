@@ -64,6 +64,11 @@ class HotkeysMixin:
         name = name or pick('표적', 'target')
         return beacon_place_line(name[:1].upper() + name[1:], distance, compass.azimuth_deg, False)
 
+    def _resting_ground_line(self, effective) -> str | None:
+        """Where the flat ground is while the beacon to it rests, which it does on the last meters."""
+        line = getattr(self, '_ground_place_line', None)
+        return None if line is None or (effective is not None and effective.active) else line()
+
     def _handle_compass_angle_hotkey(self):
         if self._hotkey_out_of_game_blocked():
             return
@@ -144,7 +149,10 @@ class HotkeysMixin:
         )
         if drives(self._read_valid_state) and eff_source == 'location_pointer':
             text = self._driver_place_line(effective) or text
-        if display_snap is None and isinstance(self.provider, UIProvider) and self._read_valid_state('context.vehicle') == 'ship':  # without a destination there is a reading that says so
+        resting = self._resting_ground_line(effective)
+        if resting is not None:
+            text = resting
+        elif display_snap is None and isinstance(self.provider, UIProvider) and self._read_valid_state('context.vehicle') == 'ship':  # without a destination there is a reading that says so
             text = pick('나침반을 지금 읽을 수 없습니다', "The compass can't be read right now")
         if callable(getattr(self, '_note_turn_countdown_manual_read', None)):
             self._note_turn_countdown_manual_read()
@@ -305,6 +313,7 @@ class HotkeysMixin:
                 lock_key_hint=lock_hint,
                 precise=getattr(self.spatial_beacon, 'precise', False) is True,
             )
+            direction = self._resting_ground_line(effective) or direction
             if callable(getattr(self, '_note_turn_countdown_manual_read', None)):
                 self._note_turn_countdown_manual_read()
             if combat_mode_now:

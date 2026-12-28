@@ -4,23 +4,25 @@ The provider's thread reads the SRV several times a second and tells the beacon 
 """
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
+import math
 import threading
 import time
 from typing import Any, Callable
 
+from ..combat_audio import CROSSHAIR_LOCK_GAIN, CrosshairState, compute_lock_pan, lock_volume
 from ..destination import current_destination
 from ..flight_monitor import parse_normal_space_distance_km, parse_percent_value
 from ..i18n import pick, t
 from ..srv.bearing import level_bearing, turret_direction
 from ..srv.drive import Drive, Moment
 from ..srv.guide import Goal
-from ..srv.raised import Raised
 from ..srv.shot import ENOUGH, Shot
 from ..srv.speech import DriveState
 from ..srv.steer_sound import DriveCue
 from ..srv.terrain import STANDING_MS
-from ..srv.walls import Walls
+from ..srv.walls import DATALINK
+from ..vectors import dot
 from ..ui import UIProvider
 from .object_tracking import tracked_name
 
@@ -34,7 +36,20 @@ GRAVITY_AGAIN_S, MOST_GRAVITY_TRIES = 10.0, 6  # our own choice. The display hid
 PANEL_AGAIN_S = 30.0  # our own choice of how long the place of a destination from the navigation panel holds
 LOG_EVERY_S = 1.0
 SELECTS_M = {'generator': 48.0, 'shield': 48.0}  # T took the generator of the training at 48 meters and never at 59 or more (28 December 2026)
+# A gun that was locked on pointed 0.5 to 2.3 degrees beside the middle of its target, and one that was not 16 degrees or more.
+GUN_ON_DEG, GUN_OFF_DEG = 3.0, 4.5
+BLOCKED_S = 1.0  # our own choice of how long something has to be in the way before it is said
 SHOT_EVERY_S = 0.4  # our own choice of how often to look whether the shot is clear on the way
+
+
+@dataclass(frozen=True)
+class GunSight:
+    """What the gun of the SRV points at."""
+
+    key: tuple
+    on: bool  # it points at the target
+    blocked: bool  # but something stands in between
+    side_deg: float  # from the nose to the target
 
 
 class SrvDriveMixin:
@@ -56,8 +71,10 @@ class SrvDriveMixin:
     _srv_route_for: tuple | None = None  # what the route leads to, or what the pilot wanted no route to
     _srv_panel_goal: tuple[Goal, float] | None = None
     _srv_panel_asked = -1e9
+    _srv_aimed_at = -1e9
     _srv_aimed: Goal | None = None  # what the beacon was last on. In turret mode the scanner gives nothing, so this is kept
-    _srv_aim_point: tuple[Any, Any, float, Any] | None = None  # for which target, the point to aim at, half its size, and the walls it comes from
+    _srv_sight: GunSight | None = None
+    _srv_blocked: tuple[tuple, float, bool] | None = None  # the target behind something, since when, and whether it was said
     _srv_shot_at, _srv_shot_clear = -1e9, 0  # when it was last looked for, and how often in a row it was clear
 
     def _sync_srv_monitoring(self, *, vehicle_ctx: str | None, open_screen: bool) -> None:
@@ -79,8 +96,9 @@ class SrvDriveMixin:
             if self._srv_drive is not None:
                 self._srv_drive.close()
                 self._srv_panel_goal = self._srv_route_for = None
-                self._srv_drive = self._srv_arrived = self._srv_aimed = self._srv_aim_point = None
+                self._srv_drive = self._srv_arrived = self._srv_aimed = self._srv_blocked = None
                 self._cue_driver(None)
+                self._sound_gun(None)
 
     @staticmethod
     def _drive_aside(work: Callable[[], None]) -> None:
@@ -96,7 +114,7 @@ class SrvDriveMixin:
             if drive.over and drive.pose is not None and self._srv_drive is drive:
                 drive.close()
                 self._srv_panel_goal = self._srv_route_for = None
-                self._srv_drive, self._srv_arrived = Drive(self._drive_aside), None
+                self._srv_drive, self._srv_arrived, self._srv_aimed = Drive(self._drive_aside), None, None
         self._point_drive_beacon()
         return again
 
@@ -123,24 +141,89 @@ class SrvDriveMixin:
             if moment is not None and compass is not None:
                 on = self._srv_goal(moment, now) if compass.source in ('tracked', 'radar_target') else None
                 self._srv_aimed = on or (self._srv_aimed if self._turret_leads() else None)
+                self._srv_aimed_at = now
+            elif moment is not None and now - self._srv_aimed_at > BEACON_FRESH_S and not self._turret_leads():
+                self._srv_aimed = None  # let go of
             if self._turret_leads() and moment is not None:
                 self._cue_driver(None)
                 self.spatial_beacon.update_compass(self._turret_cue(drive, moment))
             else:
                 self._cue_driver(self._drive_cue(drive, now))
+            self._sound_gun(self._look_along_the_gun(drive, moment))
 
     def _turret_leads(self) -> bool:
         """Whether the pilot turns the turret and the beacon has something to aim it at. Safe on every thread."""
         return self._srv_aimed is not None and self._read_valid_state('controls.srv_turret') is True
 
     def _turret_cue(self, drive: Drive, moment: Moment) -> Any:
-        goal, view = self._srv_aimed, moment.view
-        key = goal.key, goal.position
-        if view is not None and (self._srv_aim_point is None or self._srv_aim_point[0] != key or self._srv_aim_point[3] is not drive.solids):
-            shot = Shot(view.field, Walls(drive.solids or (), view.to_grid), view.to_grid.point(goal.position))
-            self._srv_aim_point = key, view.to_grid.back(shot.aim), min(shot.own.half) if shot.own is not None else 1.0, drive.solids
-        _key, point, half, _solids = self._srv_aim_point or (None, goal.position, 1.0, None)
-        return turret_direction(moment.pose, point, half)
+        goal = self._srv_aimed
+        if goal is None or moment.view is None:
+            return None
+        shot = self._shot_at(drive, moment, goal)
+        return turret_direction(moment.pose, moment.view.to_grid.back(shot.aim), min(shot.own.half) if shot.own is not None else 1.0)
+
+    # --- the gun ----------------------------------------------------------------------------------------------
+
+    def _gun_target(self, moment: Moment) -> Goal | None:
+        """What the game has selected. In turret mode the scanner gives nothing, and what the beacon was on takes its place."""
+        objects = self._objects_around() or ()
+        key = self._game_target(objects)
+        found = next((o for o in objects if o.key == key), None) if key is not None else None
+        return _goal_of(found, moment) if found is not None else self._srv_aimed if self._turret_leads() else None
+
+    def _look_along_the_gun(self, drive: Drive, moment: Moment | None) -> GunSight | None:
+        """Safe on every thread."""
+        goal = self._gun_target(moment) if moment is not None and moment.view is not None and moment.pose.gun is not None else None
+        if goal is None:
+            return None
+        shot, to_grid = self._shot_at(drive, moment, goal), moment.view.to_grid
+        if shot.own is not None and shot.own.kind == DATALINK:
+            return None  # that is scanned and not shot, and the chime of the beacon says when
+        if shot.own is not None and shot.own.wrecked:
+            return None
+        gun, aim = to_grid.point(moment.pose.gun[0]), to_grid.direction(moment.pose.gun[1])
+        way = tuple(b - a for a, b in zip(gun, shot.aim))
+        far = math.hypot(*way)
+        if far < 1.0:
+            return None
+        off = math.degrees(math.acos(max(-1.0, min(1.0, dot(aim, way) / far))))
+        was = self._srv_sight
+        on = off <= (GUN_OFF_DEG if was is not None and was.on and was.key == goal.key else GUN_ON_DEG)
+        side = level_bearing(tuple(dot(axis, tuple(b - a for a, b in zip(moment.pose.position, goal.position)))
+                                   for axis in (moment.pose.right, moment.pose.nose, moment.pose.roof)), moment.pose)
+        return GunSight(goal.key, on, on and not shot.reaches(gun), side or 0.0)
+
+    def _sound_gun(self, sight: GunSight | None) -> None:
+        """The lock tone of the ship while the gun is on the target and nothing is in between."""
+        self._srv_sight = sight
+        audio, beacon = getattr(self, 'combat_audio', None), getattr(self, 'spatial_beacon', None)
+        flags = getattr(self, '_cached_flight_flags', None) or {}
+        strength = self._hit_strength() if sight is not None and sight.on else None
+        in_range = strength > 0.0 if strength is not None else not flags.get('weapons_out_of_range', False)
+        tone = None
+        if sight is not None and sight.on and not sight.blocked and in_range and not flags.get('hud_analysis_mode', False):
+            tone = CrosshairState(phase='lock', locked=True, pan=0.0 if self._turret_leads() else compute_lock_pan(sight.side_deg),
+                                  gain=CROSSHAIR_LOCK_GAIN * lock_volume(strength))
+        if audio is not None:
+            audio.update_crosshair(tone if audio.enabled else None)
+        settle = getattr(beacon, 'set_combat_state', None)
+        if callable(settle):
+            settle(yield_to_crosshair=tone is not None and audio is not None and bool(audio.enabled))
+
+    def _blocked_lines(self, now: float) -> list[tuple[str, int, str]]:
+        """Say once why there is no tone although the gun is locked on."""
+        sight = self._srv_sight
+        if sight is None or not sight.blocked:
+            if sight is None or sight.on:
+                self._srv_blocked = None
+            return []
+        if self._srv_blocked is None or self._srv_blocked[0] != sight.key:
+            self._srv_blocked = sight.key, now, False
+        _key, since, said = self._srv_blocked
+        if said or now - since < BLOCKED_S:
+            return []
+        self._srv_blocked = sight.key, since, True
+        return [(pick('사선이 막혀 있음', 'Wall in the way'), 60, 'srv:blocked')]
 
     def _drive_cue(self, drive: Drive, now: float) -> DriveCue | None:
         moment, compass = drive.moment(now), self._driver_reading(now)
@@ -186,9 +269,7 @@ class SrvDriveMixin:
             key, found = self._picked(compass)
             if key is None or found is None or found.unit_ruf is None:
                 return None
-            right, up, ahead = found.unit_ruf
-            # The direction is a little older than the pose, so while the SRV turns only the place is right.
-            return Goal(key, found.place or moment.pose.at((right, ahead, up), found.distance_m))
+            return _goal_of(found, moment)
         destination, _known = current_destination(self)
         key = ('panel', destination.name if destination is not None else '')
         last = self._srv_panel_goal
@@ -273,8 +354,7 @@ class SrvDriveMixin:
     @staticmethod
     def _shot_at(drive: Drive, moment: Moment, goal: Goal) -> Shot:
         view = moment.view
-        walls = Walls(drive.solids or (), view.to_grid)
-        return Shot(Raised(getattr(view.field, 'field', view.field), walls), walls, view.to_grid.point(goal.position), goal.farthest_m)
+        return Shot(*drive.surroundings(view), view.to_grid.point(goal.position), goal.farthest_m, goal.entity)
 
     def _shot_lines(self, drive: Drive, moment: Moment, goal: Goal, now: float) -> list[str]:
         """End the way as soon as the shot is clear, so that the beacon is on the target again."""
@@ -337,11 +417,11 @@ class SrvDriveMixin:
         if drive is None or self.engine is None:
             return
         moment = drive.moment(now)
-        said = drive.lines(self._gravity_here(), now)
+        said = drive.lines(self._gravity_here(), now, self._srv_aimed)
         if moment is None:
             drive.speech.pause()
         else:
-            said += self._gauge_lines(drive, moment, now) + self._arrival_lines(now) + self._target_lines(now)
+            said += self._gauge_lines(drive, moment, now) + self._arrival_lines(now) + self._target_lines(now) + self._blocked_lines(now)
             said += [(text, 55, 'srv:route') for text in self._route_lines(drive, moment, now)]
         for text, priority, key in said:
             self.deliver([self.engine.make_message(text, priority, key, scope='status')])
@@ -386,7 +466,9 @@ class SrvDriveMixin:
     def _without_srv_echo(self, kind: Any, event: dict[str, Any], messages: list) -> list:
         """The journal reports the hull too, in large steps. While the gauge is read, its line is enough."""
         drive = self._srv_drive
-        if kind != 'HullDamage' or event.get('PlayerPilot') is False or drive is None or not drive.speech.knows_hull:
+        gauge = self._srv_gauge_seen or self._srv_gauge
+        fresh = gauge is not None and time.monotonic() - gauge[1] <= GAUGE_FRESH_S  # it is not read behind a panel or another window
+        if kind != 'HullDamage' or event.get('PlayerPilot') is False or drive is None or not drive.speech.knows_hull or not fresh:
             return messages
         return [m for m in messages if m.key != 'ship:hull_damage']
 
@@ -435,7 +517,7 @@ class SrvDriveMixin:
         if self._srv_arrived is not None:
             if found.distance_m > LEFT_AGAIN_M:
                 self._srv_arrived = None
-        elif found.distance_m <= REACHED_M:
+        elif found.distance_m <= REACHED_M and not (self._srv_drive.guide.goal is not None and self._srv_drive.guide.goal.shot):
             self._srv_arrived = key
             self._srv_drive.guide.switch_off()
             name = tracked_name(self._as_the_pilot_knows_them((found,))[0])
@@ -443,3 +525,11 @@ class SrvDriveMixin:
             return [(t('{name} 도착', 'Reached {name}', name=name), 60, 'srv:reached')]
         self._point_drive_beacon()
         return []
+
+
+def _goal_of(found: Any, moment: Moment) -> Goal | None:
+    if found.unit_ruf is None:
+        return Goal(found.key, found.place) if found.place is not None else None
+    right, up, ahead = found.unit_ruf
+    # The direction is a little older than the pose, so while the SRV turns only the place is right.
+    return Goal(found.key, found.place or moment.pose.at((right, ahead, up), found.distance_m))

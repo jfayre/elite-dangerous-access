@@ -21,11 +21,13 @@ from typing import Any
 
 from elite_access.ground_map import Pose
 from elite_access.landing.square import Footing, LandingReading, Rock, Square
+from elite_access.srv.walls import real_half
 from elite_access.vectors import Vec3, dot
 from native.component_lists import Row, entries, packet
 from native.ground_reader import BUILD, KNOWN_GROUND_PLACES_BY_BUILD, GridReader, is_direction, read_stand
 from native.sensor_transforms import _finite_vec3
-from native.solid_things import KNOWN_SOLID_PLACES_BY_BUILD, read_solids, without_ground
+from native.settlement import read_part_entities
+from native.solid_things import KNOWN_SOLID_PLACES_BY_BUILD, LARGEST_THING_M, read_solids, without_ground
 
 KNOWN_LANDING_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
@@ -37,7 +39,6 @@ KNOWN_LANDING_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
 
 STILL_BELOW_M = 30.0  # our own choice: a square or a place farther from the ship than this is an old one
 ROCKS_EVERY_S = 2.0  # our own choice. New ones come into reach as the ship moves
-LARGEST_THING_M = 100.0  # our own choice: what has a larger body is the ground itself
 SMALLEST_SQUARE_M, LARGEST_SQUARE_M = 3.0, 200.0  # our own choice. It was 12 and 21 meters wide for two ships
 
 
@@ -59,13 +60,13 @@ class LandingReader(GridReader):
 
     @staticmethod
     def _rocks(session: Any, known: dict[str, Any], own: int) -> tuple[Rock, ...] | None:
-        """All solid things but the ship itself and the ground."""
+        """All solid things but the ship itself and the ground, with the buildings of a settlement. None when not all could be read."""
         solids = read_solids(session, known, {own})
-        if solids is None:
+        buildings = read_part_entities(session, BUILD) if solids is not None else None
+        if buildings is None:
             return None
-        found = {(s.low, s.high) for s in without_ground(solids, own, LARGEST_THING_M)}
-        return tuple(Rock(tuple((a + b) / 2.0 for a, b in zip(low, high)), sum(b - a for a, b in zip(low, high)) / 6.0) for low, high in found
-                     if all(b >= a for a, b in zip(low, high)))
+        found = {(s.low, s.high, s.axes) for s in without_ground(solids, own, LARGEST_THING_M, buildings) if all(b >= a for a, b in zip(s.low, s.high))}
+        return tuple(Rock(tuple((a + b) / 2.0 for a, b in zip(low, high)), _reach(low, high, axes)) for low, high, axes in found)
 
     def _reading(self, session: Any, known: dict[str, Any], own: int) -> LandingReading | None:
         grounds = entries(session, known['terrain'])
@@ -109,3 +110,9 @@ class LandingReader(GridReader):
 
 def _row_of(session: Any, place: tuple[int, int], owner: Row | None) -> Row | None:
     return next((row for row in entries(session, place) if row[0] == owner[0]), None) if owner is not None else None
+
+
+def _reach(low: Vec3, high: Vec3, axes: Any) -> float:
+    """How far a thing reaches from its middle at most. A rock is about as wide as long, but a wall is not."""
+    half = tuple((b - a) / 2.0 for a, b in zip(low, high))
+    return max(real_half(axes, half) if axes is not None else half)

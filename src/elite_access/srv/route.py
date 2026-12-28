@@ -22,12 +22,12 @@ CELL_M = 4.0
 COMFORT_DEG = 15.0  # at this slope a meter costs as much as two level ones
 HILLSIDE = 0.4  # how much of that comes from the hillside itself, whichever way it is crossed. Without it the way would zigzag
 BESIDE_AN_EDGE = 4.0
-BODY_M = 1.2  # the height above the ground at which a wall is in the way
 ROOM_M = 2.8  # from the middle of the SRV to a wall. It is about 4 meters wide
 LEAVE_M, LEAVING = 12.0, 20.0  # this near to the start the way may lead out of the room of a wall, at this price
 MOST_CELLS = 200_000
 CLOSE_ENOUGH_M = 20.0  # the mod says "Reached" from here on
 END_LOOKS_M = (12.0, 40.0)  # where the ground has to be missing before a place counts as its end
+NO_NEARER_M = 60.0  # near the goal, this much more way without coming nearer ends the search
 AIM_M = 25.0  # agreed with the owner
 NEARER_AIMS_M = (17.0, 11.0, 6.0, 3.0)  # where the straight line to the first one cuts a corner
 BACK_M, ON_M = 20.0, 80.0  # how far from the last place on the route the next one is looked for
@@ -52,7 +52,8 @@ def steepest_climb(gravity_g: float | None) -> float:
 
 
 class _Planner:
-    def __init__(self, field: Any, start: Point, goal: Point, gravity_g: float | None, walls: Walls | None = None) -> None:
+    def __init__(self, field: Any, start: Point, goal: Point, gravity_g: float | None, walls: Walls | None = None, most: float = math.inf) -> None:
+        self.most = most
         self.field, self.start, self.goal, self.walls = field, start, goal, walls
         self.cell_m = FINE_CELL_M if walls is not None and walls.boxes and math.dist(start, goal) <= FINE_WITHIN_M else CELL_M
         self.around = tuple((i, k, self.cell_m * far) for i, k, far in _AROUND)
@@ -78,7 +79,7 @@ class _Planner:
             return False
         if cell not in self.walled:
             (x, z), ground = self.place(cell), self.height(cell)
-            self.walled[cell] = ground is not None and self.walls.near((x, ground + BODY_M, z), ROOM_M)
+            self.walled[cell] = ground is not None and self.walls.near((x, ground, z), ROOM_M)
         return self.walled[cell]
 
     def is_narrow(self, cell: tuple[int, int]) -> bool:
@@ -86,7 +87,7 @@ class _Planner:
             return False
         if cell not in self.narrow:
             (x, z), ground = self.place(cell), self.height(cell)
-            self.narrow[cell] = ground is not None and self.walls.near((x, ground + BODY_M, z), WIDE_ROOM_M)
+            self.narrow[cell] = ground is not None and self.walls.near((x, ground, z), WIDE_ROOM_M)
         return self.narrow[cell]
 
     def close_enough(self, last: tuple[int, int]) -> float:
@@ -150,8 +151,11 @@ class _Planner:
         done: set[tuple[int, int]] = set()
         waiting = [(self.far(first), first)]
         nearest = first
+        near_since: float | None = None  # what the way cost when it came nearer the last time
         while waiting and len(done) < MOST_CELLS:
-            _guess, cell = heapq.heappop(waiting)
+            guess, cell = heapq.heappop(waiting)
+            if guess > self.most or (near_since is not None and guess > near_since + NO_NEARER_M):
+                break
             if cell in done:
                 continue
             done.add(cell)
@@ -161,6 +165,8 @@ class _Planner:
                 time.sleep(0.0005)
             if self.far(cell) < self.far(nearest):
                 nearest = cell
+                if known and self.far(cell) <= CLOSE_ENOUGH_M:
+                    near_since = guess
             if cell == last or self.far(cell) <= enough:
                 return self.route(came, cell, complete=True)
             if not known and self.far(cell) < self.far(first) and self.ground_ends(cell):
@@ -202,11 +208,12 @@ class _Planner:
 
 
 def plan_route(field: Any, start: Point, goal: Point, gravity_g: float | None, stop: threading.Event | None = None,
-               walls: Walls | None = None) -> Route | None:
-    """The cheapest way over known ground. None when there is none, or when it was stopped.
+               walls: Walls | None = None, most: float = math.inf) -> Route | None:
+    """The cheapest way over known ground. None when there is none, when it was stopped, or when it costs more than ``most``. A level meter
+    costs 1.
 
     This takes up to a few seconds, so it belongs on a thread of its own."""
-    return _Planner(field, start, goal, gravity_g, walls).find(stop)
+    return _Planner(field, start, goal, gravity_g, walls, most).find(stop)
 
 
 class RouteFollower:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from native.build_support import supported_features
@@ -25,7 +26,20 @@ from .constants import PRODUCT_RECOVERY, PRODUCT_STOPPED
 from .lifecycle import validate_product_command
 
 
+# When one of these breaks, everything else goes on. The mod would fall silent in flight otherwise.
+MAY_BREAK = ('_poll_srv_drive', '_poll_landing')
+
+
 class PollLoopMixin:
+    def _note_broken_part(self, name: str, exc: Exception) -> None:
+        """Write each fault into the log once."""
+        seen = self.__dict__.setdefault('_broken_parts', set())
+        frames = traceback.extract_tb(exc.__traceback__)
+        where = f'{Path(frames[-1].filename).name}:{frames[-1].lineno}' if frames else ''
+        if (name, where) not in seen:
+            seen.add((name, where))
+            self.record('system', 'part_failed', {'part': name, 'error': repr(exc)[:300], 'where': where})
+
     def _reset_session_runtime_state(
         self,
         *,
@@ -521,9 +535,15 @@ class PollLoopMixin:
         self._poll_escape_aligned()
         self._poll_post_jump_complete()
         self._poll_compass_angle_whisper()
-        for line in (getattr(self, name, None) for name in ('_poll_srv_drive', '_poll_landing', '_poll_tracking', '_poll_beacon_choice', '_poll_beacon_line', '_poll_assist_line', '_poll_drive_prompt')):
+        for name in ('_poll_srv_drive', '_poll_landing', '_poll_tracking', '_poll_beacon_choice', '_poll_beacon_line', '_poll_assist_line', '_poll_drive_prompt'):
+            line = getattr(self, name, None)
             if callable(line):
-                line()
+                try:
+                    line()
+                except Exception as exc:
+                    if name not in MAY_BREAK:
+                        raise
+                    self._note_broken_part(name, exc)
         if self.stop.is_set():
             self._drain_current_menu_records()
             return

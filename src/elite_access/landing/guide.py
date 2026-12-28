@@ -65,6 +65,7 @@ class _Found:
     square: Square
     searched_m: float
     others: bool  # whether places were left out that the pilot knows already
+    rocks: tuple[Rock, ...] = ()  # those the search knew
 
 
 def _meters(n: int) -> str:
@@ -121,6 +122,11 @@ class FlatGuide:
     @property
     def asking(self) -> bool:
         return self._asked_at is not None
+
+    @property
+    def asks_by_itself(self) -> bool:
+        """Whether the mod looks for another place because of rocks, and not the pilot."""
+        return self._asked_at is not None and self._for_rocks
 
     def ask(self, now: float) -> None:
         """Look for a place. Soon after the last answer it is another one."""
@@ -222,16 +228,18 @@ class FlatGuide:
         rocks = self._balls(view)
         skip = [(p[0], p[2]) for p in map(turn.point, (*self._offered, *self._refused))]
 
+        used = self._rocks or ()
+
         def search() -> None:
             try:
                 spot, far = find_flat(view.field, x, z, dx, dz, square, skip, rocks)
             except Exception:  # without an answer the key would stay silent for good
                 spot, far = None, 0.0
             if spot is None:
-                found = _Found(ticket, None, 0.0, None, square, far, bool(skip))
+                found = _Found(ticket, None, 0.0, None, square, far, bool(skip), used)
             else:
                 here = view.field.height(x, z)
-                found = _Found(ticket, turn.back((spot.x, spot.height, spot.z)), spot.slope_deg, None if here is None else spot.height - here, square, far, bool(skip))
+                found = _Found(ticket, turn.back((spot.x, spot.height, spot.z)), spot.slope_deg, None if here is None else spot.height - here, square, far, bool(skip), used)
             with self._lock:
                 if self._ticket is ticket:
                     self._found = found
@@ -271,7 +279,7 @@ class FlatGuide:
         self._forget_place()
         self._serial += 1
         self.place, self._judged, self._judged_rocks = Place(self._serial, found.position, found.slope_deg), found.square, None
-        self._judged_rocks = self._rocks_around()
+        self._judged_rocks = self._rocks_around(found.rocks)  # those that came during the search are still to be looked at
         self._offered.append(found.position)
         right_m, ahead_m = self._away(reading)
         far = math.hypot(right_m, ahead_m)
@@ -301,12 +309,14 @@ class FlatGuide:
                 return self._rest(pick('이 함선에는 너무 가파름, Left Alt N으로 다음 장소', 'Too steep there for this ship, Left Alt N for the next place'))
             if self._asked_at is None and not self._over and self._has_rocks(reading):
                 self._ask_again(now)
+            if self._for_rocks:  # the place is no good any more, and the answer with the next one comes in a moment
+                return said
             right_m, ahead_m = self._away(reading)
             far = math.hypot(right_m, ahead_m)
             if not self._is_near(far):
                 self._said, self._over, self._over_said, self._down = None, False, None, None
                 return []
-            if self._is_refused(reading, now):
+            if self._is_refused(reading, now) and far < OFF_M:  # beside the place it says nothing about the place
                 return self._rest(pick('여기는 착륙 불가, Left Alt N으로 다음 장소', 'Unsuitable here, Left Alt N for the next place'))
             self._over = far < (OFF_M if self._over else OVER_M)
             if self._over:
@@ -355,8 +365,8 @@ class FlatGuide:
             dx, dz = (x - from_x) / size, (z - from_z) / size
         return not is_clear(self._balls(view), x, z, dx, dz, self._square or USUAL_SQUARE, CLEAR_M / 2.0)  # less strict than the search, so that a place holds
 
-    def _rocks_around(self) -> frozenset[Rock]:
-        return frozenset(r for r in self._rocks or () if math.dist(r.middle, self.place.position) < ROCKS_AROUND_M)
+    def _rocks_around(self, rocks: tuple[Rock, ...] | None = None) -> frozenset[Rock]:
+        return frozenset(r for r in (self._rocks if rocks is None else rocks) or () if math.dist(r.middle, self.place.position) < ROCKS_AROUND_M)
 
     def _ask_again(self, now: float) -> None:
         """Look for another place, also right beside this one."""
@@ -369,7 +379,7 @@ class FlatGuide:
         square, judged, view = self._square, self._judged, self._ground.view()
         if square is None or judged is None or view is None or max(abs(square.width_m - judged.width_m), abs(square.length_m - judged.length_m)) < CHANGE_M:
             return False
-        self._judged = square
+        self._judged, self._judged_rocks = square, None  # the rocks have to be looked at again too
         x, _y, z = view.to_grid.point(self.place.position)
         dx, _dy, dz = view.to_grid.direction(reading.ahead)
         slope = slope_at(view.field, x, z, dx, dz, square)

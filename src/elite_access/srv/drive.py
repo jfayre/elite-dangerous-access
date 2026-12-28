@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import math
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 
 from ..i18n import pick, t
 from ..vectors import dot
 from ..ground_map import Grid, Ground, GroundView, Pose
+from .barrier import BarrierWatch, barrier_ahead, barrier_line, free_side
 from .guide import RouteGuide
 from .raised import Raised
 from .walls import Walls
@@ -23,6 +24,7 @@ IN_THE_AIR_M = 4.0  # the middle of the SRV is about 2.4 meters above the ground
 UNKNOWN_S = 3.0
 EDGE_AGAIN_S = 3.5
 NEW_EDGE_S = 1.0  # after this long without an edge, the next one is a new one
+BARRIER_PRIORITY, FAR_BARRIER_PRIORITY = 80, 55
 EDGE_PRIORITY, UNKNOWN_PRIORITY, KNOWN_PRIORITY = 100, 60, 50  # an edge is the only line here that may cut off another
 
 
@@ -57,7 +59,8 @@ class Drive:
         self.speech, self.guide = DriveSpeech(), RouteGuide(aside)
         self._moment: Moment | None = None
         self.slope_deg: float | None = None
-        self._raised: tuple[Raised, tuple, object] | None = None
+        self._surroundings: tuple[tuple | None, object, Raised, Walls] | None = None
+        self._watch = BarrierWatch()
         self.solids: tuple | None = None  # buildings, rocks and vehicles, as they were last read
         self._none_since: float | None = None
         self._fed_at = -math.inf
@@ -98,13 +101,20 @@ class Drive:
         self._moment = Moment(pose, now, view, in_the_air, slope is not None)
         return again
 
+    def surroundings(self, view: GroundView) -> tuple[Raised, Walls]:
+        """The ground with ramps and platforms on it, and everything that stands around. Safe on every thread."""
+        field, known = getattr(view.field, 'field', view.field), self._surroundings
+        if known is None or known[0] is not self.solids or known[1] is not view.to_grid or known[2].field is not field:
+            solids = self.solids
+            walls = Walls(solids or (), view.to_grid)
+            known = self._surroundings = solids, view.to_grid, Raised(field, walls), walls
+        return known[2], known[3]
+
     def _on_top(self, view: GroundView | None, pose: Pose) -> GroundView | None:
         """The view with ramps and platforms as ground, while the SRV is on one. From below they are walls."""
         if view is None or not self.solids:
             return view
-        if self._raised is None or self._raised[1] is not self.solids or self._raised[2] is not view.to_grid or self._raised[0].field is not view.field:
-            self._raised = Raised(view.field, Walls(self.solids, view.to_grid)), self.solids, view.to_grid
-        raised = self._raised[0]
+        raised, _walls = self.surroundings(view)
         return replace(view, field=raised) if raised.carries(view.x, view.to_grid.point(pose.position)[1], view.z) else view
 
     @property
@@ -117,14 +127,15 @@ class Drive:
         """Whether the pilot has left the SRV, or it was destroyed."""
         return self._none_since is not None and self._fed_at - self._none_since >= GONE_S
 
-    def lines(self, gravity_g: float | None, now: float) -> list[tuple[str, int, str]]:
-        """What is to be said now, as text, priority and key."""
+    def lines(self, gravity_g: float | None, now: float, goal: Any = None) -> list[tuple[str, int, str]]:
+        """What is to be said now, as text, priority and key. ``goal`` is where the beacon leads, whose own box is not in the way."""
         moment = self.moment(now)
         if moment is None:
             self._unknown_since = None
             return []
         rolls = abs(moment.pose.forward_ms) >= STANDING_MS
-        return (self._edge_lines(moment, gravity_g, now) if rolls else []) + self._ground_lines(moment, rolls, now)
+        said = self._edge_lines(moment, gravity_g, now) if rolls else []
+        return (said or (self._barrier_lines(moment, goal, gravity_g, now) if rolls else [])) + self._ground_lines(moment, rolls, now)
 
     def _edge_lines(self, moment: Moment, gravity_g: float | None, now: float) -> list[tuple[str, int, str]]:
         if self._edge[0] is not moment:
@@ -138,6 +149,18 @@ class Drive:
             return []
         self._edge_said = now
         return [(edge_line(edge), EDGE_PRIORITY, 'srv:edge')]
+
+    def _barrier_lines(self, moment: Moment, goal: Any, gravity_g: float | None, now: float) -> list[tuple[str, int, str]]:
+        view = moment.view
+        if view is None or moment.in_the_air or not self.solids:
+            return []
+        ground, walls = self.surroundings(view)
+        own = walls.of(view.to_grid.point(goal.position), goal.entity) if goal is not None else None
+        barrier = barrier_ahead(view, ground, walls, own)
+        if not self._watch.due(barrier, abs(moment.pose.forward_ms), self.guide.on, now):
+            return []
+        near = barrier.distance_m <= 50.0
+        return [(barrier_line(barrier, free_side(view, ground, walls, gravity_g) if near else None), BARRIER_PRIORITY if near else FAR_BARRIER_PRIORITY, 'srv:barrier')]
 
     def _ground_lines(self, moment: Moment, rolls: bool, now: float) -> list[tuple[str, int, str]]:
         if moment.in_the_air:
