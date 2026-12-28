@@ -34,6 +34,7 @@ from native.scaleform.hud._fast_root import (
 from native.scaleform.memory import (
     _cached_class_name,
     _display_node_with_name,
+    _read_dynamic_object_strings,
     _read_field_fast,
     _read_number_field,
     _read_reference_fast,
@@ -750,4 +751,9 @@ def _read_target_panel_summary(
     if mat_name:
         return mat_name, (ship_nm or type_nm), dist
     info_line = _read_first_line_text_ref(graph, tgt_sub, 'info', cache)
+    if info_line and ship_nm and info_line != ship_nm:
+        # The line is the name of a station or a pilot, or a phrase of the panel such as "Private".
+        told = _read_dynamic_object_strings(graph, tgt_sub, '_targetData', ('info',), cache, raw_text=True).get('info')
+        if isinstance(told, str) and told.startswith('$TARGET_PANEL_'):
+            info_line = None
     return (info_line or ship_nm or type_nm), (ship_nm or type_nm), dist

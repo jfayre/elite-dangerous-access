@@ -2302,6 +2302,18 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
         g = _FakeGraph(nodes, objs, {0x14: [nodes[0x15], nodes[0x16]]}, {0x15: 'Lepidolite (10%)', 0x16: 'Praseodymium (12%)'}, refs_map=refs)
         self.assertEqual(_read_target_panel_summary(g, objs[0x01], None)[0], 'Mining Fragment, Praseodymium 12%, Lepidolite 10%')
 
+        # The info line of a station or a ship is its name. "Private" at a settlement is a phrase of the panel, and the name is above it.
+        del refs[0x110, 'infoContainerMaterial']
+        for info, token, ship, want in (
+            ('Private', '$TARGET_PANEL_private;', 'Settlement Power Grid', 'Settlement Power Grid'),
+            ('Fuzong Base', 'Fuzong Base', 'Orbis Starport', 'Fuzong Base'),
+            ('Private', '$TARGET_PANEL_private;', None, 'Private'),
+        ):
+            objs[0x13]['text'], objs[0x12]['text'], objs[0x10]['values'] = info, ship, {'_targetData': {'info': token}}
+            g = _FakeGraph(nodes, objs, {}, {}, refs_map=refs)
+            with self.subTest(info=info, ship=ship):
+                self.assertEqual(_read_target_panel_summary(g, objs[0x01], None)[0], want)
+
     def test_supercruise_eta_in_format_hud_telemetry_and_notification_queue_visibility_gate(self):
         from native.scaleform.models import HudTelemetrySnapshot
         from native.scaleform.hud.telemetry_format import format_hud_telemetry
@@ -3147,6 +3159,7 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
                  patch('native.scaleform.hud.telemetry._read_text_ref', side_effect=lambda _g, obj, fld, _c: texts.get((obj['as3'], fld))), \
                  patch('native.scaleform.hud.telemetry._read_field_fast', side_effect=lambda _g, obj, fld, _k, _c: fields.get((obj['as3'], fld))), \
                  patch('native.scaleform.hud.telemetry._read_number_field', return_value=None), \
+                 patch('native.scaleform.hud.telemetry._read_dynamic_object_strings', return_value={'info': info_raw}), \
                  patch('native.scaleform.hud.telemetry._finish_packet', return_value={'validated': True, 'identity_and_file_verified_at_end': True}):
                 snap = read_hud_telemetry(_FakeSession(), game=_FakeSession.game, topic=topic)
             return snap, touched

@@ -628,7 +628,7 @@ def _read_dynamic_object_strings(
                 if scalars and isinstance(v, (bool, int)) or objects and isinstance(v, dict):
                     out[k] = v
                 elif not scalars and not objects and isinstance(v, str):
-                    tok = _clean_text_token(v)
+                    tok = v if raw_text else _clean_text_token(v)
                     if tok:
                         out[k] = tok
             return out
