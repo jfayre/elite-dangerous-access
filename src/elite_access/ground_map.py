@@ -15,6 +15,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 import math
+from typing import Callable, Iterable
 
 from .vectors import Vec3, dot
 
@@ -47,6 +48,11 @@ class Turn:
 
     def direction(self, v: Vec3) -> Vec3:
         return tuple(dot(row, v) for row in self.rows)
+
+    def back(self, p: Vec3) -> Vec3:
+        """From the coordinates of the grids to those of the pose."""
+        away = [a - s for a, s in zip(p, self.shift)]
+        return tuple(sum(row[i] * a for row, a in zip(self.rows, away)) for i in range(3))
 
 
 @dataclass(frozen=True)
@@ -178,6 +184,7 @@ class Ground:
 
     def __init__(self, cell_m: float = CELL_M, reach_m: float = REACH_M) -> None:
         self._spacing = cell_m, reach_m
+        self._working = False
         self.forget()
 
     def forget(self) -> None:
@@ -219,10 +226,21 @@ class Ground:
         if into is not None:
             self._held.append((into, grid, self._quiet))
 
-    @property
-    def waiting(self) -> bool:
-        """Whether there is something for ``work`` to do."""
-        return bool(self._due)
+    def take(self, pose: Pose, grids: Iterable[Grid], aside: Callable[[Callable[[], None]], None]) -> bool:
+        """Take in one reading, and let ``aside`` run the slow part. True when the grids have to be read again."""
+        again = self.feed_pose(pose)
+        for grid in grids:
+            self.feed_grid(grid)
+        if self._due and not self._working:
+            self._working = True
+            aside(self._work_once)
+        return again
+
+    def _work_once(self) -> None:
+        try:
+            self.work()
+        finally:
+            self._working = False
 
     def work(self) -> None:
         """Add the grids that wait to the ground. This takes some milliseconds for each and may run on a thread of its own."""
