@@ -1,13 +1,12 @@
 """The sounds of the beacon in the SRV: which one plays when, their note, and the choir."""
 import io
-import math
 import struct
 import types
 import unittest
 import wave
 
 from elite_access.beacon_ticks import Tick, TickVoices, _RECIPES, synth_tick_wavs
-from elite_access.srv.steer_sound import CHOIR_GAIN, CHOIR_RATIOS, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones
+from elite_access.srv.steer_sound import CHOIR_RATIOS, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones
 
 
 def cue(azimuth, **more):
@@ -90,6 +89,11 @@ class ChoirTests(unittest.TestCase):
             self.assertGreaterEqual(min(voice), 0.0)
             self.assertGreater(max(voice) - min(voice), max(voice) / 2)
 
+    def test_the_levels_are_those_of_the_page(self):
+        """Worked out with the script of choir1 in beacon-playground.html, at two seconds."""
+        for got, want in zip(choir_levels(2.0), (0.03297, 0.17564, 0.16410, 0.04834, 0.05241, 0.06277, 0.03036)):
+            self.assertAlmostEqual(got, want, places=5)
+
 
 class _Value:
     def __init__(self):
@@ -134,20 +138,27 @@ def waves_in(data):
     return sum(1 for a, b in zip(numbers, (*numbers[1:], numbers[0])) if a <= 0 < b)
 
 
+def sources_and_voices(made):
+    """The sources, and what is heard. Of several sounds on one source Synthizer 0.12.6 plays only the last (measured on 27 December 2026)."""
+    sources = [m for m in made if m.generators]
+    return sources, [source.generators[-1] for source in sources]
+
+
 class VoicesTests(unittest.TestCase):
     def test_a_voice_for_each_ratio_follows_note_and_place(self):
         made = []
         voices = ChoirVoices(synth(made), object())
         levels = tuple(0.1 * (i + 1) for i in range(len(CHOIR_RATIOS)))
         voices.update((1.0, 2.0, 0.0), levels, 2.0, 0.5)
-        source = next(m for m in made if m.generators)
-        self.assertEqual(source.position.value, (1.0, 2.0, 0.0))
-        for voice, ratio in zip(source.generators, CHOIR_RATIOS):
+        sources, sung = sources_and_voices(made)
+        self.assertEqual({source.position.value for source in sources}, {(1.0, 2.0, 0.0)})
+        self.assertEqual(len(sung), len(CHOIR_RATIOS))
+        for voice, ratio in zip(sung, CHOIR_RATIOS):
             self.assertAlmostEqual(voice.pitch_bend.value * waves_in(voice.buffer.value.data), 311.1 * 2.0 * ratio, places=6)
-        self.assertAlmostEqual(source.generators[3].gain.value / source.generators[0].gain.value, 4.0)
-        self.assertTrue(all(g.looping.value for g in source.generators))
+        self.assertAlmostEqual(sung[3].gain.value / sung[0].gain.value, 4.0)
+        self.assertTrue(all(g.looping.value for g in sung))
         voices.update((1.0, 2.0, 0.0), levels, 2.0, 0.0)
-        self.assertTrue(all(g.gain.value == 0.0 for g in source.generators))
+        self.assertTrue(all(g.gain.value == 0.0 for g in sung))
         voices.close()
         self.assertTrue(all(m.freed for m in made))
 
@@ -155,8 +166,7 @@ class VoicesTests(unittest.TestCase):
         """The output of the mod takes a pitch of 2 at most, and says no to anything above."""
         made = []
         ChoirVoices(synth(made), object()).update((0, 1, 0), choir_levels(0), 2 ** (16.8 / 12), 1.0)
-        source = next(m for m in made if m.generators)
-        self.assertLessEqual(max(g.pitch_bend.value for g in source.generators), 2.0)
+        self.assertLessEqual(max(g.pitch_bend.value for g in sources_and_voices(made)[1]), 2.0)
         ticks = TickVoices(synth(made), object(), {name: tuple(name.encode() for _ in range(8)) for name in synth_tick_wavs()})
         for semis in (16.8, 12.0, 0.0, -16.8):
             ticks.play(Tick('level', 0.3), pitch=2 ** (semis / 12))
@@ -189,21 +199,6 @@ class VoicesTests(unittest.TestCase):
         ticks.play(Tick('level', 0.1), pitch=1.0)
         ticks.play(Tick('level', 0.2), pitch=0.5)
         self.assertIs(made[-1].buffer.value, made[-2].buffer.value)
-
-
-class LoudEnoughTests(unittest.TestCase):
-    """On the first drives the noise of the game covered the choir. The ticks were heard."""
-
-    def test_the_choir_is_about_as_loud_as_the_ticks_and_does_not_distort(self):
-        strengths, highest = [], 0.0
-        for second in range(0, 600, 3):
-            levels = [CHOIR_GAIN * level for level in choir_levels(second)]
-            strengths.append(math.sqrt(sum(level * level / 2 for level in levels)))
-            for i in range(400):
-                t = second + i / 9001.0
-                highest = max(highest, abs(sum(level * math.sin(2 * math.pi * 311.1 * ratio * t) for level, ratio in zip(levels, CHOIR_RATIOS))))
-        self.assertGreater(min(strengths), 0.15)  # the ticks have about 0.25 in their loudest moment
-        self.assertLess(highest, 1.0)
 
 
 if __name__ == '__main__':

@@ -20,11 +20,9 @@ LEVEL_SLOPE_DEG = 3.0  # our own choice of what counts as level
 FULL_SLOPE_DEG, FULL_SEMITONES = 30.0, 12.0  # approved by ear
 MOST_SEMITONES = 1.4 * FULL_SEMITONES
 CHOIR_HZ = 311.1
-# The owner approved 0.14 on the sound page, where only a soft hum played under it. In the game the engine, the wind and the wheels covered
-# it completely on the first drive (27 December 2026), and four times as much was still too quiet. Now it is about as strong as the ticks,
-# which is as loud as it can get without distortion. Our own choice, to be corrected by ear.
-CHOIR_GAIN = 0.7
-LEAST_VOICE, LEAST_WHOLE = 0.45, 0.75  # how far a voice and all of them together sink. On the page they went down to 0 and 0.35
+# Approved by ear on the sound page is half of this, with a soft hum under it. The game is louder than that hum. The first drives say nothing
+# about it, because only the faintest voice came out then.
+CHOIR_GAIN = 2 * 0.35 * 0.4
 CHOIR_RATIOS = (0.5, 1.0, 1.005, 0.995, 2.0, 2.009, 3.0)
 _AMOUNTS = ((0.25, 4), (0.4, 0), (0.4, 1), (0.4, 2), (0.2, 3), (0.2, 5), (0.06, 6))  # how loud each voice gets, and which sway it follows
 # Each voice is a loop of one second with whole waves, so that the end meets the start. The loops are 1.5 times too high, because the
@@ -91,53 +89,52 @@ def _sway(t: float, k: int) -> float:
 
 def choir_levels(now: float) -> tuple[float, ...]:
     """How loud each voice of the choir is, one for each of ``CHOIR_RATIOS``."""
-    whole = LEAST_WHOLE + (1.0 - LEAST_WHOLE) * _sway(now, 7)
-    return tuple(amount * (LEAST_VOICE + (1.0 - LEAST_VOICE) * _sway(now, k)) * whole for amount, k in _AMOUNTS)
+    whole = 0.35 + 0.65 * _sway(now, 7)
+    return tuple(amount * _sway(now, k) * whole for amount, k in _AMOUNTS)
 
 
 class ChoirVoices:
-    """The choir as one looping sine for each voice, on a 3D source of its own. Nothing is made before it sounds."""
+    """The choir as one looping sine for each voice. Nothing is made before it sounds.
+
+    Each voice has a 3D source of its own, because Synthizer plays only the last of several sounds on one source."""
 
     def __init__(self, sy: Any, ctx: Any) -> None:
         self._sy, self._ctx = sy, ctx
-        self._source: Any = None
-        self._buffers: list[Any] = []
-        self._voices: list[Any] = []
+        self._voices: list[tuple[Any, Any, Any]] = []  # source, generator and buffer
         self._silent = True
 
     def _make(self) -> None:
-        self._source = self._sy.Source3D(self._ctx, self._sy.PannerStrategy.HRTF)
         for hz in _LOOPS_HZ:
             wave = [math.sin(2.0 * math.pi * hz * i / SAMPLE_RATE) for i in range(SAMPLE_RATE)]
-            self._buffers.append(self._sy.Buffer.from_encoded_data(_encode_wav_mono(wave, peak_target=_WAV_PEAK)))
+            source = self._sy.Source3D(self._ctx, self._sy.PannerStrategy.HRTF)
             voice = self._sy.BufferGenerator(self._ctx)
-            self._voices.append(voice)
+            buffer = self._sy.Buffer.from_encoded_data(_encode_wav_mono(wave, peak_target=_WAV_PEAK))
+            self._voices.append((source, voice, buffer))
             voice.gain.value = 0.0
-            voice.buffer.value = self._buffers[-1]
+            voice.buffer.value = buffer
             voice.looping.value = True
-            self._source.add_generator(voice)
+            source.add_generator(voice)
 
     def update(self, position: tuple[float, float, float], levels: tuple[float, ...], pitch: float, gain: float) -> None:
         if gain <= 0.0 and self._silent:
             return
-        if self._source is None:
+        if not self._voices:
             self._make()
         self._silent = gain <= 0.0
-        self._source.position.value = position
-        for voice, ratio, hz, level in zip(self._voices, CHOIR_RATIOS, _LOOPS_HZ, levels):
+        for (source, voice, _buffer), ratio, hz, level in zip(self._voices, CHOIR_RATIOS, _LOOPS_HZ, levels):
+            source.position.value = position
             voice.pitch_bend.value = ratio * pitch * CHOIR_HZ / hz
             voice.gain.value = level * max(0.0, gain) / _WAV_PEAK
 
     def close(self) -> None:
-        for voice in self._voices:
+        for source, voice, buffer in self._voices:
             try:
-                self._source.remove_generator(voice)
+                source.remove_generator(voice)
             except Exception:
                 pass
-        for thing in (*self._voices, *self._buffers, self._source):
-            try:
-                if thing is not None:
+            for thing in (voice, buffer, source):
+                try:
                     thing.dec_ref()
-            except Exception:
-                pass
-        self._voices, self._buffers, self._source, self._silent = [], [], None, True
+                except Exception:
+                    pass
+        self._voices, self._silent = [], True

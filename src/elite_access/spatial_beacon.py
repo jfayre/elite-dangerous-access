@@ -726,8 +726,7 @@ class SpatialCompassBeacon:
         self._move_locked((math.sin(side), math.cos(side), 0.0), 0.42)
         note = semitones(cue.slope_deg)
         gain, pitch = (1.0, 1.0) if self._steer.zone == 'behind' else (loudness(note), 2.0 ** (note / 12.0))
-        # High notes are not made softer here, because on a climb the engine is loud, and low ones can't get louder without distortion.
-        self._fade_choir_locked(1.0 if heard and cue.moving and self._steer.zone == 'tone' else 0.0, pitch)
+        self._fade_choir_locked(loudness(note) if heard and cue.moving and self._steer.zone == 'tone' else 0.0, pitch)
         return tuple(c * self._radius for c in self._cur_vec), tick, gain, pitch
 
     def _fade_choir_locked(self, wanted: float, pitch: float) -> None:
