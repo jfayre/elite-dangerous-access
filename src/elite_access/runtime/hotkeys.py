@@ -836,7 +836,11 @@ class HotkeysMixin:
             self._handle_compass_beacon_toggle()
             return
         if topic == 'flat_ground':
-            self._handle_flat_ground_hotkey()
+            if self._read_valid_state('context.vehicle') == 'srv':
+                if not self._hotkey_out_of_game_blocked():
+                    self._handle_srv_shot_hotkey()
+            else:
+                self._handle_flat_ground_hotkey()
             return
         if topic == 'beacon_switch':
             self._handle_beacon_switch_hotkey()

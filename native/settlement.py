@@ -111,7 +111,7 @@ def _with_boxes(session: Any, known: dict[str, Any], parts: list[Part], before: 
 def _boxes(session: Any, known: dict[str, Any], wanted: set[int]) -> dict[int, tuple[Vec3, Vec3]]:
     """The box around all bodies of each of these things."""
     out: dict[int, tuple[Vec3, Vec3]] = {}
-    for owner, low, high in read_solids(session, known, wanted) or ():
+    for owner, low, high, _axes in read_solids(session, known, wanted) or ():
         if owner in wanted:
             old = out.get(owner, (low, high))
             out[owner] = tuple(map(min, old[0], low)), tuple(map(max, old[1], high))

@@ -87,7 +87,7 @@ class LandingKeyTests(unittest.TestCase):
     def test_why_it_can_not_work(self):
         for states, text in (({'position.altitude': 900.0}, 'Too high, go below 500 meters'), ({'vehicle.landed': True}, 'Currently landed.'),
                              ({'flight.supercruise': True}, 'Not over open ground'), ({'position.altitude': None}, 'Not over open ground'),
-                             ({'context.vehicle': 'srv'}, 'Only in the ship')):
+                             ({'context.vehicle': 'on_foot'}, 'Only in the ship')):
             lander = self.lander(**states)
             lander._handle_hud_hotkey('flat_ground')
             self.assertEqual(lander.spoken[-1:], [text])

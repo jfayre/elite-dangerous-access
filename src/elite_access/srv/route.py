@@ -1,6 +1,7 @@
-"""A way over the ground that keeps off edges and steep climbs, and following it.
+"""A way over the ground that keeps off edges, steep climbs, buildings and rocks, and following it.
 
-The planner knows nothing of rocks and buildings. All numbers here are our own choices.
+Rocks are known only up to a few hundred meters away, so a long way is planned again when new ones turn up on it. All numbers here are our
+own choices.
 """
 from __future__ import annotations
 
@@ -9,9 +10,11 @@ import heapq
 import math
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 from .terrain import EDGE_DEG, edges, fall_that_hurts
+
+from .walls import Walls
 
 Point = tuple[float, float]  # x and z in the coordinates of the ground
 
@@ -19,10 +22,14 @@ CELL_M = 4.0
 COMFORT_DEG = 15.0  # at this slope a meter costs as much as two level ones
 HILLSIDE = 0.4  # how much of that comes from the hillside itself, whichever way it is crossed. Without it the way would zigzag
 BESIDE_AN_EDGE = 4.0
+BODY_M = 1.2  # the height above the ground at which a wall is in the way
+ROOM_M = 2.8  # from the middle of the SRV to a wall. It is about 4 meters wide
+LEAVE_M, LEAVING = 12.0, 20.0  # this near to the start the way may lead out of the room of a wall, at this price
 MOST_CELLS = 200_000
 CLOSE_ENOUGH_M = 20.0  # the mod says "Reached" from here on
 END_LOOKS_M = (12.0, 40.0)  # where the ground has to be missing before a place counts as its end
 AIM_M = 25.0  # agreed with the owner
+NEARER_AIMS_M = (17.0, 11.0, 6.0)  # where the straight line to the first one cuts a corner
 BACK_M, ON_M = 20.0, 80.0  # how far from the last place on the route the next one is looked for
 LEAST_CLIMB_DEG, MOST_CLIMB_DEG = 25.0, 55.0  # the owner climbed 53 degrees at 0.10 G without slowing down. Nobody has tried it at 1 G
 _AROUND = tuple((i, k, CELL_M * math.hypot(i, k)) for i in (-1, 0, 1) for k in (-1, 0, 1) if i or k)
@@ -43,8 +50,9 @@ def steepest_climb(gravity_g: float | None) -> float:
 
 
 class _Planner:
-    def __init__(self, field: Any, start: Point, goal: Point, gravity_g: float | None) -> None:
-        self.field, self.start, self.goal = field, start, goal
+    def __init__(self, field: Any, start: Point, goal: Point, gravity_g: float | None, walls: Walls | None = None) -> None:
+        self.field, self.start, self.goal, self.walls = field, start, goal, walls
+        self.walled: dict[tuple[int, int], bool] = {}
         self.up, self.down = math.tan(math.radians(steepest_climb(gravity_g))), math.tan(math.radians(EDGE_DEG))
         self.hurts = fall_that_hurts(gravity_g)
         self.heights: dict[tuple[int, int], float | None] = {}
@@ -58,6 +66,25 @@ class _Planner:
         if cell not in self.heights:
             self.heights[cell] = self.field.height(*self.place(cell))
         return self.heights[cell]
+
+    def in_a_wall(self, cell: tuple[int, int]) -> bool:
+        if self.walls is None:
+            return False
+        if cell not in self.walled:
+            (x, z), ground = self.place(cell), self.height(cell)
+            self.walled[cell] = ground is not None and self.walls.near((x, ground + BODY_M, z), ROOM_M)
+        return self.walled[cell]
+
+    def close_enough(self, last: tuple[int, int]) -> float:
+        """How near to the goal the way has to end. That is not 0 when the goal is inside a building."""
+        if not self.in_a_wall(last):
+            return 0.0
+        for far in range(1, 40):
+            ring = [(last[0] + i, last[1] + k) for i in range(-far, far + 1) for k in (range(-far, far + 1) if abs(i) == far else (-far, far))]
+            free = [math.dist(self.place(c), self.goal) for c in ring if self.height(c) is not None and not self.in_a_wall(c)]
+            if free:
+                return min(free) + CELL_M
+        return 0.0
 
     def tilt(self, cell: tuple[int, int]) -> float:
         """How steep the hillside is in its steepest direction, as rise over length."""
@@ -104,6 +131,7 @@ class _Planner:
             return None
         last = tuple(round((g - s) / CELL_M) for g, s in zip(self.goal, self.start))
         known = self.height(last) is not None
+        enough = self.close_enough(last) if known else 0.0
         cost, came = {first: 0.0}, {first: first}
         done: set[tuple[int, int]] = set()
         waiting = [(self.far(first), first)]
@@ -119,7 +147,7 @@ class _Planner:
                 time.sleep(0.0005)
             if self.far(cell) < self.far(nearest):
                 nearest = cell
-            if cell == last:
+            if cell == last or self.far(cell) <= enough:
                 return self.route(came, cell, complete=True)
             if not known and self.far(cell) < self.far(first) and self.ground_ends(cell):
                 return self.route(came, cell, complete=False)
@@ -135,12 +163,17 @@ class _Planner:
                 if (rise > 0.0 and max(rise / size, tilt) > self.up) or self.is_edge(cell, i, k, size, rise):
                     continue
                 steep, hill = (math.degrees(math.atan(slope)) / COMFORT_DEG for slope in (abs(rise) / size, tilt))
-                price = cost[cell] + size * (1.0 + (1.0 - HILLSIDE) * steep * steep + HILLSIDE * hill * hill) * (BESIDE_AN_EDGE if self.beside_an_edge(other) else 1.0)
+                room = 1.0
+                if self.in_a_wall(other):
+                    if not self.in_a_wall(cell) or math.dist(self.place(other), self.start) > LEAVE_M:
+                        continue
+                    room = LEAVING
+                price = cost[cell] + room * size * (1.0 + (1.0 - HILLSIDE) * steep * steep + HILLSIDE * hill * hill) * (BESIDE_AN_EDGE if self.beside_an_edge(other) else 1.0)
                 if price < cost.get(other, math.inf):
                     cost[other], came[other] = price, cell
                     heapq.heappush(waiting, (price + self.far(other), other))
         if known:
-            return self.route(came, nearest, complete=True) if self.far(nearest) <= CLOSE_ENOUGH_M else None
+            return self.route(came, nearest, complete=True) if self.far(nearest) <= max(enough, CLOSE_ENOUGH_M) else None
         return self.route(came, nearest, complete=False) if nearest != first else None
 
     def route(self, came: dict, cell: tuple[int, int], *, complete: bool) -> Route:
@@ -154,11 +187,12 @@ class _Planner:
         return Route(tuple(points), sum(map(math.dist, points, points[1:])), complete)
 
 
-def plan_route(field: Any, start: Point, goal: Point, gravity_g: float | None, stop: threading.Event | None = None) -> Route | None:
+def plan_route(field: Any, start: Point, goal: Point, gravity_g: float | None, stop: threading.Event | None = None,
+               walls: Walls | None = None) -> Route | None:
     """The cheapest way over known ground. None when there is none, or when it was stopped.
 
     This takes up to a few seconds, so it belongs on a thread of its own."""
-    return _Planner(field, start, goal, gravity_g).find(stop)
+    return _Planner(field, start, goal, gravity_g, walls).find(stop)
 
 
 class RouteFollower:
@@ -188,10 +222,22 @@ class RouteFollower:
         off, self._along = self._nearest(x, z, self._along - BACK_M, self._along + ON_M)
         return off
 
-    def aim(self, x: float, z: float) -> Point:
-        """The point on the route to steer for."""
+    def aim(self, x: float, z: float, is_free: Callable[[Point, Point], bool] | None = None) -> Point:
+        """The point on the route to steer for. ``is_free`` says whether the straight line between two points is."""
         self._follow(x, z)
-        goal = self._along + AIM_M
+        point = self._ahead(AIM_M)
+        for far in NEARER_AIMS_M if is_free is not None else ():
+            if is_free((x, z), point):
+                break
+            point = self._ahead(far)
+        return point
+
+    def coming(self, far: float) -> list[Point]:
+        """The points of the route from here on, up to this far."""
+        return [p for p, at in zip(self.route.points, self._at) if self._along < at <= self._along + far]
+
+    def _ahead(self, far: float) -> Point:
+        goal = self._along + far
         points = self.route.points
         for i in range(len(points) - 1):
             if self._at[i + 1] >= goal:

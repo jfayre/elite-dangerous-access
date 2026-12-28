@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import struct
 import unittest
+from unittest import mock
 
+from native.component_lists import entries
+from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD
+from native.solid_things import Solid
 from native.srv_reader import BUILD, KNOWN_SRV_PLACES_BY_BUILD, SrvReader
 from test_surroundings import BASE, Memory
 
@@ -80,6 +84,14 @@ class PoseTests(unittest.TestCase):
         self.assertEqual((pose.right, pose.roof), ((1, 0, 0), (0, 1, 0)))
         self.assertEqual(pose.turn.point(pose.position), PLACE)
         self.assertEqual(pose.turn.direction(pose.nose), (1.0, 0.0, 0.0))
+
+    def test_solid_things_come_now_and_then(self):
+        rock, tile, hall = Solid(5, (0.0, 0.0, 0.0), (3.0, 3.0, 3.0)), Solid(6, (0.0, 0.0, 0.0), (900.0, 50.0, 900.0)), Solid(7, (0.0, 0.0, 0.0), (300.0, 50.0, 90.0))
+        reader = SrvReader()
+        with mock.patch('native.srv_reader.read_solids', return_value=[rock, tile, hall, Solid(SRV, (0.0, 0.0, 0.0), (4.0, 2.0, 4.0))]), \
+                mock.patch('native.srv_reader.entries', side_effect=lambda session, place, real=entries: [(7,)] if place == KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD]['places'] else real(session, place)):
+            self.assertEqual(reader.read_pose(SrvMemory(), BUILD).solids, (rock, hall))  # without the ground and the SRV itself
+            self.assertIsNone(reader.read_pose(SrvMemory(), BUILD).solids)  # the next ones have none, because it takes longer
 
     def test_a_turn_that_does_not_fit_the_two_points_is_left_out(self):
         memory = SrvMemory()

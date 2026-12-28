@@ -4,6 +4,7 @@ The provider's thread reads the SRV several times a second and tells the beacon 
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import threading
 import time
 from typing import Any, Callable
@@ -14,9 +15,11 @@ from ..i18n import pick, t
 from ..srv.bearing import level_bearing
 from ..srv.drive import Drive, Moment
 from ..srv.guide import Goal
+from ..srv.shot import Shot
 from ..srv.speech import DriveState
 from ..srv.steer_sound import DriveCue
 from ..srv.terrain import STANDING_MS
+from ..srv.walls import Walls
 from ..ui import UIProvider
 from .object_tracking import tracked_name
 
@@ -29,6 +32,7 @@ TARGET_SETTLE_S = 0.5  # our own choice, shorter than the beacon's own line wait
 GRAVITY_AGAIN_S, MOST_GRAVITY_TRIES = 10.0, 6  # our own choice. The display hides the text now and then
 PANEL_AGAIN_S = 30.0  # our own choice of how long the place of a destination from the navigation panel holds
 LOG_EVERY_S = 1.0
+SHOT_EVERY_S = 0.4  # our own choice of how often to look whether the shot is clear on the way
 
 
 class SrvDriveMixin:
@@ -50,6 +54,7 @@ class SrvDriveMixin:
     _srv_route_for: tuple | None = None  # what the route leads to, or what the pilot wanted no route to
     _srv_panel_goal: tuple[Goal, float] | None = None
     _srv_panel_asked = -1e9
+    _srv_shot_at, _srv_shot_clear = -1e9, 0  # when it was last looked for, and how often in a row it was clear
 
     def _sync_srv_monitoring(self, *, vehicle_ctx: str | None, open_screen: bool) -> None:
         """Read the SRV while the pilot drives. ``open_screen`` is a panel, a map or the mod's own dashboard."""
@@ -199,8 +204,56 @@ class SrvDriveMixin:
         if goal is None:
             return pick('경로 없음, 거리를 알 수 없음', 'No route, the distance is not known')
         self._srv_route_for = goal.key
-        drive.guide.switch_on(goal, moment.view, self._gravity_here(), now)
+        drive.guide.switch_on(goal, moment.view, self._gravity_here(), now, solids=drive.solids)
         return None
+
+    def _handle_srv_shot_hotkey(self) -> None:
+        text = self._switch_srv_shot(time.monotonic())
+        if text:
+            self.deliver([self.engine.make_message(text, 55, f'hud:srv_shot:{time.monotonic_ns()}', scope='hud_query')])
+        self.record('system', 'srv_shot', {'text': text})
+
+    def _switch_srv_shot(self, now: float) -> str | None:
+        """Lead to a place with a clear shot at what the beacon is on. What is to be said at once. The way is said when it is planned."""
+        drive = self._srv_drive
+        moment = drive.moment(now) if drive is not None else None
+        if moment is not None and drive.guide.goal is not None and drive.guide.goal.shot:
+            drive.guide.switch_off()
+            self._point_drive_beacon()
+            return pick('경로 끔', 'Route off')
+        if moment is None or moment.view is None:
+            return pick('지형 알 수 없음', 'Ground not known')
+        if drive.solids is None:
+            return pick('건물 위치를 읽을 수 없음', "Can't read the walls")
+        if self.spatial_beacon is None or not self.spatial_beacon.enabled:
+            return pick('비콘이 꺼져 있습니다', 'Beacon is off')
+        compass = self._driver_reading(now)
+        goal = self._srv_goal(moment, now) if compass is not None and compass.source in ('tracked', 'radar_target') else None
+        if goal is None:
+            return pick('표적 없음', 'No target')
+        if self._shot_is_clear(drive, moment, goal):
+            return pick('사격 가능', 'Clear shot')
+        self._srv_route_for, self._srv_arrived, self._srv_shot_clear = goal.key, None, 0
+        drive.guide.switch_on(replace(goal, shot=True), moment.view, self._gravity_here(), now, solids=drive.solids)
+        return None
+
+    @staticmethod
+    def _shot_is_clear(drive: Drive, moment: Moment, goal: Goal) -> bool:
+        view = moment.view
+        shot = Shot(view.field, Walls(drive.solids or (), view.to_grid), view.to_grid.point(goal.position))
+        return shot.is_open(view.x, view.z)
+
+    def _shot_lines(self, drive: Drive, moment: Moment, goal: Goal, now: float) -> list[str]:
+        """End the way as soon as the shot is clear, so that the beacon is on the target again."""
+        if now - self._srv_shot_at < SHOT_EVERY_S or moment.view is None:
+            return []
+        self._srv_shot_at = now
+        self._srv_shot_clear = self._srv_shot_clear + 1 if self._shot_is_clear(drive, moment, goal) else 0
+        if self._srv_shot_clear < 2 and not drive.guide.is_there(moment.pose):
+            return []
+        drive.guide.switch_off()
+        self._point_drive_beacon()
+        return [pick('사격 가능', 'Clear shot') if self._srv_shot_clear else pick('여기서는 사격할 수 없음', 'No clear shot from here')]
 
     def _route_lines(self, drive: Drive, moment: Moment, now: float) -> list[str]:
         compass = self._driver_reading(now)
@@ -212,12 +265,15 @@ class SrvDriveMixin:
             drive.guide.switch_off()
             self._srv_route_for = goal.key if self._srv_route_always else None
             if self._srv_route_always and moment.view is not None and self._srv_arrived != goal.key:
-                drive.guide.switch_on(goal, moment.view, self._gravity_here(), now, quiet=True)
+                drive.guide.switch_on(goal, moment.view, self._gravity_here(), now, quiet=True, solids=drive.solids)
             elif self._srv_route_always:
                 self._srv_route_for = None  # tried again when the ground is there
             if was_on and not drive.guide.on:
                 said.append(pick('경로 끔', 'Route off'))
-        said += drive.guide.update(goal, moment.view, moment.pose, self._gravity_here(), now)
+        if goal is not None and drive.guide.goal is not None and drive.guide.goal.shot:
+            goal = replace(goal, shot=True)
+            said += self._shot_lines(drive, moment, goal, now)
+        said += drive.guide.update(goal, moment.view, moment.pose, self._gravity_here(), now, drive.solids)
         if said or drive.guide.on:
             self._point_drive_beacon()
         return said
