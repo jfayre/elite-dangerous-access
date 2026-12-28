@@ -100,6 +100,16 @@ class Parts(unittest.TestCase):
         memory.body(HOUSE, (-50.0, 0.0, 10.0), (50.0, 30.0, 110.0))
         parts = {p.entity: p for p in read_parts(memory, BUILD)}
         self.assertEqual(set(parts), {LINK, HOUSE, TURRET})
+
+    def test_the_mark_of_a_wreck_is_one_byte(self):
+        memory = Town()
+        memory.put(memory.part('states', list(THINGS).index(TURRET)) + PLACES['wrecked_at'] + 1, '<B', 1)
+        self.assertIn(TURRET, {p.entity for p in read_parts(memory, BUILD)})
+
+    def test_what_the_data_link_and_the_house_are(self):
+        memory = Town()
+        memory.body(HOUSE, (-50.0, 0.0, 10.0), (50.0, 30.0, 110.0))
+        parts = {p.entity: p for p in read_parts(memory, BUILD)}
         self.assertEqual((parts[LINK].kind, parts[LINK].name_key), ('terminal', 'PLANET_TERMINAL_operations'))
         self.assertEqual((parts[HOUSE].low, parts[HOUSE].high), ((-50.0, 0.0, 10.0), (50.0, 30.0, 110.0)))
 

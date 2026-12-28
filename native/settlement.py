@@ -77,7 +77,7 @@ def read_parts(session: Any, build_id: str | None, before: tuple[Part, ...] = ()
         found = _read_batch_chunked(session, [(r[1] + known['place_at'], 12, *r[3:]) for r in rows])
         at = {r[0]: struct.unpack('<3f', raw) for r, raw in zip(rows, found)}
         states = [r for r in entries(session, known['states']) if r[0] in at]
-        wrecks = _read_batch_chunked(session, [(r[1] + known['wrecked_at'], 4, *r[3:]) for r in states])
+        wrecks = _read_batch_chunked(session, [(r[1] + known['wrecked_at'], 1, *r[3:]) for r in states])
         gone = {r[0] for r, raw in zip(states, wrecks) if any(raw)}
         at = {e: p for e, p in at.items() if _finite_vec3(p) and e not in gone}
         return at, *([r for r in entries(session, known[name]) if r[0] in at] for name in ('symbols', 'names'))
