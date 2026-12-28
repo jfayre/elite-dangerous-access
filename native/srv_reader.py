@@ -2,7 +2,7 @@
 
 Found on 4.5.0.2 in the training "Advanced - Surface Recon Vehicles" on 27 December 2026.
 
-- ``VehicleComponent`` exists only while an SRV is out. +0x940 is the direction of the nose and +0x960 the speed sideways, up and forward.
+- ``VehicleComponent`` exists only while an SRV is out. +0x920, +0x930 and +0x940 point to its right side, its roof and its nose, and +0x960 is the speed sideways, up and forward.
 - ``TerrainSensors`` has an entry for the ship, the SRV and other ships. +0x12A0 is the place of the SRV and +0x12F0 the same place
   in the coordinates of the grids, where y points up. +0x1230, +0x1240 and +0x1250 are the x, y and z of the grids in the coordinates of
   +0x12A0, and +0x1260 is where their origin is there. That fitted all 839 readings of a drive but one, in the instant of a change. The game moves the origin of the grids every few
@@ -26,7 +26,7 @@ BUILD = 'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae'
 KNOWN_SRV_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
         'vehicle': (0x6074110, 0xAA0), 'terrain': (0x6098180, 0x1650), 'scanner': (0x606FD90, 0x120),
-        'nose': 0x940, 'velocity': 0x960,  # in the vehicle; forward is the third number
+        'right': 0x920, 'roof': 0x930, 'nose': 0x940, 'velocity': 0x960,  # in the vehicle; forward is the third number
         'turn': (0x1230, 0x1240, 0x1250), 'shift': 0x1260, 'position': 0x12A0, 'place': 0x12F0,  # in the terrain sensors
         'fine': (0x11A8, 0x11B0), 'grid_entry': (0x60, 0x50), 'grid_points': 81 * 81,
     },
@@ -78,19 +78,20 @@ class SrvReader:
         terrain = next((row for row in entries(session, known['terrain']) if row[0] == vehicle[0]), None)
         if terrain is None:
             return None
-        start, end = known['nose'], known['velocity'] + 12
+        start, end = known['right'], known['velocity'] + 12
         moving = session.read(vehicle[1] + start, end - start, *vehicle[3:])
         begin, stop = known['turn'][0], known['place'] + 12
         standing = session.read(terrain[1] + begin, stop - begin, *terrain[3:])
-        nose, velocity = struct.unpack_from('<3f', moving), struct.unpack_from('<3f', moving, known['velocity'] - start)
+        right, roof, nose, velocity = (struct.unpack_from('<3f', moving, known[k] - start) for k in ('right', 'roof', 'nose', 'velocity'))
         rows = tuple(struct.unpack_from('<3f', standing, at - begin) for at in known['turn'])
         shift, position, place = (struct.unpack_from('<3f', standing, known[k] - begin) for k in ('shift', 'position', 'place'))
-        if not (all(_finite_vec3(v) for v in (nose, velocity, *rows, shift, position, place)) and all(map(_is_direction, (nose, *rows)))):
+        if not (all(_finite_vec3(v) for v in (velocity, shift, position, place)) and all(map(_is_direction, (right, roof, nose, *rows)))):
             return None
         turn = Turn(rows, tuple(-sum(a * b for a, b in zip(row, shift)) for row in rows))
         fits = math.dist(turn.point(position), place) <= SAME_ORIGIN_M
         self._row = terrain
-        return Pose(entity=vehicle[0], position=position, nose=nose, up=rows[1], forward_ms=velocity[2], place=place, turn=turn if fits else None)
+        return Pose(entity=vehicle[0], position=position, right=right, roof=roof, nose=nose, up=rows[1], forward_ms=velocity[2], place=place,
+                    turn=turn if fits else None)
 
     def next_grid(self, session: Any, build_id: str | None, pose: Pose | None) -> Grid | None:
         """The nearest grid to the ground ahead that is new since the last call. None when there is none."""

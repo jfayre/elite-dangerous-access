@@ -26,6 +26,8 @@ class SrvMemory(Memory):
         self.terrains = terrains
         for i, _owner in enumerate(vehicles):
             at = VEHICLES + 0x80 + i * RECIPE['vehicle'][1]
+            self.put(at + RECIPE['right'], '<3f', 1.0, 0.0, 0.0)
+            self.put(at + RECIPE['roof'], '<3f', 0.0, 1.0, 0.0)
             self.put(at + RECIPE['nose'], '<3f', 0.0, 0.0, 1.0)
             self.put(at + RECIPE['velocity'], '<3f', 0.5, 0.25, 7.0 + i)
         for owner in terrains:
@@ -75,6 +77,7 @@ class PoseTests(unittest.TestCase):
         pose = SrvReader().read_pose(SrvMemory(), BUILD)
         self.assertEqual((pose.entity, pose.position, pose.place), (SRV, POSITION, PLACE))
         self.assertEqual((pose.nose, pose.up, pose.forward_ms), ((0, 0, 1), (0, 1, 0), 7.0))
+        self.assertEqual((pose.right, pose.roof), ((1, 0, 0), (0, 1, 0)))
         self.assertEqual(pose.turn.point(pose.position), PLACE)
         self.assertEqual(pose.turn.direction(pose.nose), (1.0, 0.0, 0.0))
 

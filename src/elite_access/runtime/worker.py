@@ -56,6 +56,7 @@ from .radar_compass import RadarCompassMixin
 from .session_bootstrap import SessionBootstrapMixin
 from .object_tracking import ObjectTrackingMixin
 from .speech_delivery import SpeechDeliveryMixin
+from .srv_drive import SrvDriveMixin
 
 
 class ProductWorker(
@@ -81,6 +82,7 @@ class ProductWorker(
     FssSyncMixin,
     ObjectTrackingMixin,
     GalaxyWalkMixin,
+    SrvDriveMixin,
 ):
     JOURNAL_POLL_INTERVAL_S = 0.15
     STATUS_POLL_INTERVAL_S = 0.05

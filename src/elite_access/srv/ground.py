@@ -43,10 +43,10 @@ class Turn:
     shift: Vec3
 
     def point(self, p: Vec3) -> Vec3:
-        return tuple(_dot(row, p) + s for row, s in zip(self.rows, self.shift))
+        return tuple(dot(row, p) + s for row, s in zip(self.rows, self.shift))
 
     def direction(self, v: Vec3) -> Vec3:
-        return tuple(_dot(row, v) for row in self.rows)
+        return tuple(dot(row, v) for row in self.rows)
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,8 @@ class Pose:
 
     entity: int
     position: Vec3
+    right: Vec3  # the three axes of the SRV itself, which leans with the ground
+    roof: Vec3
     nose: Vec3
     up: Vec3  # away from the planet, not the roof of the SRV
     forward_ms: float  # below 0 in reverse
@@ -62,7 +64,7 @@ class Pose:
     turn: Turn | None  # None in the instant in which the game changes these numbers
 
 
-def _dot(a: Vec3, b: Vec3) -> float:
+def dot(a: Vec3, b: Vec3) -> float:
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
@@ -212,6 +214,11 @@ class Ground:
         into = self._new or self._used
         if into is not None:
             self._held.append((into, grid, self._quiet))
+
+    @property
+    def waiting(self) -> bool:
+        """Whether there is something for ``work`` to do."""
+        return bool(self._due)
 
     def work(self) -> None:
         """Add the grids that wait to the ground. This takes some milliseconds for each and may run on a thread of its own."""

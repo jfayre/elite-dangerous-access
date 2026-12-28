@@ -29,7 +29,7 @@ def pose(x, z, *, origin=(0.0, 0.0, 0.0), h=level, nose=(1.0, 0.0), speed=10.0, 
     y = h(x, z) + up
     at = tuple(a + b for a, b in zip(turned((x, y, z)), _AWAY))
     shift = tuple(-sum(a * b for a, b in zip(row, _AWAY)) - o for row, o in zip((_X, _UP, _Z), origin))
-    return Pose(entity=entity, position=at, nose=turned((nose[0], 0.0, nose[1])), up=_UP, forward_ms=speed,
+    return Pose(entity=entity, position=at, right=turned((nose[1], 0.0, -nose[0])), roof=_UP, nose=turned((nose[0], 0.0, nose[1])), up=_UP, forward_ms=speed,
                 place=tuple(a - o for a, o in zip((x, y, z), origin)), turn=Turn((_X, _UP, _Z), shift))
 
 
