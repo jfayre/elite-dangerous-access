@@ -45,15 +45,27 @@ def grids(h, origin=(0.0, 0.0, 0.0)):
         (a, b) for a in (-100, 100) for b in (-100, 100))]
 
 
+def drive(ground, xs, h=level, read=(), **more):
+    """Poses along x. ``read`` are the grids that the reader finds, which it reads anew when it is told to."""
+    told = []
+    left = list(read)
+    for x in xs:
+        told.append(ground.feed_pose(pose(x, 0, h=h, **more)))
+        if told[-1]:
+            left = list(read)
+        for one in left:
+            ground.feed_grid(one)
+        left = []
+        ground.work()
+    return told
+
+
 def known_ground(slope=0.0):
     """Ground that rises along x, with the SRV at 1.2 meters."""
     def h(x, z):
         return slope * x
     ground = Ground()
-    ground.feed_pose(pose(0, 0, h=h))
-    for one in grids(h):
-        ground.feed_grid(one)
-    ground.feed_pose(pose(1.2, 0, h=h))
+    drive(ground, (0, 0.3, 0.6, 0.9, 1.1, 1.2), h, grids(h))
     return ground
 
 
@@ -98,10 +110,7 @@ class HeightFieldTests(unittest.TestCase):
 class GroundTests(unittest.TestCase):
     def test_nothing_is_known_before_one_meter(self):
         ground = Ground()
-        self.assertTrue(ground.feed_pose(pose(0, 0)))
-        for one in grids(level):
-            ground.feed_grid(one)
-        ground.feed_pose(pose(0.3, 0))
+        self.assertEqual(drive(ground, (0, 0.1, 0.2, 0.3, 0.3, 0.3), read=grids(level)), [True, False, True, False, False, False])
         self.assertIsNone(ground.view())
         self.assertFalse(ground.feed_pose(pose(1.2, 0)))
         view = ground.view()
@@ -111,34 +120,29 @@ class GroundTests(unittest.TestCase):
 
     def test_ground_that_is_not_read_is_not_known(self):
         ground = Ground()
-        for x in (0, 2, 4):
-            ground.feed_pose(pose(x, 0))
+        drive(ground, range(0, 12, 2))
         self.assertIsNone(ground.view())
 
     def test_all_grids_are_enough_when_the_ground_ahead_is_not_there(self):
-        ground = Ground()
-        ground.feed_pose(pose(0, 0))
-        ground.feed_grid(grid(level, left=1))
-        ground.feed_pose(pose(2, 0))
-        self.assertIsNone(ground.view())
-        ground.feed_grid(grid(level, left=0))
-        ground.feed_pose(pose(3, 0))
-        self.assertIsNotNone(ground.view())
+        for left, known in ((1, False), (0, True)):
+            ground = Ground()
+            drive(ground, range(0, 12, 2), read=[grid(level, left=left)])
+            self.assertIs(ground.view() is not None, known)
 
     def test_old_ground_stays_until_the_new_one_is_there(self):
         def h(x, z):
             return 0.2 * x
         moved = (200, 0, 0)
         ground = known_ground(slope=0.2)
-        self.assertTrue(ground.feed_pose(pose(3, 0, h=h, origin=moved)))
-        self.assertAlmostEqual(rise(ground.view(), 20), 4.0, delta=0.4)
         before = ground.view().field
-        for one in grids(h, origin=moved):
-            ground.feed_grid(one)
+        drive(ground, (3, 4, 5, 6), h, grids(h, origin=moved), origin=moved)
         self.assertIs(ground.view().field, before)
-        self.assertFalse(ground.feed_pose(pose(4.5, 0, h=h, origin=moved)))
+        self.assertAlmostEqual(rise(ground.view(), 20), 4.0, delta=0.4)
+        drive(ground, (7,), h, origin=moved)
+        self.assertIs(ground.view().field, before)
+        drive(ground, (8,), h, origin=moved)
         self.assertIsNot(ground.view().field, before)
-        self.assertAlmostEqual(ground.view().x, 4.5 - 200, places=1)
+        self.assertAlmostEqual(ground.view().x, 8 - 200, places=1)
         self.assertAlmostEqual(rise(ground.view(), 20), 4.0, delta=0.4)
 
     def test_moved_origin_while_standing_keeps_the_old_ground(self):
@@ -146,6 +150,32 @@ class GroundTests(unittest.TestCase):
         for _ in range(20):
             ground.feed_pose(pose(1.2, 0, origin=(200, 0, 0)))
         self.assertIsNotNone(ground.view())
+
+    def test_the_origin_moves_three_times_in_a_row(self):
+        """As in the drive of 27 December 2026: each time to where the SRV is, so the steps are hardly different."""
+        ground = known_ground()
+        self.assertEqual(
+            [ground.feed_pose(pose(x, 0, origin=(o, 0, 0))) for x, o in ((2.4, 2.4), (3.7, 3.7), (4.9, 4.7), (6.0, 4.7), (7.0, 4.7))],
+            [True, True, True, False, True])
+        drive(ground, (8, 9, 10, 11), read=grids(level, origin=(4.7, 0, 0)), origin=(4.7, 0, 0))
+        drive(ground, (11, 12, 13), origin=(4.7, 0, 0))
+        self.assertAlmostEqual(ground.view().x, 13 - 4.7, places=2)
+        self.assertAlmostEqual(ground.view().dx, 1.0, places=3)
+
+    def test_grids_that_change_just_before_or_after_the_place_do_no_harm(self):
+        def wrong(x, z):
+            return 500.0
+        ground = known_ground()
+        old = ground.view().field
+        ground.feed_grid(grid(wrong))
+        ground.feed_pose(pose(2, 0, origin=(200, 0, 0)))
+        ground.feed_grid(grid(wrong))
+        ground.feed_pose(pose(3, 0, origin=(200, 0, 0)))
+        drive(ground, (4, 5, 6), read=grids(level, origin=(200, 0, 0)), origin=(200, 0, 0))
+        self.assertAlmostEqual(old.height(1, 0), 0.0, places=3)
+        drive(ground, (7, 8, 9), read=grids(level, origin=(200, 0, 0)), origin=(200, 0, 0))
+        self.assertIsNot(ground.view().field, old)
+        self.assertAlmostEqual(rise(ground.view(), 5), 0.0, places=3)
 
     def test_an_origin_that_moves_with_the_step_is_noticed(self):
         """Both steps have the same length, but not the same direction."""

@@ -281,11 +281,11 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
             self._merge_latest(radar=snap)
         return snap
 
-    def read_srv(self, session, game: dict[str, Any]) -> tuple[Any, Any]:
-        """Where the SRV is and one grid of the ground that is new since the last call."""
+    def read_srv(self, session, game: dict[str, Any]) -> tuple[Any, tuple]:
+        """Where the SRV is and some grids of the ground that are new since the last call."""
         ok, build_id, _mb = self._ensure_identity(session, game)
         pose = self.srv.read_pose(session, build_id) if ok else None
-        return pose, self.srv.next_grid(session, build_id, pose)
+        return pose, self.srv.next_grids(session, build_id, pose)
 
     def read_ship_computer(
         self,

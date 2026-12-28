@@ -32,12 +32,13 @@ KNOWN_SRV_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
 
 LARGEST_READ = 65536
 MOST_GRIDS = 256  # the copies had 49
+GRIDS_AT_ONCE = 3  # our own choice, so that all 49 are read within three seconds
 AHEAD_M = 30.0  # our own choice: the ground around this point is read first
 SAME_ORIGIN_M = 30.0  # our own choice. No SRV drives this far between two reads of its place
 
 
 class SrvReader:
-    """Reads the pose with every call, and one grid at a time, so that nothing else has to wait for long."""
+    """Reads the pose with every call and a few grids at a time, so that nothing else has to wait for long."""
 
     def __init__(self) -> None:
         self.invalidate()
@@ -92,6 +93,13 @@ class SrvReader:
         grid, ends = found
         self._read[grid.address] = ends
         return grid
+
+    def next_grids(self, session: Any, build_id: str | None, pose: Pose | None) -> tuple[Grid, ...]:
+        """A few new grids. Three of them took 6 milliseconds in the game."""
+        grids: list[Grid] = []
+        while len(grids) < GRIDS_AT_ONCE and (grid := self.next_grid(session, build_id, pose)) is not None:
+            grids.append(grid)
+        return tuple(grids)
 
     def _grid(self, session: Any, known: dict[str, Any], row: Row, pose: Pose) -> tuple[Grid, bytes] | None:
         at, owner = row[1], row[3:]

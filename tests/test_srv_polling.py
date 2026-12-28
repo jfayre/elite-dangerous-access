@@ -18,7 +18,7 @@ from test_srv_reader import SRV, SrvMemory
 from test_ui_provider import CONTEXT
 
 POSE = Pose(1, (0, 0, 0), (0, 0, 1), (0, 1, 0), 5.0, (0, 0, 0))
-GRID = Grid(1, array('f'))
+GRIDS = (Grid(1, array('f')),)
 
 
 class _Reader:
@@ -30,7 +30,7 @@ class _Reader:
 
     def read_srv(self, context):
         self.reads += 1
-        return POSE, GRID
+        return POSE, GRIDS
 
     def read_srv_again(self):
         self.again += 1
@@ -57,15 +57,15 @@ class SrvPollingTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertTrue(what())
 
-    def test_the_callback_gets_pose_and_grid_and_can_ask_for_all_grids_again(self):
+    def test_the_callback_gets_pose_and_grids_and_can_ask_for_all_grids_again(self):
         got = []
 
-        def take(pose, grid):
-            got.append((pose, grid))
+        def take(pose, grids):
+            got.append((pose, grids))
             return len(got) == 1
         self.provider.set_srv_monitoring(True, callback=take, interval_s=0.05)
         self.wait_for(lambda: len(got) >= 3)
-        self.assertEqual(got[0], (POSE, GRID))
+        self.assertEqual(got[0], (POSE, GRIDS))
         self.assertEqual(self.reader.again, 1)
 
     def test_off_reads_nothing(self):
@@ -79,20 +79,26 @@ class SrvPollingTests(unittest.TestCase):
 
 
 class HubTests(unittest.TestCase):
-    def test_the_hub_gives_the_pose_and_a_grid(self):
+    def test_the_hub_gives_the_pose_and_a_few_grids(self):
         memory = SrvMemory()
         memory.build_id = BUILD
-        memory.grids([(0, 0), (200, 0)])
+        memory.grids([(200 * i, 0) for i in range(5)])
         hub = ShipStateHub()
-        for _ in range(2):
-            pose, grid = hub.read_srv(memory, {'build_id': BUILD})
+
+        def count():
+            pose, grids = hub.read_srv(memory, {'build_id': BUILD})
             self.assertEqual(pose.entity, SRV)
-            self.assertIsNotNone(grid)
-        self.assertIsNone(hub.read_srv(memory, {'build_id': BUILD})[1])
+            return len(grids)
+        self.assertEqual([count() for _ in range(3)], [3, 2, 0])
         hub.srv.read_again()
-        self.assertIsNotNone(hub.read_srv(memory, {'build_id': BUILD})[1])
+        self.assertEqual(count(), 3)
         hub.invalidate()
-        self.assertIsNotNone(hub.read_srv(memory, {'build_id': BUILD})[1])
+        self.assertEqual(count(), 3)
+
+    def test_without_an_srv_there_is_nothing(self):
+        memory = SrvMemory(vehicles=())
+        memory.build_id = BUILD
+        self.assertEqual(ShipStateHub().read_srv(memory, {'build_id': BUILD}), (None, ()))
 
     def test_the_reader_has_both_calls(self):
         reader = _DefaultScaleformReader(Path('C:/synthetic'))

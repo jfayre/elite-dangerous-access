@@ -447,7 +447,7 @@ class _DefaultScaleformReader:
         return self._with_object_names(session, game, snapshot), time.monotonic_ns()
 
     def read_srv(self, context: ProductContext):
-        """Where the SRV is and one new grid of the ground. Each is None when there is none."""
+        """Where the SRV is, or None, and the new grids of the ground."""
         session, _cache = self._ensure_session(context)
         return self._ensure_ship_hub().read_srv(session, {'pid': context.pid, 'creation': context.creation, 'build_id': context.build_id})
 

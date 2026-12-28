@@ -5,6 +5,10 @@ same point in the system of the ground grids, where y points up, and the game mo
 poses a meter apart and the direction up give the turn between the two. The ground read before such a move therefore stays in use until
 the new grids are there.
 
+In a drive on 27 December 2026 the game moved the origin to the SRV itself, up to three times within 0.2 seconds. It changed the first
+grids 0.05 seconds before the place and the last ones 0.1 seconds after it. A grid therefore counts only when two more poses came without a
+move, and what is read right after a move is read again.
+
 Plain functions of numbers, without memory or sound.
 """
 from __future__ import annotations
@@ -20,7 +24,9 @@ REACH_M = 3.5  # our own choice of how far a point of the ground counts for the 
 FIRST_WAY_M = 0.99  # one meter of driving gives the turn, with a hair of room for rounding
 BEST_WAY_M = 16.0  # our own choice: up to this far, a longer way makes the turn more exact
 SAME_WAY = 0.05  # how much the two lengths of a way may differ, as a share
-ORIGIN_STEP_M = 1.0
+ORIGIN_STEP_M = 0.05  # the two steps differed by less than 0.01 meters while the origin stood still
+ORIGIN_STEP_SHARE = 0.002  # our own choice, for long steps, on which the planet's surface bends
+QUIET_POSES = 2
 LEAP_M = 100.0  # our own choice: after a step this long across a moved origin, the old ground is of no use
 AHEAD_M = (0.0, 12.0, 60.0, 150.0)  # where new ground has to be known before it replaces the old
 FARTHEST_POINT_M = 1e5
@@ -201,7 +207,7 @@ class _Set:
 class Ground:
     """The ground around the SRV, kept over moves of the origin.
 
-    ``feed_pose`` and ``feed_grid`` may run on two threads. Only ``feed_pose`` takes new ground into use."""
+    ``work`` may run on another thread than the rest. Only ``feed_pose`` takes new ground into use."""
 
     def __init__(self) -> None:
         self.forget()
@@ -211,15 +217,23 @@ class Ground:
         self._used: _Set | None = None
         self._new: _Set | None = None
         self._view: GroundView | None = None
+        self._quiet = 0  # poses since the origin moved
+        self._held: list[tuple[_Set, Grid, int]] = []  # grids that may still turn out to belong to another origin
+        self._due: list[tuple[_Set, Grid]] = []
 
     def feed_pose(self, pose: Pose) -> bool:
         """Take in where the SRV is. True when the grids have to be read again."""
         last = self._last
-        moved = last is None or pose.entity != last.entity or self._origin_moved(last, pose)
+        other = last is None or pose.entity != last.entity
+        moved = other or self._origin_moved(last, pose)
         if moved:
-            if last is None or pose.entity != last.entity or math.dist(pose.position, last.position) > LEAP_M:
+            if other or math.dist(pose.position, last.position) > LEAP_M:
                 self.forget()
-            self._new = _Set(pose)
+            self._new, self._quiet, self._held = _Set(pose), 0, []
+        else:
+            self._quiet += 1
+            self._due += [(ground, grid) for ground, grid, since in self._held if self._quiet - since >= QUIET_POSES]
+            self._held = [h for h in self._held if self._quiet - h[2] < QUIET_POSES]
         self._last = pose
         if self._new is not None:
             self._new.learn_turn(pose)
@@ -228,20 +242,31 @@ class Ground:
         elif self._used is not None:
             self._used.learn_turn(pose)
         self._view = self._used.view(pose) if self._used is not None else None
-        return moved
+        return moved or (self._new is not None and self._quiet == QUIET_POSES)
 
     def _origin_moved(self, last: Pose, pose: Pose) -> bool:
         step, seen = _minus(pose.position, last.position), _minus(pose.place, last.place)
+        long = math.hypot(*step)
+        most = max(ORIGIN_STEP_M, ORIGIN_STEP_SHARE * long)
+        if abs(long - math.hypot(*seen)) > most or abs(_dot(step, pose.up) - seen[1]) > most:
+            return True
         turn = (self._new or self._used).turn
-        if turn is not None:
-            return math.dist(turn.direction(step), seen) > ORIGIN_STEP_M
-        return abs(math.hypot(*step) - math.hypot(*seen)) > ORIGIN_STEP_M
+        return turn is not None and math.dist(turn.direction(step), seen) > max(1.0, 0.1 * long)
 
     def feed_grid(self, grid: Grid) -> None:
+        """Take in a grid that was read after the last pose. ``work`` adds it to the ground once it is known to be good."""
+        if self._new is not None and self._quiet < QUIET_POSES:
+            return
         into = self._new or self._used
         if into is not None:
-            into.field.add(grid)
-            into.all_read = into.all_read or grid.left == 0
+            self._held.append((into, grid, self._quiet))
+
+    def work(self) -> None:
+        """Add the grids that wait to the ground. This takes some milliseconds for each and may run on a thread of its own."""
+        while self._due:
+            ground, grid = self._due.pop(0)
+            ground.field.add(grid)
+            ground.all_read = ground.all_read or grid.left == 0
 
     def view(self) -> GroundView | None:
         """The ground as it is known, or None while it is not."""

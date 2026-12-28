@@ -1,4 +1,4 @@
-"""Polling of the SRV: where it is, and one grid of the ground at a time."""
+"""Polling of the SRV: where it is, and a few grids of the ground at a time."""
 from __future__ import annotations
 
 import time
@@ -6,9 +6,9 @@ import time
 
 class SrvPollingMixin:
     def set_srv_monitoring(self, enabled: bool, *, callback=None, interval_s: float = 0.15) -> None:
-        """``callback`` gets the pose and a new grid, each of which may be None, on the provider's thread.
+        """``callback`` gets the pose and the new grids on the provider's thread. Without an SRV the pose is None.
 
-        Without an SRV the pose is None. When the callback returns True, all grids are read again."""
+        When the callback returns True, all grids are read again."""
         with self._lock:
             self._srv_callback = callback if enabled else None
             self._srv_interval_s = max(0.05, float(interval_s))
