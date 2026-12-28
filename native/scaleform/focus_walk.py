@@ -11,6 +11,7 @@ from native.scaleform.focus_format import _resolve_section_or_popup_with_keys
 from native.scaleform.focus_popups import (
     _LINEAR_FOCUS_HANDLER_FIELDS,
     _check_hud_popup_focus,
+    _check_refinery_bin_focus,
     _read_module_management_popup_title,
 )
 from native.scaleform.labels import _short_class_name
@@ -306,4 +307,9 @@ def _walk_focus_tree(
             )
             if hit is not None:
                 return hit
+        if short_cls_walk == 'RefineryPanel' and next_in_scope:
+            return _check_refinery_bin_focus(
+                graph, node, cache=cache, ancestors=next_ancestors, root_class=root_class,
+                section_name=section_name, section_label=section_label, popup_label=popup_label,
+            )
     return None
