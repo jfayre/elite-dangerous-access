@@ -461,7 +461,7 @@ class RadarCompassMixin:
             fsd_jump=bool(flags.get('fsd_jump', False)),
             glide_mode=bool(flags.get('glide_mode', False)),
             docked=bool(flags.get('docked', False)),
-            landed=bool(flags.get('landed', False) or flags.get('srv', False)),  # the gun of an SRV has no tone yet
+            landed=bool(flags.get('landed', False) or flags.get('srv', False)),
             interdicted=bool(flags.get('interdicted', False)),
             cargo_scoop=bool(flags.get('cargo_scoop', False)),
             hardpoints=bool(flags.get('hardpoints', False)),
@@ -515,20 +515,21 @@ class RadarCompassMixin:
             self._lock_tone_on_tail = False
 
         sb = getattr(self, 'spatial_beacon', None)
-        turret_leads = getattr(self, '_turret_leads', None)
-        fights = turret_leads is None or not turret_leads()  # the beacon itself aims the turret of an SRV, down to the chime
-        if sb is not None and hasattr(sb, 'set_combat_state'):
+        driven = getattr(self, '_beacon_is_driven', None)
+        in_srv = bool(callable(driven) and driven())  # the gun of an SRV has rules of its own, see ``srv_drive``
+        if sb is not None and not in_srv and hasattr(sb, 'set_combat_state'):
             sb.set_combat_state(
-                pursuit=fights and decision.is_combat and lock_state is None,
-                yield_to_crosshair=fights and lock_state is not None,
-                aim_cone_deg=cone_enter if fights and aiming and lock_state is None else None,
+                pursuit=decision.is_combat and lock_state is None,
+                yield_to_crosshair=lock_state is not None,
+                aim_cone_deg=cone_enter if aiming and lock_state is None else None,
             )
         if sb is not None and hasattr(sb, 'set_precise'):
             # An escape vector moves all the time, so an interdiction keeps the wide limits, as combat does.
             sb.set_precise(bool(flags.get('supercruise')) and not flags.get('interdicted') and not decision.is_combat)
 
         if combat_audio is not None:
-            combat_audio.update_crosshair(lock_state)
+            if not in_srv:
+                combat_audio.update_crosshair(lock_state)
 
             if decision.allow_hostile_soundscape:
                 combat_audio.update_hostiles(select_hostile_emitters(getattr(self, '_latest_radar_snap', None)))
@@ -561,8 +562,7 @@ class RadarCompassMixin:
                 if callable(reset_cd):
                     reset_cd(drain_speech=True)
 
-        driven = getattr(self, '_beacon_is_driven', None)
-        if callable(driven) and driven():
+        if in_srv:
             if sb is not None and not self._turret_leads():
                 sb.update_compass(None)
             self._point_drive_beacon()

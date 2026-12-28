@@ -346,7 +346,11 @@ Within 20 meters of an object or a target you hear "Reached" and its name, and t
 
 "Edge, 60 meters, clear to the left" means that the ground drops away 60 meters ahead, and that a turn to the left leads around it. If no side is clear, the line ends after the distance. In reverse the mod checks the ground behind you. The line repeats while you keep rolling towards the edge.
 
-The edge warnings only know the shape of the ground. They do not see rocks or buildings, so you can still hit those on the straight line.
+### Walls and rocks
+
+"Wall, 100 meters" means that a building or the side of a platform is straight ahead. It comes at 150, 100, 50 and 20 meters, and from 50 meters on it adds the side that is free, such as "clear to the left". A rock comes only when you would be there within four seconds, or within 20 meters, because among rocks there is nearly always one ahead. "Obstacle" is something else, such as crates, a lamp or a parked ship. In reverse the mod checks the way behind you. On a route these lines come only when the wall is near, because the route leads around it.
+
+Hills are not said. The note of the beacon rises for them. The mod knows rocks up to about 150 meters away, and it says nothing about those that the SRV rolls over.
 
 ### A route around walls and steep ground
 
@@ -371,9 +375,13 @@ The game selects a generator with `T` only from about 48 meters or nearer, so th
 
 "Clear shot" right after the key means that you can shoot from where you are. "No clear shot found" means that the mod knows no such place. Press the key again on the way to switch the route off. The mod works this out from the boxes around the buildings and from the ground, so a small thing in the way can be missed.
 
+### The lock tone
+
+When the gun of the SRV is on the target you have selected, you hear the lock tone that the ship has in combat. While you drive, the gun follows a selected target by itself, as far as it can turn. The tone means that you can shoot. "Wall in the way" means that the gun is on the target but something stands in between, and then there is no tone. `Left Alt + N` finds a better place.
+
 ### Aiming the turret
 
-In turret mode, which `Ctrl + U` switches on and off, the beacon belongs to the turret. It sounds as in flight, with ticks for higher and lower and to the sides. `I` and `K` raise and lower the turret, `J` and `L` turn it. The chime means that the turret points at the target. The larger and nearer the target, the easier the chime comes.
+In turret mode, which `Ctrl + U` switches on and off, the beacon belongs to the turret. It sounds as in flight, with ticks for higher and lower and to the sides. `I` and `K` raise and lower the turret, `J` and `L` turn it. The chime means that the turret points at the target, and the lock tone takes over when you can shoot it. A terminal that is to be scanned has only the chime. The larger and nearer the target, the easier the chime comes.
 
 Select the target with `T` or track it in the object list before you switch to the turret, because the scanner gives nothing in turret mode. The beacon remembers where the target was, so this works for things that stand still. Without a target it stays with the SRV.
 

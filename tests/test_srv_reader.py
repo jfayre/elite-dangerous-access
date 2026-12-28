@@ -106,7 +106,7 @@ class PoseTests(unittest.TestCase):
         reader = SrvReader()
         with mock.patch('native.srv_reader.read_solids', return_value=[rock, tile, hall, Solid(SRV, (0.0, 0.0, 0.0), (4.0, 2.0, 4.0))]), \
                 mock.patch('native.srv_reader.entries', side_effect=lambda session, place, real=entries: [(7,)] if place == KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD]['places'] else real(session, place)):
-            self.assertEqual(reader.read_pose(SrvMemory(), BUILD).solids, (rock, hall))  # without the ground and the SRV itself
+            self.assertEqual(reader.read_pose(SrvMemory(), BUILD).solids, (rock, hall._replace(kind='wall')))  # without the ground and the SRV itself
             self.assertIsNone(reader.read_pose(SrvMemory(), BUILD).solids)  # the next ones have none, because it takes longer
 
     def test_a_turn_that_does_not_fit_the_two_points_is_left_out(self):

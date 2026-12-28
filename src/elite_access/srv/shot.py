@@ -33,7 +33,7 @@ class Shot:
     def __init__(self, field: Any, walls: Walls, target: Vec3, farthest_m: float = FAR_M[-1]) -> None:
         """``farthest_m`` is how near the SRV has to be for the game to select the target."""
         self.field, self.walls, self.target, self.farthest_m = field, walls, target, farthest_m
-        own = min((b for b in walls.boxes if b.holds(target, 1.0)), key=lambda b: b.radius, default=None)
+        own = walls.smallest_at(target)
         # A terminal is scanned at its head, which is the smallest of its boxes. Lower down the scanner of the training did nothing.
         parts = [b for b in walls.boxes if b.kind == DATALINK and math.dist(b.middle, target) <= TERMINAL_M]
         own = min(parts, key=lambda b: math.prod(b.half), default=own)
@@ -60,6 +60,10 @@ class Shot:
             y = ground + GUN_M
         gun = (x, y, z)
         return sum(self._free(gun, p) for p in self.points) / len(self.points)
+
+    def reaches(self, gun: Vec3) -> bool:
+        """Whether nothing is between the gun and the point it aims at."""
+        return self._free(gun, self.aim)
 
     def _free(self, gun: Vec3, point: Vec3) -> bool:
         if self.walls.cut(gun, point, 0.0, self.without) or self._is_covered(gun, point):

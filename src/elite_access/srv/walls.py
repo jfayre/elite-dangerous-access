@@ -122,6 +122,14 @@ class Walls:
         """Whether a point is in one of them or nearer to it than ``margin``, which can be up to 4 meters."""
         return any(box.blocks(p, margin) for box in self._buckets.get((int(p[0] // BUCKET_M), int(p[2] // BUCKET_M)), ()))
 
+    def smallest_at(self, p: Vec3) -> _Box | None:
+        """The smallest one around a point, which is the thing itself when the point is its place."""
+        return min((b for b in self.boxes if b.holds(p, 1.0)), key=lambda b: b.radius, default=None)
+
+    def at(self, p: Vec3, margin: float, without: Any = None) -> _Box | None:
+        """The one that an SRV at this point would touch."""
+        return next((box for box in self._buckets.get((int(p[0] // BUCKET_M), int(p[2] // BUCKET_M)), ()) if box is not without and box.blocks(p, margin)), None)
+
     def cut(self, a: Vec3, b: Vec3, margin: float = 0.0, without: frozenset | set = frozenset()) -> bool:
         """Whether something is on the straight line between two points."""
         way = (b[0] - a[0], b[1] - a[1], b[2] - a[2])

@@ -10,6 +10,7 @@ Found on 4.5.0.2 in the training "Advanced - Surface Recon Vehicles" on 27 Decem
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 import math
 import struct
@@ -34,6 +35,7 @@ DRIVING_S = 2.0  # our own choice
 BARRELS_M = 1.2  # above the middle of the SRV
 MOUNTED_WITHIN_M, GUN_AGAIN_S = 1.5, 2.0  # our own choices
 SOLIDS_EVERY_S = 3.0  # our own choice. New rocks come into reach as the SRV moves
+ROCKS_LEAST = 5  # our own choice of how many bodies of one thing are rocks
 LARGEST_THING_M = 250.0  # our own choice: what has a larger body and is no part of a settlement is the ground itself
 
 
@@ -68,7 +70,9 @@ class SrvReader(GridReader):
         parts = packet(session, lambda: {row[0] for row in entries(session, known['places'])})
         things = without_ground(solids, own, LARGEST_THING_M, parts or ())
         kinds = read_special(session, build_id, {s.owner for s in things} & (parts or set()))
-        return tuple(s._replace(kind=kinds.get(s.owner)) for s in things)
+        bodies = Counter(s.owner for s in things)  # all rocks belong to one thing
+        kinds = {owner: kinds.get(owner) or ('wall' if owner in (parts or ()) else 'rock' if n >= ROCKS_LEAST else None) for owner, n in bodies.items()}
+        return tuple(s._replace(kind=kinds[s.owner]) for s in things)
 
     def driver_nose(self) -> Vec3 | None:
         """Which way the SRV pointed a moment ago, or None while nobody drives one."""
