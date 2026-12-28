@@ -493,6 +493,8 @@ class PollLoopMixin:
                         consumed_msgs = [m for m in consumed_msgs if m.key != 'status:gui_focus']
                 consumed_msgs = self._sort_exit_words(
                     event.get('kind') if isinstance(event, dict) else getattr(event, 'kind', None), consumed_msgs)
+                if source == 'journal' and isinstance(event, dict) and hasattr(self, '_without_srv_echo'):
+                    consumed_msgs = self._without_srv_echo(event.get('kind'), event.get('payload') or {}, consumed_msgs)
                 official_messages.extend(consumed_msgs)
             if official_messages:
                 self.deliver(official_messages)

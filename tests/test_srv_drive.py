@@ -43,6 +43,12 @@ class _Worker(SrvDriveMixin, _Driver):
     def _drive_aside(self, work):
         work()
 
+    def _refresh_owner_after_blocking_call(self):
+        return True
+
+    def heard(self, start):
+        return [line for line in self.spoken if line.startswith(start)]
+
     def record(self, *args):
         self.logged.append(args)
 
@@ -147,10 +153,10 @@ class DriveTests(unittest.TestCase):
         for far in (30.0, 19.0, 10.0, 30.0, 39.0, 41.0, 30.0, 15.0):
             worker.objects = (replace(TURRET, distance_m=far),)
             worker.go([1.0], speed=5.0)
-            heard.append((far, len(worker.spoken), worker.cue is None))
+            heard.append((far, len(worker.heard('Reached')), worker.cue is None))
         self.assertEqual(heard, [(30.0, 0, False), (19.0, 1, True), (10.0, 1, True), (30.0, 1, True), (39.0, 1, True),
                                  (41.0, 1, False), (30.0, 1, False), (15.0, 2, True)])
-        self.assertEqual(worker.spoken, ['Reached Defence Turret'] * 2)
+        self.assertEqual(worker.heard('Reached'), ['Reached Defence Turret'] * 2)
 
     def test_reached_building_that_is_tracked(self):
         worker = self.worker(HOUSE)

@@ -8,9 +8,11 @@ import threading
 import time
 from typing import Any, Callable
 
-from ..i18n import t
+from ..flight_monitor import parse_percent_value
+from ..i18n import pick, t
 from ..srv.bearing import level_bearing
-from ..srv.drive import Drive
+from ..srv.drive import Drive, Moment
+from ..srv.speech import DriveState
 from ..srv.steer_sound import DriveCue
 from ..srv.terrain import STANDING_MS
 from ..ui import UIProvider
@@ -18,6 +20,9 @@ from .object_tracking import tracked_name
 
 REACHED_M, LEFT_AGAIN_M = 20.0, 40.0  # agreed with the owner
 BEACON_FRESH_S = 2.5
+GAUGE_FRESH_S = 2.0
+TARGET_SETTLE_S = 0.5  # our own choice, shorter than the beacon's own line waits
+GRAVITY_AGAIN_S, MOST_GRAVITY_TRIES = 10.0, 6  # our own choice. The display hides the text now and then
 LOG_EVERY_S = 1.0
 
 
@@ -29,6 +34,10 @@ class SrvDriveMixin:
     _srv_drive: Drive | None = None  # exists from the start of a drive until the pilot is somewhere else
     _srv_arrived: tuple | None = None  # the object that was reached, while the beacon rests there
     _srv_gravity: tuple[float, int | None] | None = None  # with the number of the planet it was read at
+    _srv_gravity_tries, _srv_gravity_tried = 0, -1e9
+    _srv_gauge: tuple[Any, float] | None = None  # the last reading of the gauges, until it was looked at
+    _srv_gauge_seen: tuple[Any, float] | None = None
+    _srv_target: tuple[tuple | None, float, bool] = (None, 0.0, False)  # what the game has targeted, since when, and whether it was said
     _srv_logged = 0.0
 
     def _sync_srv_monitoring(self, *, vehicle_ctx: str | None, open_screen: bool) -> None:
@@ -38,6 +47,7 @@ class SrvDriveMixin:
         want = vehicle_ctx == 'srv' and not open_screen
         if want and self._srv_drive is None:
             self._srv_drive = Drive(self._drive_aside)
+            self._srv_target, self._srv_gravity_tries, self._srv_gauge = (None, 0.0, False), 0, None
         if want != self._srv_monitor_active:
             self._srv_monitor_active = want
             self.provider.set_srv_monitoring(want, callback=self._on_srv_sample if want else None)
@@ -122,14 +132,27 @@ class SrvDriveMixin:
         gravity, planet = self._srv_gravity or (None, None)
         return gravity if planet == getattr(self, '_planet_here_id', None) else None
 
+    def _ask_for_gravity(self, now: float) -> None:
+        """The SRV has the planet display of the ship, with the gravity on it."""
+        if self._gravity_here() is not None or self._srv_gravity_tries >= MOST_GRAVITY_TRIES or now - self._srv_gravity_tried < GRAVITY_AGAIN_S:
+            return
+        self._srv_gravity_tries, self._srv_gravity_tried = self._srv_gravity_tries + 1, now
+        found = self.provider.request_orbital_snapshot(timeout=0.5) if isinstance(self.provider, UIProvider) else None
+        self._refresh_owner_after_blocking_call()
+        gravity = getattr(found, 'gravity_g', None)
+        if gravity is not None:
+            self._srv_gravity = (gravity, getattr(self, '_planet_here_id', None))
+
     def _poll_srv_drive(self) -> None:
         drive, now = self._srv_drive, time.monotonic()
         if drive is None or self.engine is None:
             return
         moment = drive.moment(now)
         said = drive.lines(self._gravity_here(), now)
-        if moment is not None:
-            said += self._arrival_lines(now)
+        if moment is None:
+            drive.speech.pause()
+        else:
+            said += self._gauge_lines(drive, moment, now) + self._arrival_lines(now) + self._target_lines(now)
         for text, priority, key in said:
             self.deliver([self.engine.make_message(text, priority, key, scope='status')])
             self.record('system', 'srv_line', {'text': text})
@@ -138,7 +161,58 @@ class SrvDriveMixin:
             cue = self._drive_cue(drive, now)
             self.record('system', 'srv_state', {
                 'speed': round(moment.pose.forward_ms, 1), 'slope': None if drive.slope_deg is None else round(drive.slope_deg),
-                'in_the_air': moment.in_the_air, 'ground': moment.known, 'azimuth': None if cue is None else round(cue.azimuth_deg)})
+                'lean': None if moment.lean_deg is None else round(moment.lean_deg), 'lights': self._srv_lights(), 'in_the_air': moment.in_the_air, 'ground': moment.known, 'azimuth': None if cue is None else round(cue.azimuth_deg)})
+
+        if moment is not None:
+            self._ask_for_gravity(now)  # last, because it waits for the reader
+
+    def _on_srv_gauge(self, snapshot: Any) -> None:
+        """Runs on the provider's thread."""
+        self._srv_gauge = (snapshot, time.monotonic())
+
+    def _srv_lights(self) -> tuple[str | None, str | None] | None:
+        """The lights for "Board Ship" and the brake. The first is only logged, because nobody has seen it change yet."""
+        gauge = self._srv_gauge
+        return (gauge[0].board_light, gauge[0].brake_light) if gauge is not None else None
+
+    def _gauge_lines(self, drive: Drive, moment: Moment, now: float) -> list[tuple[str, int, str]]:
+        gauge = self._srv_gauge
+        if gauge is None or gauge is self._srv_gauge_seen:
+            if gauge is not None and now - gauge[1] > GAUGE_FRESH_S:
+                drive.speech.pause()
+            return []
+        self._srv_gauge_seen, (shown, _at) = gauge, gauge
+        hull = parse_percent_value(shown.hull_text)
+        return drive.speech.update(DriveState(
+            throttle=shown.throttle_desired, hull_pct=None if hull is None else round(hull), forward_ms=moment.pose.forward_ms,
+            lean_deg=moment.lean_deg, braking=shown.brake_light not in (None, 'neutral')), now)
+
+    def _without_srv_echo(self, kind: Any, event: dict[str, Any], messages: list) -> list:
+        """The journal reports the hull too, in large steps. While the gauge is read, its line is enough."""
+        drive = self._srv_drive
+        if kind != 'HullDamage' or event.get('PlayerPilot') is False or drive is None or not drive.speech.knows_hull:
+            return messages
+        return [m for m in messages if m.key != 'ship:hull_damage']
+
+    def _target_lines(self, now: float) -> list[tuple[str, int, str]]:
+        """Name what the pilot has targeted. It takes the place of the beacon's own line, which has no name for it."""
+        objects = self._objects_around()
+        if objects is None:
+            return []
+        key = self._game_target(objects)
+        if key != self._srv_target[0]:
+            self._srv_target = (key, now, False)
+        if key is None or self._srv_target[2] or now - self._srv_target[1] < TARGET_SETTLE_S:
+            return []
+        self._srv_target = (key, now, True)
+        name, compass, subject = self._target_name(), self._driver_reading(now), None
+        if self.spatial_beacon is not None and self.spatial_beacon.enabled and compass is not None and compass.source == 'radar_target':
+            subject = self._beacon_subject(now)
+        if subject is None:
+            return [(t('표적: {name}', 'Target, {name}', name=name or pick('미확인 물체', 'Unknown object')), 50, 'srv:target')]
+        self._beacon_line_monitor().mark_said(subject)
+        what = t('표적, {name}', 'target, {name}', name=name) if name else subject.text
+        return [(t('비콘: {what}', 'Beacon on {what}', what=what), 50, 'srv:target')]
 
     def _arrival_lines(self, now: float) -> list[tuple[str, int, str]]:
         compass = self._driver_reading(now)

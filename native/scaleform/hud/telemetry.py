@@ -10,6 +10,7 @@ from native.current_menu_probe import BUILD_ID, Limits, identity_key, number
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.module_watch import ModuleWatchReads
+from native.scaleform.blocks import frame_label
 from native.scaleform.dom import (
     _clean_hud_text,
     _clean_percent_text,
@@ -44,6 +45,7 @@ from native.scaleform.resources import (
     _sort_resources_for_class,
     _validate_group_non_target_holders,
 )
+from native.scaleform.screens._batch import parts_by_name
 from native.ui_scheduler_discovery import read_ui_scheduler_components
 
 
@@ -249,6 +251,22 @@ def _sort_gauge_resources(rows: list[dict], cache: UISessionCache | None) -> lis
     return _sort_resources_for_class(rows, cache, 'CockpitGaugePanelApp')
 
 
+def _read_lights(graph: DiscoveryPacket, plate: dict | None) -> tuple[str | None, str | None]:
+    """The lights for "Board Ship" and "Hand Brake" on the gauges of an SRV, such as "neutral" or "blue"."""
+    node = _display_node_for_ref(graph, plate) if plate is not None else None
+    rows = parts_by_name(graph, node, ('first', 'second'), depth=2) if node is not None else {}
+    lights = (parts_by_name(graph, rows[row], ('light',), depth=2).get('light') if row in rows else None for row in ('first', 'second'))
+    return tuple(frame_label(graph, light) if light is not None else None for light in lights)
+
+
+def _read_reserve_fuel(graph: DiscoveryPacket, bar: dict | None, cache: UISessionCache | None) -> int | None:
+    """The fuel of an SRV in percent. It has no main tank, and the gauge holds the level of its reserve tank as a share of 1."""
+    if bar is None or _read_number_field(graph, bar, 'currentMainTankCapacity', cache) != 0.0:
+        return None
+    level = _read_number_field(graph, bar, 'currReserveTankLevel', cache)
+    return round(level * 100) if level is not None and 0.0 <= level <= 1.0 else None
+
+
 def read_hud_telemetry(
     session,
     *,
@@ -270,7 +288,8 @@ def read_hud_telemetry(
     if cache is not None and cache.module_base != session.module_base:
         cache.clear(session.module_base)
 
-    need_speed = topic in ('all', 'speed', 'summary')
+    driving = topic == 'srv'
+    need_speed = driving or topic in ('all', 'speed', 'summary')
     need_distance = topic in ('all', 'distance', 'summary')
     need_target_combat = topic in ('all', 'combat', 'target')
     need_target_summary = need_distance or need_target_combat
@@ -319,6 +338,9 @@ def read_hud_telemetry(
     speed_bars: int | None = None
     turn_zone: tuple[int, int] | None = None
     turn_limits: tuple[float, float] | None = None
+    fuel_pct: int | None = None
+    board_light: str | None = None
+    brake_light: str | None = None
     packet_end = None
     failed = False
 
@@ -330,6 +352,7 @@ def read_hud_telemetry(
         nonlocal docking_info_text, docking_speed_text, docking_speed_correct, docking_speed_too_fast
         nonlocal target_shield_state, target_shield_pct, target_hull_text, target_info_lines
         nonlocal target_module_name, target_module_health, legal_plate_text, speed_bars, turn_zone, turn_limits
+        nonlocal fuel_pct, board_light, brake_light
 
         crefs = _batch_refs(graph, root, ('_content', 'content'), cache, single_fn=_read_reference_fast)
         content = crefs.get('_content') or crefs.get('content')
@@ -343,6 +366,10 @@ def read_hud_telemetry(
             c_ref_fields.extend(('heat', 'heatWarningLabel'))
         if need_vitals:
             c_ref_fields.extend(('hullWarningLabel', 'fsdIndicator', 'shields', 'playerHullIndicator'))
+        if topic == 'vitals':
+            c_ref_fields.append('fuelBar')
+        if driving:
+            c_ref_fields.extend(('playerHullIndicator', 'deployablesPlate'))
         if need_target_summary:
             c_ref_fields.append('targetPanel')
         if need_target_combat:
@@ -397,7 +424,11 @@ def read_hud_telemetry(
                 if heat_pct is not None and heat_pct < 80.0:
                     heat_warning = False
 
+        if driving:
+            board_light, brake_light = _read_lights(graph, content_refs.get('deployablesPlate'))
+
         if need_vitals:
+            fuel_pct = _read_reserve_fuel(graph, content_refs.get('fuelBar'), cache)
             hull_warn_ref = content_refs.get('hullWarningLabel')
             if hull_warn_ref is not None and hull_warn_ref.get('own_visible') is True:
                 hl_txt = _read_text_ref(graph, hull_warn_ref, 'label', cache)
@@ -422,6 +453,7 @@ def read_hud_telemetry(
                     pct = next((_clean_percent_text(v) for _n, v in sh_texts if '%' in v), None)
                     shield_text = pct or (sh_texts[0][1] if sh_texts else None)
 
+        if need_vitals or driving:
             hull_sub = content_refs.get('playerHullIndicator')
             if hull_sub is not None and hull_sub.get('own_visible') is not False:
                 raw_hull = _read_text_ref(graph, hull_sub, '_valueField', cache)
@@ -434,6 +466,7 @@ def read_hud_telemetry(
                         or next((v for _n, v in hull_texts if '%' in v), None)
                     )
                 hull_text = _clean_percent_text(raw_hull)
+        if need_vitals:
             if hull_warning:
                 hull_pct = _parse_percent_value(hull_text)
                 if hull_pct is not None and hull_pct > 25.0:
@@ -530,7 +563,8 @@ def read_hud_telemetry(
             class_name_fn=_cached_class_name,
             packet_cls=DiscoveryPacket,
         )
-        if fast_hit is not None and fast_hit['targets']:
+        # The ship keeps its gauges while its SRV is out. They stay loaded and are hidden.
+        if fast_hit is not None and fast_hit['targets'] and fast_hit['targets'][0]['root'].get('own_visible') is not False:
             tgt = fast_hit['targets'][0]
             found_gauge = True
             _read_gauge_root(tgt['graph'], tgt['root'])
@@ -540,6 +574,7 @@ def read_hud_telemetry(
                 recheck=False,
             )
             seen: set[int] = set()
+            hidden: list[tuple[DiscoveryPacket, dict]] = []
             all_settled = True
             scan_clean = True
             try:
@@ -599,6 +634,9 @@ def read_hud_telemetry(
 
                     if cls != 'CockpitGaugePanelApp':
                         continue
+                    if root.get('own_visible') is False:
+                        hidden.append((graph, root))
+                        continue
 
                     found_gauge = True
                     if cache is not None:
@@ -617,6 +655,9 @@ def read_hud_telemetry(
                                 cache.hud_roots_fast['telemetry'] = entry
                     _read_gauge_root(graph, root)
                     break
+            if hidden and not found_gauge:
+                found_gauge = True
+                _read_gauge_root(*hidden[0])
     except BaseException:
         failed = True
         raise
@@ -664,6 +705,9 @@ def read_hud_telemetry(
         speed_bars=speed_bars,
         turn_zone=turn_zone,
         turn_limits=turn_limits,
+        fuel_pct=fuel_pct,
+        board_light=board_light,
+        brake_light=brake_light,
         validated=True,
         elapsed_ms=packet_end.get('elapsed_ms', 0),
         request_count=io.count,

@@ -210,7 +210,7 @@ class _DefaultScaleformReader:
             or (need_heat and snapshot.heat_text is None)
             or (need_distance and snapshot.target_distance is None)
         )
-        if needs_ship_fallback:
+        if needs_ship_fallback and topic != 'srv':  # those are the readings of the ship
             try:
                 ss_res = self.read_ship_state_snapshot(
                     context,

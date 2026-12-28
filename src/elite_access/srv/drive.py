@@ -9,7 +9,8 @@ import math
 from typing import Callable, Iterable
 
 from ..i18n import pick, t
-from .ground import Grid, Ground, GroundView, Pose
+from .ground import Grid, Ground, GroundView, Pose, dot
+from .speech import DriveSpeech
 from .terrain import STANDING_MS, Edge, edge_ahead, slope_ahead
 
 FRESH_S = 1.0  # an older pose says nothing about now, for example behind another window
@@ -29,6 +30,11 @@ class Moment:
     in_the_air: bool
     known: bool  # whether the ground ahead is
 
+    @property
+    def lean_deg(self) -> float | None:
+        """How far the roof is from straight up. None in the air."""
+        return None if self.in_the_air else math.degrees(math.acos(max(-1.0, min(1.0, dot(self.pose.roof, self.pose.up)))))
+
 
 def edge_line(edge: Edge) -> str:
     far = max(5, 5 * round(edge.distance_m / 5.0))
@@ -44,6 +50,7 @@ class Drive:
     def __init__(self, aside: Callable[[Callable[[], None]], None]) -> None:
         self._aside, self._working = aside, False
         self._ground = Ground()
+        self.speech = DriveSpeech()
         self._moment: Moment | None = None
         self.slope_deg: float | None = None
         self._none_since: float | None = None
