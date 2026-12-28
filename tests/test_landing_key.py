@@ -52,7 +52,7 @@ class _Lander(LandingMixin, HotkeysMixin, _Ship):
                 self.see(*self.scanner)
             if self.sync(screen) and not self.silent:
                 at = pose(x, z, h=self.h, up=up)
-                again = self._on_landing_sample(LandingReading(at, at.right, at.nose, SQUARE, footing), tuple(self.left))
+                again = self._on_landing_sample(LandingReading(at, at.right, at.nose, SQUARE, footing, ()), tuple(self.left))
                 self.left = all_grids(self.h) if again else []
             self._refresh_flight_flags_cache()
             self._poll_landing()
@@ -118,9 +118,9 @@ class LandingKeyTests(unittest.TestCase):
     def test_near_the_place_the_beacon_rests_and_speech_leads(self):
         lander = self.lander()
         lander.look()
-        self.assertEqual(lander.be(60.0, 0.0), ['12 meters forward'])
+        self.assertEqual(lander.be(60.0, 0.0), ['8 meters forward'])
         self.assertEqual((lander.beacon.source, lander.beacon.active), ('tracked', False))
-        self.assertEqual(lander.be(72.0, 0.0), ['Over flat ground, sink with F'])
+        self.assertEqual(lander.be(68.0, 0.0), ['Over flat ground, sink with F'])
 
     def test_landing_ends_it_in_silence(self):
         lander = self.lander()

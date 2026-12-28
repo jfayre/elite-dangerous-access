@@ -13,35 +13,60 @@ Found on 4.5.0.2 on Matet 3 and Chati 1 on 26 and 27 December 2026.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import struct
+import time
 from typing import Any
 
 from elite_access.ground_map import Pose
-from elite_access.landing.square import Footing, LandingReading, Square
+from elite_access.landing.square import Footing, LandingReading, Rock, Square
 from elite_access.vectors import Vec3, dot
 from native.component_lists import Row, entries, packet
 from native.ground_reader import BUILD, KNOWN_GROUND_PLACES_BY_BUILD, GridReader, is_direction, read_stand
 from native.sensor_transforms import _finite_vec3
+from native.solid_things import KNOWN_SOLID_PLACES_BY_BUILD, read_solids
 
 KNOWN_LANDING_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
-        **KNOWN_GROUND_PLACES_BY_BUILD[BUILD],
+        **KNOWN_GROUND_PLACES_BY_BUILD[BUILD], **KNOWN_SOLID_PLACES_BY_BUILD[BUILD],
         'axes': (0x60A7000, 0x480), 'right': 0x1E0, 'roof': 0x1F0, 'nose': 0x200, 'ship': 0x210,
         'module': (0x607D790, 0xFA0), 'corners': (0x390, 0x440, 0x4F0, 0x5A0), 'drops': (0x730, 0x870, 0x9B0, 0xAF0), 'normal': 0xF00, 'suitable': 0x306,
     },
 }
 
 STILL_BELOW_M = 30.0  # our own choice: a square or a place farther from the ship than this is an old one
+ROCKS_EVERY_S = 2.0  # our own choice. New ones come into reach as the ship moves
+LARGEST_THING_M = 100.0  # our own choice: what has a larger body is the ground itself
 SMALLEST_SQUARE_M, LARGEST_SQUARE_M = 3.0, 200.0  # our own choice. It was 12 and 21 meters wide for two ships
 
 
 class LandingReader(GridReader):
+    def invalidate(self) -> None:
+        super().invalidate()
+        self._rocks_at = -math.inf
+
     def read(self, session: Any, build_id: str | None, own: int) -> LandingReading | None:
         """``own`` is the pilot's ship. 0 means that nobody knows it, and then there may be only one. None when the ship is high up."""
         known = KNOWN_LANDING_PLACES_BY_BUILD.get(build_id or '')
         self._row = None
-        return packet(session, lambda: self._reading(session, known, own)) if known is not None else None
+        reading = packet(session, lambda: self._reading(session, known, own)) if known is not None else None
+        now = time.monotonic()
+        if reading is not None and now - self._rocks_at >= ROCKS_EVERY_S:
+            self._rocks_at = now
+            reading = replace(reading, rocks=self._rocks(session, known, reading.pose.entity))
+        return reading
+
+    @staticmethod
+    def _rocks(session: Any, known: dict[str, Any], own: int) -> tuple[Rock, ...] | None:
+        """All solid things but the ship itself and the ground."""
+        solids = read_solids(session, known, {own})
+        if solids is None:
+            return None
+        ground = {s.owner for s in solids if math.dist(s.low, s.high) > LARGEST_THING_M}
+        found = {(s.low, s.high) for s in solids if s.owner and s.owner != own and s.owner not in ground}
+        return tuple(Rock(tuple((a + b) / 2.0 for a, b in zip(low, high)), sum(b - a for a, b in zip(low, high)) / 6.0) for low, high in found
+                     if all(b >= a for a, b in zip(low, high)))
 
     def _reading(self, session: Any, known: dict[str, Any], own: int) -> LandingReading | None:
         grounds = entries(session, known['terrain'])

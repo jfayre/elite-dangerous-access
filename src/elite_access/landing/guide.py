@@ -13,8 +13,8 @@ from ..ground_map import Grid, Ground, GroundView, Pose, Vec3
 from ..i18n import pick, t
 from ..object_list import direction
 from ..vectors import dot
-from .flat import find_flat, slope_at
-from .square import TOO_STEEP_DEG, LandingReading, Square, slope_text
+from .flat import CLEAR_M, Ball, find_flat, is_clear, slope_at
+from .square import TOO_STEEP_DEG, LandingReading, Rock, Square, slope_text
 
 CELL_M, REACH_M = 4.0, 8.0  # our own choice, for points of the ground that are 4 to 6 meters apart
 # These numbers were agreed with the owner.
@@ -33,8 +33,11 @@ SLOW_S = 1.0
 AGAIN_M, AGAIN_S, SAME_AGAIN_S = 1.0, 6.0, 15.0  # a pilot who has stopped short of the place hears where it is once more
 OVER_THE_GROUND_M = 20.0  # the beacon stays this far above the ground on the way
 WAY_STEP_M = 10.0
-TOUCHES_M = 0.1  # a corner of the square is in the ground
+DOWN_M = 2.5  # so near to the ground the ship lies on it or nearly does. It was 1.5 to 1.9 while it lay beside a rock
+SETTLES_M = 0.5  # while the ship still slides or sinks by more than this, the game may change its mind
+STICKS_OUT_M = 1.5  # over the ground. The game took the ship over rocks of 1.5 meters now and then, and never with one of 3 meters under the hull
 LEAP_M = 300.0  # the ship is somewhere else, or its coordinates are new
+ROCKS_AROUND_M = 50.0
 STILL_M = 0.5  # between two readings. The square is read a moment later than the place, which makes it wrong in flight
 USUAL_SQUARE = Square(0.0, 0.0, 21.0, 20.0)  # of the ship in the training, until the game has measured the ground under this one
 
@@ -86,6 +89,7 @@ class FlatGuide:
         self._read_at = -math.inf
         self._square: Square | None = None
         self._serial = 0
+        self._rocks: tuple[Rock, ...] | None = None
         self._refused: list[Vec3] = []
         self._forget_place()
         self._offered: list[Vec3] = []
@@ -99,13 +103,15 @@ class FlatGuide:
         self._over_said: bool | None = None  # whether the gear was down when it was said
         self._said: tuple[float, float] | None = None
         self._said_at = -math.inf
-        self._touching_since: float | None = None
+        self._down: tuple[float, Vec3] | None = None  # since when the ship has not moved near the ground, and where
+        self._judged_rocks: frozenset[Rock] | None = None  # those around the place
 
     def _stop_asking(self) -> None:
         self._asked_at: float | None = None
         self._ticket: object | None = None  # of the search that is under way
         self._found: _Found | None = None
         self._slow_said = False
+        self._for_rocks = False  # the mod itself asks, because there are rocks at the place
 
     @property
     def busy(self) -> bool:
@@ -134,7 +140,7 @@ class FlatGuide:
         with self._lock:
             self.end()
             self._ground.forget()
-            self._reading, self._refused, self._offered = None, [], []
+            self._reading, self._rocks, self._refused, self._offered = None, None, [], []
 
     def reading(self, now: float) -> LandingReading | None:
         return self._reading if now - self._read_at <= FRESH_S else None
@@ -152,6 +158,8 @@ class FlatGuide:
             if reading.square is not None and (self._square is None or moved <= STILL_M):
                 self._square = reading.square
             self._reading, self._read_at = reading, now
+            if reading.rocks is not None:
+                self._rocks = reading.rocks
         return self._ground.take(reading.pose, grids, self._aside)
 
     # --- where the place is -----------------------------------------------------------------------------------
@@ -195,17 +203,28 @@ class FlatGuide:
 
     # --- the search -------------------------------------------------------------------------------------------
 
+    def _balls(self, view: GroundView) -> list[Ball]:
+        """The rocks that stick out of the ground far enough to be in the way."""
+        balls = []
+        for rock in self._rocks or ():
+            x, y, z = view.to_grid.point(rock.middle)
+            height = view.field.height(x, z)
+            if height is None or y + rock.radius - height > STICKS_OUT_M:
+                balls.append((x, z, rock.radius))
+        return balls
+
     def _start_search(self, view: GroundView, reading: LandingReading) -> None:
         ticket = self._ticket = object()
         square, turn = self._square or USUAL_SQUARE, view.to_grid
         middle = tuple(p + square.right_m * r + square.ahead_m * a for p, r, a in zip(reading.pose.position, reading.right, reading.ahead))
         x, _y, z = turn.point(middle)
         dx, _dy, dz = turn.direction(reading.ahead)
+        rocks = self._balls(view)
         skip = [(p[0], p[2]) for p in map(turn.point, (*self._offered, *self._refused))]
 
         def search() -> None:
             try:
-                spot, far = find_flat(view.field, x, z, dx, dz, square, skip)
+                spot, far = find_flat(view.field, x, z, dx, dz, square, skip, rocks)
             except Exception:  # without an answer the key would stay silent for good
                 spot, far = None, 0.0
             if spot is None:
@@ -223,17 +242,21 @@ class FlatGuide:
             return []
         waited = now - self._asked_at
         view = self._ground.view()
-        if self._ticket is None and reading is not None and view is not None and (self._ground.all_read or waited >= ALL_READ_WITHIN_S):
+        if self._ticket is None and reading is not None and view is not None and ((self._ground.all_read and self._rocks is not None) or waited >= ALL_READ_WITHIN_S):
             self._start_search(view, reading)
         found = self._found
         if found is not None and reading is not None:
-            self._stop_asking()
+            for_rocks, _ = self._for_rocks, self._stop_asking()
             self._answered_at = now
-            return [self._take(found, reading, now)]
+            text = self._take(found, reading, now)
+            if for_rocks:
+                self._resting = found.position is None
+                text = t('그곳에 바위 있음. {text}', 'Rocks there. {text}', text=text)
+            return [text]
         if self._ticket is None and waited >= UNKNOWN_AFTER_S:
             self._stop_asking()
             return [pick('여기 지형 알 수 없음', 'Ground not known here')]
-        if waited >= SLOW_S and not self._slow_said:
+        if waited >= SLOW_S and not self._slow_said and not self._for_rocks:
             self._slow_said = True
             return [pick('찾는 중', 'Searching')]
         return []
@@ -247,14 +270,19 @@ class FlatGuide:
                     else t('{far}미터 이내에 평지 없음', 'No flat ground within {far} meters', far=far))
         self._forget_place()
         self._serial += 1
-        self.place, self._judged = Place(self._serial, found.position, found.slope_deg), found.square
+        self.place, self._judged, self._judged_rocks = Place(self._serial, found.position, found.slope_deg), found.square, None
+        self._judged_rocks = self._rocks_around()
         self._offered.append(found.position)
         right_m, ahead_m = self._away(reading)
         far = math.hypot(right_m, ahead_m)
         self._said, self._said_at = (right_m, ahead_m), now
         if far <= OVER_M:
             return ', '.join((pick('바로 아래 평지', 'Flat ground right below'), slope_text(found.slope_deg)))
-        parts = [pick('평지', 'Flat ground'), _meters(round(far) if far < 100.0 else 10 * round(far / 10.0)), direction((right_m / far, 0.0, ahead_m / far))]
+        name = pick('평지', 'Flat ground')
+        if far <= NEAR_M:  # the beacon is quiet there, so the pilot needs the exact way at once
+            parts = [name, correction(right_m, ahead_m)]
+        else:
+            parts = [name, _meters(round(far) if far < 100.0 else 10 * round(far / 10.0)), direction((right_m / far, 0.0, ahead_m / far))]
         if found.higher_m is not None and abs(found.higher_m) >= SAY_HEIGHT_FROM_M:
             height = round(abs(found.higher_m))
             parts.append(t('{n}미터 높음', '{n} meters higher', n=height) if found.higher_m > 0 else t('{n}미터 낮음', '{n} meters lower', n=height))
@@ -271,13 +299,15 @@ class FlatGuide:
                 return said
             if self._does_not_fit(reading):
                 return self._rest(pick('이 함선에는 너무 가파름, Left Alt N으로 다음 장소', 'Too steep there for this ship, Left Alt N for the next place'))
+            if self._asked_at is None and not self._over and self._has_rocks(reading):
+                self._ask_again(now)
             right_m, ahead_m = self._away(reading)
             far = math.hypot(right_m, ahead_m)
             if not self._is_near(far):
-                self._said, self._over, self._over_said, self._touching_since = None, False, None, None
+                self._said, self._over, self._over_said, self._down = None, False, None, None
                 return []
             if self._is_refused(reading, now):
-                return self._rest(pick('여기는 착륙 거부됨, Left Alt N으로 다음 장소', 'Refused here, Left Alt N for the next place'))
+                return self._rest(pick('여기는 착륙 불가, Left Alt N으로 다음 장소', 'Unsuitable here, Left Alt N for the next place'))
             self._over = far < (OFF_M if self._over else OVER_M)
             if self._over:
                 return self._over_line(gear_down, now)
@@ -300,14 +330,39 @@ class FlatGuide:
         return [correction(right_m, ahead_m)]
 
     def _is_refused(self, reading: LandingReading, now: float) -> bool:
-        """The ship lies on the ground, and the game does not let it land."""
-        footing = reading.footing
-        if footing is None or footing.suitable or footing.lowest_m > TOUCHES_M:
-            self._touching_since = None
+        """The ship lies on the ground or hangs just above it, and the game does not let it land."""
+        footing, at = reading.footing, reading.pose.position
+        if footing is None or footing.suitable or footing.lowest_m > DOWN_M:
+            self._down = None
             return False
-        if self._touching_since is None:
-            self._touching_since = now
-        return now - self._touching_since >= REFUSED_S
+        if self._down is None or math.dist(self._down[1], at) > SETTLES_M:
+            self._down = now, at
+        return now - self._down[0] >= REFUSED_S
+
+    def _has_rocks(self, reading: LandingReading) -> bool:
+        """The game knows rocks only near the ship, so some show up when the ship is on its way."""
+        view, around = self._ground.view(), self._rocks_around()
+        if view is None or around == self._judged_rocks:
+            return False
+        self._judged_rocks = around
+        x, _y, z = view.to_grid.point(self.place.position)
+        dx, _dy, dz = view.to_grid.direction(reading.ahead)
+        right_m, ahead_m = self._away(reading)
+        far = math.hypot(right_m, ahead_m)
+        if far > NEAR_M:  # the ship will arrive with its nose towards the place
+            from_x, _y, from_z = view.to_grid.point(reading.pose.position)
+            size = math.hypot(x - from_x, z - from_z) or 1.0
+            dx, dz = (x - from_x) / size, (z - from_z) / size
+        return not is_clear(self._balls(view), x, z, dx, dz, self._square or USUAL_SQUARE, CLEAR_M / 2.0)  # less strict than the search, so that a place holds
+
+    def _rocks_around(self) -> frozenset[Rock]:
+        return frozenset(r for r in self._rocks or () if math.dist(r.middle, self.place.position) < ROCKS_AROUND_M)
+
+    def _ask_again(self, now: float) -> None:
+        """Look for another place, also right beside this one."""
+        self._offered = [p for p in self._offered if p != self.place.position]
+        self._stop_asking()
+        self._asked_at, self._for_rocks = now, True
 
     def _does_not_fit(self, reading: LandingReading) -> bool:
         """The game tells how large the square is only near the ground, and for a large ship the place may be too steep after all."""

@@ -9,9 +9,9 @@ import unittest
 from unittest import mock
 
 from elite_access.i18n import use_language
-from elite_access.landing.flat import find_flat, slope_at
+from elite_access.landing.flat import find_flat, is_clear, slope_at
 from elite_access.landing.guide import FlatGuide
-from elite_access.landing.square import Footing, LandingReading, Square
+from elite_access.landing.square import Footing, LandingReading, Rock, Square
 from elite_access.ground_map import HeightField
 from test_ground_map import grids, level, pose
 
@@ -80,6 +80,28 @@ def all_grids(h, origin=(0.0, 0.0, 0.0)):
     return [replace(one, left=len(found) - 1 - n) for n, one in enumerate(found)]
 
 
+class RockTests(unittest.TestCase):
+    def find(self, *rocks, h=level, nose=(1.0, 0.0)):
+        return find_flat(field(h), 0.0, 0.0, *nose, SQUARE, rocks=rocks)[0]
+
+    def test_a_rock_under_the_ship_moves_the_place_aside(self):
+        self.assertEqual((self.find().x, self.find().z), (0.0, 0.0))
+        for nose in NOSES.values():
+            spot = self.find((3.0, 4.0, 3.0), nose=nose)
+            if math.hypot(spot.x, spot.z) > 25.0:  # so far away the ship arrives with its nose that way
+                nose = spot.x / math.hypot(spot.x, spot.z), spot.z / math.hypot(spot.x, spot.z)
+            right, ahead = (3.0 - spot.x) * nose[1] - (4.0 - spot.z) * nose[0], (3.0 - spot.x) * nose[0] + (4.0 - spot.z) * nose[1]
+            gap = math.hypot(max(0.0, abs(right) - 10.5), max(0.0, abs(ahead) - 10.0)) - 3.0
+            self.assertGreaterEqual(gap, 3.0)  # the ship may be three meters off
+            self.assertLess(math.hypot(spot.x, spot.z), 26.0)
+
+    def test_a_gap_between_rocks_is_found(self):
+        rocks = [(x, z, 3.0) for x in range(-160, 161, 20) for z in range(-160, 161, 20) if math.hypot(x - 52, z) > 22]
+        spot = self.find(*rocks)
+        self.assertLess(math.hypot(spot.x - 52, spot.z), 17.0)
+        self.assertTrue(is_clear(rocks, spot.x, spot.z, 1.0, 0.0, SQUARE))
+
+
 class YieldTests(unittest.TestCase):
     def test_a_long_search_lets_the_other_threads_work(self):
         """The interpreter runs one thread at a time, and the readers of the flight warnings must not wait for the search."""
@@ -105,6 +127,8 @@ class YieldTests(unittest.TestCase):
 class Flight:
     """A ship over made-up ground, with a clock."""
 
+    rocks: tuple | None = ()
+
     def __init__(self, h=terrace, *, nose=(1.0, 0.0), square=SQUARE):
         self.h, self.nose, self.square, self.now, self.origin = h, nose, square, 100.0, (0.0, 0.0, 0.0)
         self.guide, self.left, self.said, self.gear = FlatGuide(lambda work: work()), all_grids(h), [], True
@@ -115,7 +139,7 @@ class Flight:
         for _ in range(times):
             self.now += step
             at = pose(x, z, h=self.h, nose=self.nose, up=up, origin=self.origin)
-            reading = LandingReading(at, at.right, at.nose, self.square, footing)
+            reading = LandingReading(at, at.right, at.nose, self.square, footing, self.rocks)
             again = self.guide.feed(reading, tuple(self.left), self.now)
             self.left = all_grids(self.h, self.origin) if again else []
             if listen:
@@ -252,7 +276,7 @@ class GuideTests(unittest.TestCase):
         flight = Flight()
         said = flight.find(56.0)
         self.assertEqual(len(said), 1, said)
-        self.assertRegex(said[0], '^Flat ground, 16 meters, ahead')
+        self.assertRegex(said[0], '^Flat ground, 12 meters forward, slope ')
         self.assertEqual(flight.be(56.0, 0.0, times=6), [])
 
     def test_when_all_places_were_offered(self):
@@ -281,12 +305,70 @@ class GuideTests(unittest.TestCase):
         flight.gear = True
         self.assertEqual(self.near(0.0, 0.0, flight=flight)[0], ['Over flat ground, sink with F'])
 
+    def rock(self, x, z, radius=3.0, h=level):
+        """A rock that sits half in the ground, as those on Chati 1 did."""
+        at = pose(x, z, h=h)
+        return Rock(at.position, radius)
+
+    def test_rocks_are_left_out_and_small_ones_do_not_matter(self):
+        flight = Flight(level)
+        flight.rocks = (self.rock(4.0, 4.0, 1.3),)
+        self.assertEqual(flight.find()[0], 'Flat ground right below, level ground')
+        flight = Flight(level)
+        flight.rocks = (self.rock(4.0, 4.0),)
+        self.assertRegex(flight.find()[0], r'^Flat ground, (1\d|2\d) meters (left|right|forward|back)')
+
+    def test_the_answer_waits_for_the_rocks_but_not_for_ever(self):
+        flight = Flight(level)
+        flight.rocks = None
+        said = flight.find()
+        self.assertEqual(said[0], 'Searching')
+        self.assertTrue(said[1].startswith('Flat ground'), said)
+
+    def test_rocks_that_show_up_on_the_way_move_the_place(self):
+        """The game knows rocks only up to about 150 meters away."""
+        flight = Flight()
+        flight.find()
+        before = flight.guide.place
+        x, _y, z = pose(0, 0).turn.point(before.position)
+        flight.rocks = (self.rock(x, z, 4.0, terrace),)
+        said = flight.be(0.0, 0.0, times=4)
+        self.assertEqual(len(said), 1, said)
+        self.assertRegex(said[0], '^Rocks there. Flat ground, [0-9]+ meters, ')
+        self.assertNotEqual(flight.guide.place.serial, before.serial)
+        self.assertEqual(flight.be(0.0, 0.0, times=6), [])
+
+    def test_the_place_does_not_jump_while_the_ship_turns_towards_it(self):
+        flight = Flight()
+        flight.rocks = tuple(self.rock(x, z, 3.0, terrace) for x in range(60, 111, 25) for z in range(-90, 91, 30))
+        flight.find()
+        place = flight.guide.place
+        self.assertIsNotNone(place)
+        for degrees in range(0, 360, 15):
+            flight.nose = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+            flight.rocks = tuple(reversed(flight.rocks))  # they come in any order
+            self.assertEqual(flight.be(0.0, 0.0), [])
+        self.assertIs(flight.guide.place, place)
+
+    def test_rocks_everywhere(self):
+        flight = Flight()
+        flight.find()
+        flight.rocks = tuple(self.rock(x, z, 5.0, terrace) for x in range(-200, 201, 16) for z in range(-200, 201, 16))
+        self.assertEqual(flight.be(0.0, 0.0, times=6), ['Rocks there. No flat ground within 200 meters'])
+        self.assertTrue(flight.guide.aim(flight.now).quiet)
+
+    def test_no_new_place_while_the_ship_sinks_onto_this_one(self):
+        _said, flight = self.near(0.0, 0.0)
+        x, _y, z = pose(0, 0).turn.point(flight.guide.place.position)
+        flight.rocks = (self.rock(x + 4.0, z),)
+        self.assertEqual(flight.be(x, z, 8.0, times=6), [])
+
     def test_ground_that_refuses_the_ship(self):
         _said, flight = self.near(0.0, 0.0)
         x, _y, z = pose(0, 0).turn.point(flight.guide.place.position)
-        refused = Footing(9.0, 0.0, False)
+        refused = Footing(9.0, 1.9, False)  # the ship lay on the ground like this on 27 December
         self.assertEqual(flight.be(x, z, 5.0, times=9, footing=refused), [])
-        self.assertEqual(flight.be(x, z, 5.0, times=3, footing=refused), ['Refused here, Left Alt N for the next place'])
+        self.assertEqual(flight.be(x, z, 5.0, times=3, footing=refused), ['Unsuitable here, Left Alt N for the next place'])
         self.assertEqual(flight.be(x + 10.0, z, 20.0, times=5), [])
         self.assertTrue(flight.guide.aim(flight.now).quiet)
         before = flight.guide.place.position
@@ -298,8 +380,10 @@ class GuideTests(unittest.TestCase):
     def test_a_short_touch_or_ground_that_is_fine_is_no_refusal(self):
         _said, flight = self.near(0.0, 0.0)
         x, _y, z = pose(0, 0).turn.point(flight.guide.place.position)
-        for footing in (Footing(9.0, 0.0, False), Footing(9.0, 0.0, True), None, Footing(9.0, 1.4, False)):
+        for footing in (Footing(9.0, 0.0, False), Footing(9.0, 0.0, True), None, Footing(9.0, 6.0, False)):
             self.assertEqual(flight.be(x, z, 5.0, times=7, footing=footing), [])
+        for n in range(20):  # it slides and settles, and the game may still say yes
+            self.assertEqual(flight.be(x - 2.0 + 0.2 * n, z, 5.0, footing=Footing(9.0, 1.5, False)), [])
 
     def test_a_larger_ship_than_was_thought(self):
         """The game tells the size of the square only near the ground, with the gear down."""

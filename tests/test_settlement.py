@@ -24,7 +24,35 @@ THINGS = {  # symbol, key of its name, place
 }
 
 
-class Town(Memory):
+class SolidMemory(Memory):
+    """With the game's list of solid things."""
+
+    def solids(self, owner):
+        self.components(PLACES['rigs'], 0xD80000, [owner])
+        self.put(0xD80000 + 0x80 + PLACES['world_at'], '<Q', WORLD)
+        self.empty_world()
+
+    def empty_world(self):
+        self.add(WORLD, 0x200)
+        self.put(WORLD, '<Q', BASE + PLACES['world_type'])
+        self.put(WORLD + PLACES['bodies_at'], '<Q', BODIES)
+        self.add(BODIES, PLACES['body_entry'] * PLACES['most_bodies'])
+        self.count = 0
+
+    def body(self, owner, low, high, *, at=None):
+        """A solid thing. The list has room for many, and what is gone leaves its address behind."""
+        at = self.count if at is None else at
+        self.count = at + 1
+        address = 0x3000000 + at * 0x1000
+        self.add(address, 0x100)
+        self.put(BODIES + at * PLACES['body_entry'], '<Q', address)
+        self.put(address, '<Q', BASE + PLACES['body_type'])
+        self.put(address + PLACES['body_owner'], '<Q', owner + 8)
+        self.put(address + PLACES['body_box'][0], '<3f', *low)
+        self.put(address + PLACES['body_box'][1], '<3f', *high)
+
+
+class Town(SolidMemory):
     def __init__(self, driving=True):
         super().__init__()
         self.text_at = 0xC00000
@@ -40,11 +68,7 @@ class Town(Memory):
             if key:
                 self.put(self.part('names', i) + 0x270, '<Q', self.text(key))
             self.put(self.part('rigs', i) + PLACES['world_at'], '<Q', WORLD)
-        self.add(WORLD, 0x200)
-        self.put(WORLD, '<Q', BASE + PLACES['world_type'])
-        self.put(WORLD + PLACES['bodies_at'], '<Q', BODIES)
-        self.add(BODIES, PLACES['body_entry'] * PLACES['most_bodies'])
-        self.count = 0
+        self.empty_world()
 
     def part(self, name, i):
         return 0xD00000 + LISTS.index(name) * 0x10000 + 0x80 + i * PLACES[name][1]
@@ -60,17 +84,7 @@ class Town(Memory):
         self.components(VEHICLE, 0xF00000, [SRV] if driving else [])
         self.put(SENSOR + 0x38, '<Q', SRV if driving else OWN_SHIP)
 
-    def body(self, owner, low, high, *, at=None):
-        """A solid thing. The list has room for many, and what is gone leaves its address behind."""
-        at = self.count if at is None else at
-        self.count = at + 1
-        address = 0x3000000 + at * 0x1000
-        self.add(address, 0x100)
-        self.put(BODIES + at * PLACES['body_entry'], '<Q', address)
-        self.put(address, '<Q', BASE + PLACES['body_type'])
-        self.put(address + PLACES['body_owner'], '<Q', owner + 8)
-        self.put(address + PLACES['body_box'][0], '<3f', *low)
-        self.put(address + PLACES['body_box'][1], '<3f', *high)
+
 
 
 def around(memory, *contacts, cache=None, now=100.0, own=(0.0, 0.0, 0.0)):
