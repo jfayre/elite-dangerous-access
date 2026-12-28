@@ -174,6 +174,7 @@ class SurroundingsCache:
     vehicle_at: float = -1e9
     parts: tuple[Part, ...] = ()  # of the settlement around the SRV
     parts_at: float = -1e9
+    parts_scanned: set[int] = field(default_factory=set)  # which of them the scanner had the last time
 
     def forget_rocks(self) -> None:
         self.rocks, self.slots, self.sizes = {}, {}, {}
@@ -703,6 +704,14 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
         cache.kinds, cache.models, cache.contents, cache.types, cache.names, cache.pilots = {}, {}, {}, {}, {}, {}
         cache.humans = set()
     details = {SHIP: cache.models, CHUNK: cache.contents}
+    axes = getattr(sensors, 'own_axes', None)
+    # A part that the scanner has dropped was probably shot, so the parts are read again at once.
+    if axes is not None and cache.driving and (now - cache.parts_at >= PARTS_EVERY_S or cache.parts_scanned - entities):
+        cache.parts_at = now
+        parts = read_parts(session, build_id, cache.parts)
+        cache.parts = cache.parts if parts is None else parts
+    parts_here = {p.entity: p for p in cache.parts}
+    cache.parts_scanned = entities & parts_here.keys()
     out = []
     for c in contacts:
         if c.flags & FLAG_SHIP == FLAG_SHIP:
@@ -713,17 +722,16 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
             kind = cache.kinds.get(c.entity) or UNKNOWN
         own = cache.driving and c.entity == cache.own_ship and kind == SHIP
         name_key, own_name = cache.names.get(c.entity, (None, False)) if kind != SHIP else (None, False)
-        out.append(SpaceObject(
-            key=('contact', c.handle_obj), kind=kind, distance_m=c.distance_m, unit_ruf=c.unit_xyz,
-            model=details.get(kind, cache.types).get(c.entity), police=c.entity in cache.police, affiliation=(affiliations or {}).get(c.handle_obj), is_target=c.is_locked,
+        model = details.get(kind, cache.types).get(c.entity)
+        part = parts_here.get(c.entity)
+        if part is not None and kind == UNKNOWN:
+            kind, model = part.kind, part.model
+        out.append(SpaceObject(  # the scanner finds a part only from nearby, and the part keeps its key, because it may be tracked already
+            key=('contact', c.handle_obj) if part is None else ('part', c.entity), kind=kind, distance_m=c.distance_m, unit_ruf=c.unit_xyz,
+            model=model, police=c.entity in cache.police, affiliation=(affiliations or {}).get(c.handle_obj), is_target=c.is_locked,
             name_key=name_key, own_name=own_name, pilot=cache.pilots.get(c.entity) if kind == SHIP else None,
             human=kind == SHIP and c.entity in cache.humans, own=own))
-    axes = getattr(sensors, 'own_axes', None)
     if axes is not None and cache.driving:
-        if now - cache.parts_at >= PARTS_EVERY_S:
-            cache.parts_at = now
-            parts = read_parts(session, build_id, cache.parts)
-            cache.parts = cache.parts if parts is None else parts
         out += [o for o in (_seen_part(p, sensors.own_pos, axes) for p in cache.parts if p.entity not in entities) if o is not None]
     if axes is not None and body_marks:
         out += _find_bodies(session, scanner, recipe, cache, sensors, body_marks)

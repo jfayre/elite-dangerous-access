@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import unittest
 
+from elite_access.object_list import label
 from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD, PARTS_EVERY_S, kind_of, read_parts
 from native.srv_reader import KNOWN_SRV_PLACES_BY_BUILD
 from native.surroundings import SurroundingsCache, read_surroundings
@@ -12,6 +13,7 @@ PLACES = KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD]
 VEHICLE = KNOWN_SRV_PLACES_BY_BUILD[BUILD]['vehicle']
 SRV = 0x260000
 LINK, HOUSE, LAMP, TURRET, SETTLEMENT = (0xA00000 + i * 0x10000 for i in range(5))
+LISTS = ('places', 'symbols', 'names', 'rigs', 'states')
 WORLD, BODIES = 0xB00000, 0xB10000
 THINGS = {  # symbol, key of its name, place
     LINK: ('poi_datalink', 'PLANET_TERMINAL_operations', (0.0, 0.0, 104.0)),
@@ -27,7 +29,7 @@ class Town(Memory):
         super().__init__()
         self.text_at = 0xC00000
         self.in_srv(driving)
-        for n, name in enumerate(('places', 'symbols', 'names', 'rigs')):
+        for n, name in enumerate(LISTS):
             self.components(PLACES[name], 0xD00000 + n * 0x10000, list(THINGS))
         for i, (_entity, (symbol, key, place)) in enumerate(THINGS.items()):
             self.put(self.part('places', i) + PLACES['place_at'], '<3f', *place)
@@ -45,7 +47,7 @@ class Town(Memory):
         self.count = 0
 
     def part(self, name, i):
-        return 0xD00000 + ('places', 'symbols', 'names', 'rigs').index(name) * 0x10000 + 0x80 + i * PLACES[name][1]
+        return 0xD00000 + LISTS.index(name) * 0x10000 + 0x80 + i * PLACES[name][1]
 
     def text(self, words):
         self.text_at += 0x200
@@ -80,11 +82,11 @@ class Kinds(unittest.TestCase):
         """Every symbol of the settlement in the training."""
         for symbol, kind in {
                 'poi_datalink': ('terminal', None), 'poi_generator': ('structure', 'generator'), 'poi_generatorshield': ('structure', 'shield'),
-                'poi_smallhatch': ('structure', 'hatch'), 'poi_canisterbroken': ('structure', 'canister'), 'pb_gen_cargosilos': ('structure', 'silos'),
+                'poi_smallhatch': ('structure', 'hatch'), 'poi_canisterbroken': ('structure', 'canister'), 'poi_turretplatforma': ('structure', 'turret'), 'pb_gen_cargosilos': ('structure', 'silos'),
                 'pb_gen_crategroupa': ('structure', 'crates'), 'pb_gen_crategroupb': ('structure', 'crates'), 'pb_gen_buildingsectionj': ('building', None),
                 'poi_hubaccessterminal': ('terminal', None),
                 **dict.fromkeys(('pb_lamppost', 'pb_roof_decor2', 'pb_roof_decor5', 'pb_roof_decor9', 'pb_floordecor3_fd', 'pb_floordecor4_fd',
-                                 'pb_pipe_low_enddown90', 'pb_gen_roadramp5m', 'poi_turretplatforma', 'tutorialsettlement', ''))}.items():
+                                 'pb_pipe_low_enddown90', 'pb_gen_roadramp5m', 'tutorialsettlement', ''))}.items():
             with self.subTest(symbol=symbol):
                 self.assertEqual(kind_of(symbol, None), kind)
 
@@ -97,7 +99,7 @@ class Parts(unittest.TestCase):
         memory = Town()
         memory.body(HOUSE, (-50.0, 0.0, 10.0), (50.0, 30.0, 110.0))
         parts = {p.entity: p for p in read_parts(memory, BUILD)}
-        self.assertEqual(set(parts), {LINK, HOUSE})
+        self.assertEqual(set(parts), {LINK, HOUSE, TURRET})
         self.assertEqual((parts[LINK].kind, parts[LINK].name_key), ('terminal', 'PLANET_TERMINAL_operations'))
         self.assertEqual((parts[HOUSE].low, parts[HOUSE].high), ((-50.0, 0.0, 10.0), (50.0, 30.0, 110.0)))
 
@@ -159,9 +161,20 @@ class InTheList(unittest.TestCase):
         link = self.find(around(memory, cache=cache, now=100.5 + PARTS_EVERY_S, own=(0.0, 0.0, 50.0)), 'terminal')
         self.assertAlmostEqual(link.distance_m, 154.0, places=3)
 
-    def test_contact_wins_over_the_part(self):
-        found = around(Town(), contact(7, 0x10, 104.0, LINK))
-        self.assertEqual([o.key for o in found if o.key[1] in (7, LINK)], [('contact', 7)])
+    def test_contact_that_is_a_part_is_listed_once_under_the_same_key(self):
+        """The scanner finds a turret that is tracked already. It must not be a new thing then."""
+        memory, cache = Town(), SurroundingsCache()
+        before = [o for o in around(memory, cache=cache) if o.model == 'turret']
+        after = [o for o in around(memory, contact(7, 0x20000, 42.0, TURRET), cache=cache, now=100.4) if o.kind != 'building']
+        self.assertEqual([(o.key, label(o)) for o in before], [(('part', TURRET), 'Turret')])
+        self.assertEqual([(o.key, label(o), o.distance_m) for o in after if o.kind == 'structure'], [(('part', TURRET), 'Turret', 42.0)])
+        self.assertFalse([o for o in after if o.kind == 'unknown'])
+
+    def test_wrecked_turret_leaves_the_list_as_soon_as_the_scanner_drops_it(self):
+        memory, cache = Town(), SurroundingsCache()
+        around(memory, contact(7, 0x20000, 42.0, TURRET), cache=cache)
+        memory.put(memory.part('states', list(THINGS).index(TURRET)) + PLACES['wrecked_at'], '<I', 1)
+        self.assertEqual([o for o in around(memory, cache=cache, now=100.4) if o.model == 'turret'], [])
 
     def test_nothing_is_read_in_the_ship(self):
         memory = Town(driving=False)

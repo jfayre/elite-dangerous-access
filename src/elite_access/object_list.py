@@ -81,6 +81,7 @@ def part_name(kind: str, model: str | None) -> str:
     return {
         'generator': pick('발전기', 'Generator'), 'shield': pick('발전기 보호막', 'Generator shield'), 'hatch': pick('해치', 'Hatch'),
         'canister': pick('캐니스터', 'Canister'), 'silos': pick('저장고', 'Silos'), 'crates': pick('상자', 'Crates'),
+        'turret': pick('포탑', 'Turret'),
     }.get(model or '') or {'terminal': pick('단말기', 'Terminal'), 'building': pick('건물', 'Building')}.get(kind) or pick('구조물', 'Structure')
 
 
