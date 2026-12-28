@@ -20,7 +20,9 @@ LEVEL_SLOPE_DEG = 3.0  # our own choice of what counts as level
 FULL_SLOPE_DEG, FULL_SEMITONES = 30.0, 12.0  # approved by ear
 MOST_SEMITONES = 1.4 * FULL_SEMITONES
 CHOIR_HZ = 311.1
-CHOIR_GAIN = 0.35 * 0.4  # approved by ear
+# The owner approved 0.14 on the sound page, where only a soft hum played under it. In the game the engine, the wind and the wheels covered
+# it completely on the first drive (27 December 2026), so it is four times as strong here. Our own choice, to be corrected by ear.
+CHOIR_GAIN = 4 * 0.35 * 0.4
 CHOIR_RATIOS = (0.5, 1.0, 1.005, 0.995, 2.0, 2.009, 3.0)
 _AMOUNTS = ((0.25, 4), (0.4, 0), (0.4, 1), (0.4, 2), (0.2, 3), (0.2, 5), (0.06, 6))  # how loud each voice gets, and which sway it follows
 # Each voice is a loop of one second with whole waves, so that the end meets the start. The loops are 1.5 times too high, because the
