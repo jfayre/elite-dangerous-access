@@ -14,6 +14,7 @@ from ..vectors import Vec3, cross, dot
 BUCKET_M = 16.0
 FARTHEST_M = 600.0  # our own choice of what still belongs to the surroundings
 RAMP, PLATFORM = 'ramp', 'platform'  # what an SRV can drive on, see ``raised``
+DATALINK = 'datalink'  # a terminal to scan, see ``shot``
 # A ramp is one piece of 30 meters, and the next one starts 4.8 meters lower. The first of its own axes points up the ramp. What stands on the
 # platform begins 0.8 meters below the top of the platform's box, and the lamps stand 13 meters from the middle of the road.
 RISE_M, RIM_M, LANE_M = 4.8, 0.8, 9.0

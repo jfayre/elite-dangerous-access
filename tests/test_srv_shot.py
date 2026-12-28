@@ -109,6 +109,15 @@ class ShotTests(unittest.TestCase):
         way = find_way(near, (0.0, 0.0), 0.1)
         self.assertTrue(way is None or math.dist(way.points[-1], (0.0, 95.0)) <= 49.0)
 
+    def test_a_terminal_is_scanned_at_its_head(self):
+        """The scan of the training worked at the small box on top and not at the large one below it (28 December 2026)."""
+        body, pole, head = (solid(m, h, owner=20)._replace(kind='datalink') for m, h in (
+            ((0.0, 5.0, 50.0), (5.8, 6.0, 2.7)), ((1.0, 12.4, 52.0), (1.6, 6.9, 1.5)), ((1.0, 11.3, 52.0), (2.7, 0.9, 2.6))))
+        shot = Shot(FLAT, walls(body, pole, head), (0.0, 3.4, 51.0))
+        self.assertAlmostEqual(shot.aim[1], 11.3, delta=0.5)
+        self.assertAlmostEqual(min(shot.own.half), 0.9)
+        self.assertTrue(shot.is_open(0.0, 0.0))
+
     def test_a_hill_is_in_the_way(self):
         ridge = Field(lambda x, z: 30.0 if 80 < x < 90 else 0.0, reach=400.0)
         self.assertFalse(self.shot(field=ridge).is_open(110.0, 95.0))

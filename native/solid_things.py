@@ -33,7 +33,7 @@ class Solid(NamedTuple):
     low: Vec3
     high: Vec3
     axes: tuple[Vec3, Vec3, Vec3] | None = None  # how the thing is turned
-    kind: str | None = None  # 'ramp' or 'platform', for the parts of a settlement that an SRV can drive on
+    kind: str | None = None  # 'ramp' or 'platform' for what an SRV can drive on, and 'datalink' for a terminal
 
 
 def read_solids(session: Any, known: dict[str, Any], beside: set[int]) -> list[Solid] | None:

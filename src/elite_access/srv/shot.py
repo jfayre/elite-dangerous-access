@@ -12,7 +12,7 @@ from typing import Any, Iterator
 
 from ..vectors import Vec3
 from .route import Point, Route, plan_route
-from .walls import Walls
+from .walls import DATALINK, Walls
 
 GUN_M = 2.8  # above the ground. The middle of the SRV is at 2.4
 ENOUGH = 0.5  # how much of the target has to be free
@@ -25,6 +25,7 @@ GROUND_STEP_M = 6.0
 MOST_WAYS = 4  # ways that are planned before the shortest is taken
 # With the generator selected, the gun aimed at 0.4 above its middle, as a share of half its height. The points lie around that one.
 AIM_UP = 0.4
+TERMINAL_M = 15.0  # our own choice of how far a part of a terminal can be from the place that the game gives for it
 _POINTS = tuple((a, b, c) for b in (0.55, 0.4, 0.25) for a in (-0.4, 0.0, 0.4) for c in (-0.4, 0.4))
 
 
@@ -33,6 +34,9 @@ class Shot:
         """``farthest_m`` is how near the SRV has to be for the game to select the target."""
         self.field, self.walls, self.target, self.farthest_m = field, walls, target, farthest_m
         own = min((b for b in walls.boxes if b.holds(target, 1.0)), key=lambda b: b.radius, default=None)
+        # A terminal is scanned at its head, which is the smallest of its boxes. Lower down the scanner of the training did nothing.
+        parts = [b for b in walls.boxes if b.kind == DATALINK and math.dist(b.middle, target) <= TERMINAL_M]
+        own = min(parts, key=lambda b: math.prod(b.half), default=own)
         self.own = own
         self.aim: Vec3 = target
         self.without: set = set()
@@ -42,6 +46,8 @@ class Shot:
             # The shield of a generator stands around it and is open on one side, where the generator sticks out of it.
             self.without = {b for b in walls.boxes if (own.holds(b.middle, 0.0) or b.holds(target, 0.0)) and b.radius <= 1.5 * own.radius}
             self.covers = [b for b in self.without if b is not own and b.radius > 0.5 * own.radius]
+            if parts:
+                self.without, self.covers = set(parts), []
             self.points = [own.at(point) for point in _upright(own, _POINTS)]
             self.aim = own.at(_upright(own, ((0.0, AIM_UP, 0.0),))[0])
 

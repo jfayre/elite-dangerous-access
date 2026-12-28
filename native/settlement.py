@@ -40,7 +40,7 @@ _KINDS = (
 )
 
 
-_SURFACES = ('pb_gen_roadramp5m', 'ramp'), ('pb_gen_buildingsection', 'platform')
+_SPECIAL = ('pb_gen_roadramp5m', 'ramp'), ('pb_gen_buildingsection', 'platform'), ('poi_datalink', 'datalink')
 
 
 @dataclass(frozen=True)
@@ -101,11 +101,11 @@ def _symbols(session: Any, rows: list) -> dict[int, str]:
     return read_each(session, rows, symbol)
 
 
-def read_surfaces(session: Any, build_id: str | None, wanted: set[int]) -> dict[int, str]:
-    """Which of these things an SRV can drive on."""
+def read_special(session: Any, build_id: str | None, wanted: set[int]) -> dict[int, str]:
+    """Which of these things are ramps, platforms or terminals."""
     known = KNOWN_SETTLEMENT_PLACES_BY_BUILD.get(build_id or '')
     rows = packet(session, lambda: [r for r in entries(session, known['symbols']) if r[0] in wanted]) if known is not None and wanted else None
-    return {e: kind for e, symbol in _symbols(session, rows or []).items() for start, kind in _SURFACES if symbol.casefold().startswith(start)}
+    return {e: kind for e, symbol in _symbols(session, rows or []).items() for start, kind in _SPECIAL if symbol.casefold().startswith(start)}
 
 
 def _with_boxes(session: Any, known: dict[str, Any], parts: list[Part], before: dict[int, Part]) -> tuple[Part, ...]:
