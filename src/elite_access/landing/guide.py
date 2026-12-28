@@ -110,6 +110,10 @@ class FlatGuide:
         """Whether the pilot waits for a place or is led to one."""
         return self.place is not None or self._asked_at is not None
 
+    @property
+    def asking(self) -> bool:
+        return self._asked_at is not None
+
     def ask(self, now: float) -> None:
         """Look for a place. Soon after the last answer it is another one."""
         with self._lock:

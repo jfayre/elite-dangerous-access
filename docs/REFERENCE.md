@@ -77,6 +77,7 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 15. `Left Alt + F`: Nearest star neutral 3D bearing (matching `Left Alt + G` degrees) with hazard-zone status, heat, fuel, scoopable star class, and active scoop rate.
 16. `Left Alt + E`: Hostile ship count and nearest hostile neutral 3D bearing, distance (`m`/`km` in normal space), closing/opening cue, and lock status (or armed ships separately when no hostiles are present).
 17. `Left Alt + Q`: Moves the beacon between your target and your destination. You hear "Beacon on destination, Mawson Dock" or "Beacon on target, Dimery Prospect". It changes neither of them. This helps after a launch, because the game keeps the station you have just left targeted until you enter supercruise. An object you track with `Home` counts as a target here. When you target or track something new, the beacon goes to that.
+18. `Left Alt + N`: Finds flat ground to land on and lets the beacon lead you there, as described under [Finding flat ground](#finding-flat-ground).
 
 ## Global keys
 
@@ -302,11 +303,25 @@ You can land away from ports on any planet or moon that is marked as landable in
 
 1. After the glide, fly down to about 200 meters, level the ship and stop with `X`.
 2. Lower the landing gear with `Ctrl + L`. The game checks the ground only with the gear down and close to the ground. On the first landing this began at about 100 meters.
-3. Sink slowly with `F`. Three rising notes mean that the ground below is flat enough. They repeat every three seconds while it is, so silence means that the ground is not good or not checked. Two softer notes only mean that the ship is level again.
-4. `Left Alt + L` says what the ground is like, how the ship lies, the altitude and how fast you sink, such as "Suitable terrain, Alignment OK, altitude 60 meters, sinking 3 meters per second". Higher up it says "Ground not checked yet". "Slow Down" is the game's own warning, and `R` slows the ship.
-5. Over unsuitable terrain, slide with `A` or `D` until you hear the notes.
+3. Press `Left Alt + N` to find flat ground, and follow the beacon to it.
+4. When you hear "Over flat ground, sink with F", sink slowly with `F`. Three rising notes mean that the ground below is flat enough. They repeat every three seconds while it is, so silence means that the ground is not good or not checked. Two softer notes only mean that the ship is level again.
+5. On gentle ground the ship tilts into place by itself when it touches down. Wait for "Landing Successful", which took 20 seconds on one landing.
+
+`Left Alt + L` says what the ground is like, its slope, how the ship lies, the altitude and how fast you sink, such as "Suitable terrain, slope 9 degrees, not aligned, altitude 60 meters, sinking 3 meters per second". Above 10 degrees it adds "probably too steep", and the rising notes stay quiet there. The game calls slopes of up to 20 degrees suitable, but it refused the ship on a slope of 14. Higher up you hear "Ground not checked yet". "Slow Down" is the game's own warning, and `R` slows the ship.
 
 To take off, hold `R` and then raise the gear.
+
+### Finding flat ground
+
+`Left Alt + N` looks for the nearest place that is flat enough for your ship, up to a kilometer away. It works below 500 meters on game version 4.5.0.2. You hear something like "Flat ground, 110 meters, behind, left, 23 meters lower, slope 4 degrees", and the beacon moves there. Press the key again within ten seconds for the next place. Later presses search again from where the ship is.
+
+- The beacon stays at the height of the ship, so you can fly level. It points higher when the ground on the way comes close.
+- Within 25 meters the beacon goes quiet and the mod says how far to slide, such as "8 meters left, 3 forward". `A` and `D` slide the ship to the sides. To go forward or back, tap `W` or `S` and then press `X`.
+- Within 3 meters you hear "Over flat ground, sink with F". With the gear still up it is "Over flat ground, landing gear up". While you sink, the mod stays silent until the ship is 5 meters away from the place.
+- "Refused here, Left Alt N for the next place" comes when the ship has been on the ground for five seconds and the game does not accept it. That place is not offered again.
+- `End` or `Left Alt + D` says where the place is. `Home` stops the guidance. It also stops when you raise the gear, land, or select or track something else.
+
+The mod does not know about rocks and buildings, so a flat place can still have a rock on it.
 
 ## Driving an SRV
 

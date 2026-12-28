@@ -49,6 +49,7 @@ from .game_attach import GameAttachMixin
 from .galaxy_walk_keys import GalaxyWalkMixin
 from .hotkeys import HotkeysMixin
 from .lifecycle import LifecycleMixin
+from .landing import LandingMixin
 from .monitors_flight import FlightMonitorsMixin
 from .monitors_tactical import TacticalMonitorsMixin
 from .poll_loop import PollLoopMixin
@@ -83,6 +84,7 @@ class ProductWorker(
     ObjectTrackingMixin,
     GalaxyWalkMixin,
     SrvDriveMixin,
+    LandingMixin,
 ):
     JOURNAL_POLL_INTERVAL_S = 0.15
     STATUS_POLL_INTERVAL_S = 0.05

@@ -453,6 +453,7 @@ class SpeechDeliveryMixin:
                 self.provider.set_ship_computer_monitoring(False)
                 self.provider.set_orbital_monitoring(False)
                 self.provider.set_ground_monitoring('srv')
+                self.provider.set_ground_monitoring('ship')
             except Exception:
                 pass
         self._hud_monitor_active = False
@@ -529,10 +530,10 @@ class SpeechDeliveryMixin:
         self._collision_monitor_interval_s = 0.28
         self._radar_monitor_active = False
         self._radar_monitor_interval_s = 0.35
-        self._srv_monitor_active = False
-        end_srv = getattr(self, '_end_srv_drive', None)
-        if callable(end_srv):
-            end_srv()
+        self._srv_monitor_active = self._landing_monitor_active = False
+        for end in (getattr(self, name, None) for name in ('_end_srv_drive', '_end_landing')):
+            if callable(end):
+                end()
         self._latest_heat_pct = None
         self._latest_heat_pct_mono = 0.0
         self._pending_jump_star_class = None

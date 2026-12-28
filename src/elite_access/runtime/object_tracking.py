@@ -19,6 +19,7 @@ FRESH_S = 2.5
 OWN_SIZE_M = 60.0  # our own choice: a hit this near to a ship, a chunk or a canister is that thing
 ROCK_REACH = 2.0  # our own choice: the box around a rock reaches this much farther than our estimate of its surface
 NEAR_M = 100.0  # our own choice
+GROUND = 'ground'  # the key of flat ground that the pilot is led to. It is not in the list, and landing.py knows where it is
 LOST_S = 4.0  # our own choice: an object that is missing for this long is gone
 
 OBJECT_TOPICS = {
@@ -106,17 +107,17 @@ class ObjectTrackingMixin:
 
     def _handle_object_hotkey(self, topic: str) -> None:
         objects, now = self._objects_around(), time.monotonic()
-        if objects is None:
+        tracked = getattr(self, '_tracked_object', None)
+        if objects is None and not (topic in ('object_where', 'object_track') and tracked is not None and tracked.key[0] == GROUND):
             text = pick('스캐너 정보 없음', 'No scanner reading')
         else:
-            objects = self._as_the_pilot_knows_them(objects)
+            objects = self._as_the_pilot_knows_them(objects or ())
             around = getattr(self, '_object_list', None)
             if around is None:
                 around = self._object_list = ObjectList()
             supercruise = self._read_valid_state('flight.supercruise')
             if type(supercruise) is bool:
                 around.in_supercruise(supercruise)
-            tracked = getattr(self, '_tracked_object', None)
             action, by = OBJECT_TOPICS[topic]
             text = (self._where_is_it(objects) if topic == 'object_where'
                     else self._toggle_tracking(around.current(objects), objects) if action is None
@@ -124,12 +125,26 @@ class ObjectTrackingMixin:
         self.deliver([self.engine.make_message(text, 55, f'hud:object_list:{time.monotonic_ns()}', scope='hud_query')])
         self.record('system', 'object_list', {'topic': topic, 'text': text, 'objects': len(objects or ())})
 
+    def _find_tracked(self, tracked: Tracked, objects: tuple) -> Any:
+        """The tracked thing as it is now, or None while it can't be seen."""
+        if tracked.key[0] != GROUND:
+            return next((o for o in objects if o.key == tracked.key), None)
+        from native.surroundings import SpaceObject
+
+        aim = self._ground_aim()
+        return SpaceObject(tracked.key, GROUND, aim.distance_m, aim.unit_ruf) if aim is not None else None
+
+    def _ground_place_line(self) -> str | None:
+        """Where the flat ground is that the pilot is led to. None when there is none."""
+        tracked = getattr(self, '_tracked_object', None)
+        return self._where_is_it(()) if tracked is not None and tracked.key[0] == GROUND else None
+
     def _where_is_it(self, objects: tuple) -> str:
         """How far away the tracked object is, and roughly where."""
         tracked = getattr(self, '_tracked_object', None)
         if tracked is None:
             return pick('추적 중인 물체 없음', 'Nothing tracked')
-        found = next((o for o in objects if o.key == tracked.key), None)
+        found = self._find_tracked(tracked, objects)
         if found is None:
             return t('추적 중인 {name}, 지금은 보이지 않음', 'Tracked {name}, not in sight right now', name=tracked.name)
         parts = (distance_text(found.distance_m), direction(found.unit_ruf), t('추적 중인 {name}', 'tracked {name}', name=tracked.name))
@@ -184,6 +199,7 @@ class ObjectTrackingMixin:
             why, text = 'leaving', pick('추적 중지', 'Tracking stopped')
         else:
             objects = self._objects_around()
+            on_ground = tracked.key[0] == GROUND
             if objects is not None:
                 target = self._game_target(objects)
                 if target is None and tracked.target_then is not None:
@@ -193,9 +209,9 @@ class ObjectTrackingMixin:
                     self._point_beacon_afresh()
                     self.record('system', 'tracking_ended', {'why': 'target', 'name': tracked.name})
                     return
-                found = next((o for o in objects if o.key == tracked.key), None)
-                if found is not None:
-                    self._tracked_seen, self._tracked_missing_since = (found, now), None
+                found = self._find_tracked(tracked, objects)
+                if found is not None or on_ground:  # the ground does not go away
+                    self._tracked_seen, self._tracked_missing_since = (found, now) if found is not None else None, None
                 elif getattr(self, '_tracked_missing_since', None) is None:
                     self._tracked_missing_since = now
             else:  # nothing was read, so nobody knows whether it is gone
@@ -203,9 +219,12 @@ class ObjectTrackingMixin:
             missing = getattr(self, '_tracked_missing_since', None)
             if missing is not None and now - missing >= LOST_S:
                 why, text = 'lost', t('추적하던 {name} 사라짐', 'Tracked {name} lost', name=tracked.name)
-            self._note_unreadable_scanner(tracked, objects is not None, now)
+            self._note_unreadable_scanner(tracked, objects is not None or on_ground, now)
         if why:
+            landed = flags.get('landed') and tracked.key[0] == GROUND
             text = self._end_tracking(text)
+            if landed:  # that was the point of it, and the game says "Landing Successful"
+                return
             self.deliver([self.engine.make_message(text, 60, 'beacon:tracking', scope='status')])
             self.record('system', 'tracking_ended', {'why': why, 'name': tracked.name, 'text': text})
 
@@ -240,7 +259,7 @@ class ObjectTrackingMixin:
         if tracked is None or seen is None or not is_dataclass(collision):
             return collision
         o = next((o for o in self._objects_around() or () if o.key == tracked.key), seen[0])
-        if o.unit_ruf is None or o.kind == 'station':
+        if o.unit_ruf is None or o.kind in ('station', GROUND):
             return collision
         cleared = replace(collision, impact_state=0, proximity_state=0)
         if hit is None:  # only "something is near", which has no place. Next to the tracked object it is that.
@@ -254,20 +273,24 @@ class ObjectTrackingMixin:
     def _tracked_compass_snapshot(self) -> Any:
         """Where the tracked object is, for the beacon. Safe on every thread."""
         tracked, seen = getattr(self, '_tracked_object', None), getattr(self, '_tracked_seen', None)
-        if tracked is None or seen is None:
+        if tracked is None or (seen is None and tracked.key[0] != GROUND):
             return None
-        objects = self._objects_around()
-        found = next((o for o in objects or () if o.key == tracked.key and o.unit_ruf is not None), None)
-        # An object that is not in the list right now keeps its place for a moment, but not across a long gap.
-        known = found is not None or (objects is not None and time.monotonic() - seen[1] < LOST_S)
-        found = found or seen[0]
+        if tracked.key[0] == GROUND:
+            found, aim = self._find_tracked(tracked, ()), self._ground_aim()
+            known = found is not None and aim is not None and not aim.quiet
+        else:
+            objects = self._objects_around()
+            found = next((o for o in objects or () if o.key == tracked.key and o.unit_ruf is not None), None)
+            # An object that is not in the list right now keeps its place for a moment, but not across a long gap.
+            known = found is not None or (objects is not None and time.monotonic() - seen[1] < LOST_S)
+            found = found or seen[0]
         from native.radar_bridge import radar_local_to_compass_vector
         from native.scaleform.models import CompassSnapshot
-        right, up, forward = found.unit_ruf
+        right, up, forward = found.unit_ruf if found is not None else (0.0, 0.0, 1.0)
         vector, azimuth, elevation, off_axis, in_front, aligned = radar_local_to_compass_vector(right, up, forward)
         return CompassSnapshot(
             # The last direction is wrong as soon as the ship turns. Without a reading the beacon is quiet, and not on something else.
             active=known, in_front=in_front, prev_dir=1 if in_front else 3, raw_x=round(right * 1000), raw_y=round(up * 1000),
             vector=vector, azimuth_deg=azimuth, elevation_deg=elevation, off_axis_deg=off_axis, aligned=aligned, validated=True,
             source='tracked', target_name=tracked.name[:1].upper() + tracked.name[1:],
-            target_distance=distance_text(found.distance_m) or None)
+            target_distance=distance_text(found.distance_m) or None if found is not None else None)
