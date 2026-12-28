@@ -7,15 +7,18 @@ from pathlib import Path
 from ..accessibility import INFO
 from ..combat_arbiter import format_beacon_mode_label
 from ..dashboard import SCOOPABLE_STAR_CLASSES
-from ..destination import build_destination_readout
+from ..destination import beacon_place_line, build_destination_readout
 from ..enhanced_beacon import format_turn_directive
 from ..flight_monitor import format_route_readiness
 from ..fuel_estimate import format_fuel_runtime
 from ..horizon_beacon import HorizonAudioBeacon
 from ..i18n import pick, t
 from ..line_reader import LineReader
+from ..object_list import distance_text
+from ..srv.bearing import level_snapshot
 from ..reader_hint import ReaderHint
 from ..ui import UIProvider
+from .constants import drives
 from .galaxy_walk_keys import WALK_TOPICS
 from .monitors_flight import WARNING_FROM
 from .object_tracking import OBJECT_TOPICS
@@ -34,6 +37,32 @@ class HotkeysMixin:
             self.provider.request_ship_state_snapshot(timeout=0.5)
             return bool(self._refresh_owner_after_blocking_call())
         return True
+
+    def _driver_compass(self):
+        """What the beacon is on while the pilot drives an SRV, or None in the ship."""
+        if not drives(self._read_valid_state):
+            return None
+        snap = getattr(self, '_last_compass_snap', None)
+        if isinstance(self.provider, UIProvider):
+            snap = self.provider.latest_compass_snapshot(max_age_s=1.5) or self.provider.request_compass_snapshot(timeout=0.5)
+            if not self._refresh_owner_after_blocking_call():
+                return None
+        return self._resolve_live_compass_snapshot(snap, allow_radar_fallback=True)
+
+    def _driver_place_line(self, compass) -> str | None:
+        """Name and distance of a target, a tracked object or the waypoint. None for everything else, which has lines of its own."""
+        source = getattr(compass, 'source', None) if getattr(compass, 'active', False) else None
+        if source == 'location_pointer':
+            return beacon_place_line(pick('목표 지점', 'Waypoint'), None, compass.azimuth_deg, compass.side_only)
+        if source not in ('radar_target', 'tracked') or not drives(self._read_valid_state):
+            return None
+        name, distance = compass.target_name, compass.target_distance
+        if source == 'radar_target':
+            found = next((o for o in self._objects_around() or () if o.is_target), None)
+            name = self._target_name() or name
+            distance = distance_text(found.distance_m) if found is not None else distance
+        name = name or pick('표적', 'target')
+        return beacon_place_line(name[:1].upper() + name[1:], distance, compass.azimuth_deg, False)
 
     def _handle_compass_angle_hotkey(self):
         if self._hotkey_out_of_game_blocked():
@@ -102,6 +131,8 @@ class HotkeysMixin:
         else:
             dest_name = None  # Left Alt + D names the destination.
         lock_hint = self._radar_lock_key_hint() if eff_source == 'radar_contact' else None
+        if drives(self._read_valid_state):
+            sol, display_snap = None, level_snapshot(effective)
         text = format_turn_directive(
             display_snap,
             destination_name=dest_name,
@@ -111,6 +142,8 @@ class HotkeysMixin:
             lock_key_hint=lock_hint,
             precise=getattr(getattr(self, 'spatial_beacon', None), 'precise', False) is True,
         )
+        if drives(self._read_valid_state) and eff_source == 'location_pointer':
+            text = self._driver_place_line(effective) or text
         if display_snap is None and isinstance(self.provider, UIProvider) and self._read_valid_state('context.vehicle') == 'ship':  # without a destination there is a reading that says so
             text = pick('나침반을 지금 읽을 수 없습니다', "The compass can't be read right now")
         if callable(getattr(self, '_note_turn_countdown_manual_read', None)):
@@ -261,6 +294,8 @@ class HotkeysMixin:
             else:
                 dest_name = None  # Left Alt + D names the destination.
             lock_hint = self._radar_lock_key_hint() if eff_source == 'radar_contact' else None
+            if drives(self._read_valid_state):
+                sol, display_snap = None, level_snapshot(effective)
             direction = format_turn_directive(
                 display_snap,
                 destination_name=dest_name,
@@ -855,7 +890,9 @@ class HotkeysMixin:
 
         flight_mon = getattr(self, 'flight_monitor', None)
         receding = bool(getattr(flight_mon, 'supercruise_receding', False))
-        if topic == 'distance':
+        if topic == 'distance' and (driver_line := self._driver_place_line(self._driver_compass())) is not None:
+            text = driver_line
+        elif topic == 'distance':
             text = build_destination_readout(self, snap, supercruise=supercruise, receding=receding)
         else:
             text = format_hud_telemetry(

@@ -174,6 +174,9 @@ def compass_vector_from_twips(
     return (round(vx, 4), round(vy, 4), round(vz, 4)), azimuth_deg, elevation_deg, off_axis_deg, aligned
 
 
+POINTER_SIDE_DEG = 55.0  # our own choice, a bit outside the view
+
+
 def location_pointer_vector_from_deg(
     rotation_deg: float | None,
     *,
@@ -187,7 +190,7 @@ def location_pointer_vector_from_deg(
     rad = math.radians(deg)
     sx = math.sin(rad)
     sz = math.cos(rad)
-    off_deg = 55.0
+    off_deg = POINTER_SIDE_DEG
     sin_o = math.sin(math.radians(off_deg))
     cos_o = math.cos(math.radians(off_deg))
     vx = sx * sin_o
@@ -202,6 +205,40 @@ def location_pointer_vector_from_deg(
         off_deg,
         False,
     )
+
+
+def driver_pointer_direction(rotation_deg: float | None, *, show_pointer: bool) -> tuple[tuple[float, float, float], float, bool] | None:
+    """The same arrow for an SRV, which can't pitch: the direction, its angle to the side, and whether only the side is known.
+
+    The arrow is drawn only while the waypoint is out of view. In view the game places it on the screen itself, and where is not known.
+    """
+    if not show_pointer:
+        return (0.0, 1.0, 0.0), 0.0, False
+    if rotation_deg is None or not math.isfinite(rotation_deg):
+        return None
+    turn = (float(rotation_deg) + 180.0) % 360.0 - 180.0  # 0 is up, 90 right, -90 left
+    if abs(turn) <= 30.0:
+        return (0.0, 1.0, 0.0), 0.0, False  # over the top of the view, so it is ahead and higher up
+    azimuth = 180.0 if abs(turn) >= 150.0 else math.copysign(POINTER_SIDE_DEG, turn)
+    side = math.radians(azimuth)
+    return (round(math.sin(side), 4), round(math.cos(side), 4), 0.0), azimuth, True
+
+
+class PointerWatch:
+    """Whether the arrow still follows the SRV. The game stops moving it while a target is locked."""
+
+    def __init__(self) -> None:
+        self._seen: tuple | None = None
+        self._nose: tuple[float, float, float] | None = None
+        self._frozen = False
+
+    def alive(self, rotation_deg: float | None, show_pointer: bool, nose: tuple[float, float, float]) -> bool:
+        seen = (rotation_deg, show_pointer)
+        if seen != self._seen or self._nose is None:
+            self._seen, self._nose, self._frozen = seen, nose, False
+        elif sum(a * b for a, b in zip(nose, self._nose)) < 0.0:  # more than 90 degrees, wider than the view
+            self._frozen = True
+        return not self._frozen
 
 
 def format_compass_direction(

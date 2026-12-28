@@ -15,6 +15,7 @@ from __future__ import annotations
 from array import array
 import math
 import struct
+import time
 from typing import Any
 
 from elite_access.srv.ground import SAME_ORIGIN_M, Grid, Pose, Turn, Vec3
@@ -35,6 +36,7 @@ LARGEST_READ = 65536
 MOST_GRIDS = 256  # the copies had 49
 GRIDS_AT_ONCE = 3  # our own choice, so that all 49 are read within three seconds
 AHEAD_M = 30.0  # our own choice: the ground around this point is read first
+DRIVING_S = 2.0  # our own choice
 STILL_THERE_M = 30.0  # our own choice. No SRV drives this far between two reads of its place
 
 
@@ -46,6 +48,7 @@ class SrvReader:
 
     def invalidate(self) -> None:
         self._row: Row | None = None  # the terrain sensors of the SRV
+        self._last: tuple[Pose, float] | None = None
         self.read_again()
 
     def read_again(self) -> None:
@@ -56,7 +59,13 @@ class SrvReader:
         """None without an SRV of our own."""
         known = KNOWN_SRV_PLACES_BY_BUILD.get(build_id or '')
         self._row = None
-        return packet(session, lambda: self._pose(session, known)) if known is not None else None
+        pose = packet(session, lambda: self._pose(session, known)) if known is not None else None
+        self._last = (pose, time.monotonic()) if pose is not None else None
+        return pose
+
+    def driver_nose(self) -> Vec3 | None:
+        """Which way the SRV pointed a moment ago, or None while nobody drives one."""
+        return self._last[0].nose if self._last is not None and time.monotonic() - self._last[1] <= DRIVING_S else None
 
     def _pose(self, session: Any, known: dict[str, Any]) -> Pose | None:
         vehicles = entries(session, known['vehicle'])

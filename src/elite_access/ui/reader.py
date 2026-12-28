@@ -233,8 +233,10 @@ class _DefaultScaleformReader:
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
+        nose = self._ship_hub.srv.driver_nose() if self._ship_hub is not None else None
+        driving = {'driver_nose': nose} if nose is not None else {}
         for _attempt in range(2):
-            snapshot = handler.read_compass_state(session, game=game, cache=cache)
+            snapshot = handler.read_compass_state(session, game=game, cache=cache, **driving)
             if snapshot is not None:
                 return snapshot, time.monotonic_ns()
         return None

@@ -169,6 +169,20 @@ def format_destination_readout(
     return format_hud_telemetry(row, 'distance', supercruise=supercruise, receding=receding)
 
 
+def beacon_place_line(name: str, distance: str | None, azimuth_deg: float, side_only: bool) -> str:
+    """What the beacon is on in the SRV. The direction is said only when the distance is not known."""
+    if distance:
+        return f'{name}, {distance}'
+    left, off = azimuth_deg < 0.0, round(abs(azimuth_deg))
+    if side_only:
+        where = pick('뒤쪽', 'behind') if off > 90 else pick('왼쪽', 'to the left') if left else pick('오른쪽', 'to the right')
+    elif off < 3:
+        where = pick('앞', 'ahead')
+    else:
+        where = t('왼쪽 {n}도', '{n} degrees left', n=off) if left else t('오른쪽 {n}도', '{n} degrees right', n=off)
+    return t('{name}, {where}, 거리 알 수 없음', '{name}, {where}, distance not known', name=name, where=where)
+
+
 def supercruise_assist_state(worker: Any) -> str | None:
     """Return 'active' while the assist flies, 'waiting' while it is only switched on, 'off', or None if unknown."""
     flying = worker._read_valid_state('flight.supercruise_assist')

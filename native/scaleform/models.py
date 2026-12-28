@@ -154,6 +154,7 @@ class UISessionCache:
         # Numbers of the ships that humans fly, for the Contacts tab, and when they were read (ui/reader.py).
         self.human_ships: frozenset[int] = frozenset()
         self.human_ships_at = float('-inf')
+        self.pointer_watch = None  # hud.compass_math.PointerWatch, for the training's arrow in the SRV
         # Scoped trait-ownership tracking: root_display -> holder, traits -> {holders}, pending traits -> root.
         self._root_to_holder: dict[int, int] = {}
         self._trait_holders: dict[int, set[int]] = {}
@@ -426,6 +427,7 @@ class CompassSnapshot:
     scoop_warning: str | None = None
     target_name: str | None = None
     target_distance: str | None = None
+    side_only: bool = False  # in the SRV, when an arrow gives the side and nobody knows the angle
 
     def to_record(self) -> dict[str, Any]:
         rec: dict[str, Any] = {
