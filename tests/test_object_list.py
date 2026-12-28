@@ -419,6 +419,21 @@ class Tracking(English):
         ship.see(AROUND)
         self.assertTrue(ship.beacon().active)
 
+    def test_an_object_that_loses_its_direction_keeps_the_last_one_for_a_moment(self):
+        """The scanner lists a ship without a direction when its place can't be read. That stopped the whole mod in a fight (2026-12-28)."""
+        ship = self.tracking_the_eagle()
+        before = ship.beacon()
+        ship.see((replace(EAGLE, unit_ruf=None),))
+        self.assertEqual(ship.poll(), [])
+        self.assertEqual((ship.beacon().active, ship.beacon().azimuth_deg), (True, before.azimuth_deg))
+        ship._tracked_seen = (ship._tracked_seen[0], time.monotonic() - LOST_S - 1)
+        self.assertEqual(ship.poll(), [])
+        self.assertEqual((ship.beacon().source, ship.beacon().active), ('tracked', False))
+        ship.see(AROUND)
+        ship.poll()
+        self.assertTrue(ship.beacon().active)
+        self.assertIsNotNone(ship._tracked_object)
+
     def test_the_direction_key_says_that_the_scanner_is_not_readable(self):
         from elite_access.enhanced_beacon import format_turn_directive
         ship = self.tracking_the_eagle()

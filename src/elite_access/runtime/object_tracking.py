@@ -214,7 +214,11 @@ class ObjectTrackingMixin:
                     return
                 found = self._find_tracked(tracked, objects)
                 if found is not None or on_ground:  # the ground does not go away
-                    self._tracked_seen, self._tracked_missing_since = (found, now) if found is not None else None, None
+                    self._tracked_missing_since = None
+                    if found is None:
+                        self._tracked_seen = None
+                    elif found.unit_ruf is not None:  # without a direction the last one stays, and the beacon goes quiet when it is old
+                        self._tracked_seen = (found, now)
                 elif getattr(self, '_tracked_missing_since', None) is None:
                     self._tracked_missing_since = now
             else:  # nothing was read, so nobody knows whether it is gone
