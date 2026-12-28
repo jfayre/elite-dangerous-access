@@ -17,7 +17,7 @@ from native.srv_reader import BUILD
 from test_srv_reader import SRV, SrvMemory
 from test_ui_provider import CONTEXT
 
-POSE = Pose(1, (0, 0, 0), (0, 0, 1), (0, 1, 0), 5.0, (0, 0, 0))
+POSE = Pose(1, (0, 0, 0), (0, 0, 1), (0, 1, 0), 5.0, (0, 0, 0), None)
 GRIDS = (Grid(1, array('f')),)
 
 

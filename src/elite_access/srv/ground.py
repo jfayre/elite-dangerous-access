@@ -1,9 +1,8 @@
 """The ground around the SRV as a height field.
 
 The game gives the place of the SRV in two coordinate systems. ``Pose.position`` does not jump while the SRV drives. ``Pose.place`` is the
-same point in the system of the ground grids, where y points up, and the game moves the origin of that one every few hundred meters. Two
-poses a meter apart and the direction up give the turn between the two. The ground read before such a move therefore stays in use until
-the new grids are there.
+same point in the system of the ground grids, where y points up, and the game moves the origin of that one every few hundred meters. The
+game holds the turn between the two as well. The ground read before such a move therefore stays in use until the new grids are there.
 
 In a drive on 27 December 2026 the game moved the origin to the SRV itself, up to three times within 0.2 seconds. It changed the first
 grids 0.05 seconds before the place and the last ones 0.1 seconds after it. A grid therefore counts only when two more poses came without a
@@ -21,28 +20,12 @@ Vec3 = tuple[float, float, float]
 
 CELL_M = 2.0  # our own choice, close to the 2 to 3 meters between the points of a fine grid
 REACH_M = 3.5  # our own choice of how far a point of the ground counts for the height next to it
-FIRST_WAY_M = 0.99  # one meter of driving gives the turn, with a hair of room for rounding
-BEST_WAY_M = 16.0  # our own choice: up to this far, a longer way makes the turn more exact
-SAME_WAY = 0.05  # how much the two lengths of a way may differ, as a share
-ORIGIN_STEP_M = 0.05  # the two steps differed by less than 0.01 meters while the origin stood still
-ORIGIN_STEP_SHARE = 0.002  # our own choice, for long steps, on which the planet's surface bends
+SAME_ORIGIN_M = 0.05  # over 839 readings of a drive the turn was off by less than 0.001 meters while the origin stood still
 QUIET_POSES = 2
 LEAP_M = 100.0  # our own choice: after a step this long across a moved origin, the old ground is of no use
 AHEAD_M = (0.0, 12.0, 60.0, 150.0)  # where new ground has to be known before it replaces the old
 FARTHEST_POINT_M = 1e5
 _ROW = 1_000_003  # more than there are cells from one side to the other
-
-
-@dataclass(frozen=True)
-class Pose:
-    """Where the SRV is and which way it points."""
-
-    entity: int
-    position: Vec3
-    nose: Vec3
-    up: Vec3  # away from the planet, not the roof of the SRV
-    forward_ms: float  # below 0 in reverse
-    place: Vec3  # the same point as position, in grid coordinates, y up
 
 
 @dataclass(frozen=True)
@@ -66,35 +49,21 @@ class Turn:
         return tuple(_dot(row, v) for row in self.rows)
 
 
+@dataclass(frozen=True)
+class Pose:
+    """Where the SRV is and which way it points."""
+
+    entity: int
+    position: Vec3
+    nose: Vec3
+    up: Vec3  # away from the planet, not the roof of the SRV
+    forward_ms: float  # below 0 in reverse
+    place: Vec3  # the same point as position, in grid coordinates, y up
+    turn: Turn | None  # None in the instant in which the game changes these numbers
+
+
 def _dot(a: Vec3, b: Vec3) -> float:
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def _cross(a: Vec3, b: Vec3) -> Vec3:
-    return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
-
-
-def _minus(a: Vec3, b: Vec3) -> Vec3:
-    return a[0] - b[0], a[1] - b[1], a[2] - b[2]
-
-
-def fit_turn(a: Pose, b: Pose) -> Turn | None:
-    """The turn between the two systems, from the way between two poses. None when the way is too short or the origin moved on it."""
-    size = math.hypot(*a.up)
-    if size < 1e-6:
-        return None
-    u = tuple(c / size for c in a.up)
-    way, seen = _minus(b.position, a.position), _minus(b.place, a.place)
-    rise = _dot(way, u)
-    e = tuple(w - rise * c for w, c in zip(way, u))
-    big_e = (seen[0], 0.0, seen[2])
-    long, big_long = math.hypot(*e), math.hypot(*big_e)
-    if min(long, big_long) < FIRST_WAY_M or abs(long - big_long) > SAME_WAY * max(long, big_long):
-        return None
-    e, big_e = tuple(c / long for c in e), tuple(c / big_long for c in big_e)
-    f, big_f = _cross(u, e), _cross((0.0, 1.0, 0.0), big_e)
-    rows = tuple(tuple(big_e[i] * e[k] + (u[k] if i == 1 else 0.0) + big_f[i] * f[k] for k in range(3)) for i in range(3))
-    return Turn(rows, tuple(p - _dot(row, a.position) for p, row in zip(a.place, rows)))
 
 
 class HeightField:
@@ -174,22 +143,15 @@ class GroundView:
 class _Set:
     """The ground in one place of the origin."""
 
-    def __init__(self, first: Pose) -> None:
-        self.first, self.field = first, HeightField()
-        self.turn: Turn | None = None
-        self.way = 0.0
+    def __init__(self, turn: Turn) -> None:
+        self.turn, self.field = turn, HeightField()
         self.all_read = False
 
-    def learn_turn(self, pose: Pose) -> None:
-        way = math.dist(pose.position, self.first.position)
-        if way >= FIRST_WAY_M and way >= 2.0 * self.way and self.way < BEST_WAY_M:
-            turn = fit_turn(self.first, pose)
-            if turn is not None:
-                self.turn, self.way = turn, way
+    def holds(self, pose: Pose) -> bool:
+        """Whether the origin is still where it was."""
+        return math.dist(self.turn.point(pose.position), pose.place) <= SAME_ORIGIN_M
 
     def view(self, pose: Pose) -> GroundView | None:
-        if self.turn is None:
-            return None
         x, _y, z = self.turn.point(pose.position)
         dx, _dy, dz = self.turn.direction(pose.nose)
         level = math.hypot(dx, dz)
@@ -224,34 +186,24 @@ class Ground:
     def feed_pose(self, pose: Pose) -> bool:
         """Take in where the SRV is. True when the grids have to be read again."""
         last = self._last
+        if pose.turn is None:
+            self._quiet = 0
+            return False
         other = last is None or pose.entity != last.entity
-        moved = other or self._origin_moved(last, pose)
+        moved = other or not (self._new or self._used).holds(pose)
         if moved:
             if other or math.dist(pose.position, last.position) > LEAP_M:
                 self.forget()
-            self._new, self._quiet, self._held = _Set(pose), 0, []
+            self._new, self._quiet, self._held = _Set(pose.turn), 0, []
         else:
             self._quiet += 1
             self._due += [(ground, grid) for ground, grid, since in self._held if self._quiet - since >= QUIET_POSES]
             self._held = [h for h in self._held if self._quiet - h[2] < QUIET_POSES]
         self._last = pose
-        if self._new is not None:
-            self._new.learn_turn(pose)
-            if self._new.ready(pose):
-                self._used, self._new = self._new, None
-        elif self._used is not None:
-            self._used.learn_turn(pose)
+        if self._new is not None and self._new.ready(pose):
+            self._used, self._new = self._new, None
         self._view = self._used.view(pose) if self._used is not None else None
         return moved or (self._new is not None and self._quiet == QUIET_POSES)
-
-    def _origin_moved(self, last: Pose, pose: Pose) -> bool:
-        step, seen = _minus(pose.position, last.position), _minus(pose.place, last.place)
-        long = math.hypot(*step)
-        most = max(ORIGIN_STEP_M, ORIGIN_STEP_SHARE * long)
-        if abs(long - math.hypot(*seen)) > most or abs(_dot(step, pose.up) - seen[1]) > most:
-            return True
-        turn = (self._new or self._used).turn
-        return turn is not None and math.dist(turn.direction(step), seen) > max(1.0, 0.1 * long)
 
     def feed_grid(self, grid: Grid) -> None:
         """Take in a grid that was read after the last pose. ``work`` adds it to the ground once it is known to be good."""

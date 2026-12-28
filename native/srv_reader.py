@@ -3,8 +3,9 @@
 Found on 4.5.0.2 in the training "Advanced - Surface Recon Vehicles" on 27 December 2026.
 
 - ``VehicleComponent`` exists only while an SRV is out. +0x940 is the direction of the nose and +0x960 the speed sideways, up and forward.
-- ``TerrainSensors`` has an entry for the ship, the SRV and other ships. +0x12A0 is the place of the SRV, +0x1280 the direction up at that
-  place, and +0x12F0 the same place in the coordinates of the grids, where y points up. The game moves the origin of the grids every few
+- ``TerrainSensors`` has an entry for the ship, the SRV and other ships. +0x12A0 is the place of the SRV and +0x12F0 the same place
+  in the coordinates of the grids, where y points up. +0x1230, +0x1240 and +0x1250 are the x, y and z of the grids in the coordinates of
+  +0x12A0, and +0x1260 is where their origin is there. That fitted all 839 readings of a drive but one, in the instant of a change. The game moves the origin of the grids every few
   hundred meters and builds them anew. +0x11A8 is the number of the fine grids and +0x11B0 leads to their table.
 - An entry of the table has 0x60 bytes and at +0x50 the address of 81 by 81 points of the ground, 2 to 3 meters apart, three floats each.
 - ``SineWaveScannerComponent`` is the wave scanner, which only our own SRV had. It tells ours from the SRVs of others.
@@ -16,7 +17,7 @@ import math
 import struct
 from typing import Any
 
-from elite_access.srv.ground import Grid, Pose, Vec3, fit_turn
+from elite_access.srv.ground import SAME_ORIGIN_M, Grid, Pose, Turn, Vec3
 from native.component_lists import Row, entries, packet, pointer
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
 
@@ -25,7 +26,7 @@ KNOWN_SRV_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
         'vehicle': (0x6074110, 0xAA0), 'terrain': (0x6098180, 0x1650), 'scanner': (0x606FD90, 0x120),
         'nose': 0x940, 'velocity': 0x960,  # in the vehicle; forward is the third number
-        'up': 0x1280, 'position': 0x12A0, 'place': 0x12F0,  # in the terrain sensors
+        'turn': (0x1230, 0x1240, 0x1250), 'shift': 0x1260, 'position': 0x12A0, 'place': 0x12F0,  # in the terrain sensors
         'fine': (0x11A8, 0x11B0), 'grid_entry': (0x60, 0x50), 'grid_points': 81 * 81,
     },
 }
@@ -34,7 +35,7 @@ LARGEST_READ = 65536
 MOST_GRIDS = 256  # the copies had 49
 GRIDS_AT_ONCE = 3  # our own choice, so that all 49 are read within three seconds
 AHEAD_M = 30.0  # our own choice: the ground around this point is read first
-SAME_ORIGIN_M = 30.0  # our own choice. No SRV drives this far between two reads of its place
+STILL_THERE_M = 30.0  # our own choice. No SRV drives this far between two reads of its place
 
 
 class SrvReader:
@@ -50,7 +51,6 @@ class SrvReader:
     def read_again(self) -> None:
         """Forget which grids were read."""
         self._read: dict[int, bytes] = {}  # the first and the last point of each grid, by its address
-        self._first: Pose | None = None
 
     def read_pose(self, session: Any, build_id: str | None) -> Pose | None:
         """None without an SRV of our own."""
@@ -71,22 +71,23 @@ class SrvReader:
             return None
         start, end = known['nose'], known['velocity'] + 12
         moving = session.read(vehicle[1] + start, end - start, *vehicle[3:])
-        begin, stop = known['up'], known['place'] + 12
+        begin, stop = known['turn'][0], known['place'] + 12
         standing = session.read(terrain[1] + begin, stop - begin, *terrain[3:])
         nose, velocity = struct.unpack_from('<3f', moving), struct.unpack_from('<3f', moving, known['velocity'] - start)
-        up, position, place = (struct.unpack_from('<3f', standing, known[k] - begin) for k in ('up', 'position', 'place'))
-        if not (all(_finite_vec3(v) for v in (nose, velocity, up, position, place)) and _is_direction(nose) and _is_direction(up)):
+        rows = tuple(struct.unpack_from('<3f', standing, at - begin) for at in known['turn'])
+        shift, position, place = (struct.unpack_from('<3f', standing, known[k] - begin) for k in ('shift', 'position', 'place'))
+        if not (all(_finite_vec3(v) for v in (nose, velocity, *rows, shift, position, place)) and all(map(_is_direction, (nose, *rows)))):
             return None
+        turn = Turn(rows, tuple(-sum(a * b for a, b in zip(row, shift)) for row in rows))
+        fits = math.dist(turn.point(position), place) <= SAME_ORIGIN_M
         self._row = terrain
-        return Pose(entity=vehicle[0], position=position, nose=nose, up=up, forward_ms=velocity[2], place=place)
+        return Pose(entity=vehicle[0], position=position, nose=nose, up=rows[1], forward_ms=velocity[2], place=place, turn=turn if fits else None)
 
     def next_grid(self, session: Any, build_id: str | None, pose: Pose | None) -> Grid | None:
         """The nearest grid to the ground ahead that is new since the last call. None when there is none."""
         known, row = KNOWN_SRV_PLACES_BY_BUILD.get(build_id or ''), self._row
         if known is None or pose is None or row is None or row[0] != pose.entity:
             return None
-        if self._first is None:
-            self._first = pose
         found = packet(session, lambda: self._grid(session, known, row, pose))
         if found is None:
             return None
@@ -105,7 +106,7 @@ class SrvReader:
         at, owner = row[1], row[3:]
         number, table_at = known['fine']
         place = struct.unpack('<3f', session.read(at + known['place'], 12, *owner))
-        if not _finite_vec3(place) or math.dist(place, pose.place) > SAME_ORIGIN_M:
+        if not _finite_vec3(place) or math.dist(place, pose.place) > STILL_THERE_M:
             return None  # the origin has moved since the pose was read
         head = session.read(at + number, table_at + 8 - number, *owner)
         count, table = struct.unpack_from('<Q', head)[0], pointer(head, table_at - number)
@@ -133,9 +134,7 @@ class SrvReader:
         return Grid(address, numbers, len(new) - 1), ends
 
     def _ahead(self, pose: Pose) -> tuple[float, float]:
-        """A point ahead of the SRV. Which way that is in the grids is known once the SRV has rolled a meter."""
-        turn = fit_turn(self._first, pose) if self._first is not None else None
-        nose: Vec3 = turn.direction(pose.nose) if turn is not None else (0.0, 0.0, 0.0)
+        nose: Vec3 = pose.turn.direction(pose.nose) if pose.turn is not None else (0.0, 0.0, 0.0)
         return pose.place[0] + AHEAD_M * nose[0], pose.place[2] + AHEAD_M * nose[2]
 
 

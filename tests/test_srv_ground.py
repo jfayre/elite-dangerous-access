@@ -1,9 +1,10 @@
 """The ground around the SRV, kept in the coordinates of the SRV's own position."""
+from array import array
+from dataclasses import replace
 import math
 import unittest
-from array import array
 
-from elite_access.srv.ground import Grid, Ground, HeightField, Pose, fit_turn
+from elite_access.srv.ground import Grid, Ground, HeightField, Pose, Turn
 
 # A made-up turn between the two systems: the grid's x, y and z as seen in the coordinates of the pose, 37 degrees about a tilted up.
 _UP = (0.36, 0.48, 0.80)
@@ -27,8 +28,9 @@ def pose(x, z, *, origin=(0.0, 0.0, 0.0), h=level, nose=(1.0, 0.0), speed=10.0, 
     """The SRV at a point of the ground. The first two numbers never move, ``origin`` is what the game moves."""
     y = h(x, z) + up
     at = tuple(a + b for a, b in zip(turned((x, y, z)), _AWAY))
+    shift = tuple(-sum(a * b for a, b in zip(row, _AWAY)) - o for row, o in zip((_X, _UP, _Z), origin))
     return Pose(entity=entity, position=at, nose=turned((nose[0], 0.0, nose[1])), up=_UP, forward_ms=speed,
-                place=tuple(a - o for a, o in zip((x, y, z), origin)))
+                place=tuple(a - o for a, o in zip((x, y, z), origin)), turn=Turn((_X, _UP, _Z), shift))
 
 
 def grid(h, *, middle=(0.0, 0.0), origin=(0.0, 0.0, 0.0), step=2.5, left=None, address=0x1000):
@@ -74,21 +76,12 @@ def rise(view, way):
 
 
 class TurnTests(unittest.TestCase):
-    def test_two_poses_one_meter_apart_give_the_turn(self):
-        turn = fit_turn(pose(0, 0), pose(1, 0))
+    def test_the_turn_leads_from_the_pose_to_the_grid(self):
+        turn = pose(0, 0).turn
         for got, want in zip(turn.point(pose(30, 40).position), pose(30, 40).place):
-            self.assertAlmostEqual(got, want, places=2)
-
-    def test_the_turn_holds_on_a_slope(self):
-        def h(x, z):
-            return 0.4 * x
-        turn = fit_turn(pose(0, 0, h=h), pose(2, 1, h=h))
-        for got, want in zip(turn.point(pose(30, 40, h=h).position), pose(30, 40, h=h).place):
-            self.assertAlmostEqual(got, want, places=2)
-
-    def test_too_close_or_across_an_origin_move_gives_nothing(self):
-        self.assertIsNone(fit_turn(pose(0, 0), pose(0.5, 0)))
-        self.assertIsNone(fit_turn(pose(0, 0), pose(5, 0, origin=(200, 0, 0))))
+            self.assertAlmostEqual(got, want, places=6)
+        for got, want in zip(turn.direction(pose(0, 0, nose=(0.6, 0.8)).nose), (0.6, 0.0, 0.8)):
+            self.assertAlmostEqual(got, want, places=6)
 
 
 class HeightFieldTests(unittest.TestCase):
@@ -108,15 +101,26 @@ class HeightFieldTests(unittest.TestCase):
 
 
 class GroundTests(unittest.TestCase):
-    def test_nothing_is_known_before_one_meter(self):
+    def test_the_ground_is_known_while_the_srv_still_stands(self):
         ground = Ground()
-        self.assertEqual(drive(ground, (0, 0.1, 0.2, 0.3, 0.3, 0.3), read=grids(level)), [True, False, True, False, False, False])
+        self.assertEqual(drive(ground, (0, 0, 0, 0), read=grids(level)), [True, False, True, False])
         self.assertIsNone(ground.view())
-        self.assertFalse(ground.feed_pose(pose(1.2, 0)))
+        drive(ground, (0,))
+        self.assertIsNone(ground.view())
+        drive(ground, (0,))
         view = ground.view()
-        self.assertAlmostEqual(view.x, 1.2, places=2)
-        self.assertAlmostEqual(view.dx, 1.0, places=3)
-        self.assertAlmostEqual(view.dz, 0.0, places=3)
+        self.assertAlmostEqual(view.x, 0.0, places=4)
+        self.assertAlmostEqual(view.dx, 1.0, places=4)
+        self.assertAlmostEqual(view.dz, 0.0, places=4)
+
+    def test_a_pose_whose_turn_does_not_fit_changes_nothing(self):
+        """Seen once in 839 readings, in the instant in which the game moved the origin."""
+        ground = known_ground()
+        before = ground.view()
+        self.assertFalse(ground.feed_pose(replace(pose(2, 0, origin=(200, 0, 0)), turn=None)))
+        self.assertIs(ground.view(), before)
+        self.assertTrue(ground.feed_pose(pose(3, 0, origin=(200, 0, 0))))
+        self.assertAlmostEqual(ground.view().x, 3.0, places=4)
 
     def test_ground_that_is_not_read_is_not_known(self):
         ground = Ground()
@@ -157,7 +161,7 @@ class GroundTests(unittest.TestCase):
         self.assertEqual(
             [ground.feed_pose(pose(x, 0, origin=(o, 0, 0))) for x, o in ((2.4, 2.4), (3.7, 3.7), (4.9, 4.7), (6.0, 4.7), (7.0, 4.7))],
             [True, True, True, False, True])
-        drive(ground, (8, 9, 10, 11), read=grids(level, origin=(4.7, 0, 0)), origin=(4.7, 0, 0))
+        drive(ground, (8, 9, 10), read=grids(level, origin=(4.7, 0, 0)), origin=(4.7, 0, 0))
         drive(ground, (11, 12, 13), origin=(4.7, 0, 0))
         self.assertAlmostEqual(ground.view().x, 13 - 4.7, places=2)
         self.assertAlmostEqual(ground.view().dx, 1.0, places=3)

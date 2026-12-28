@@ -10,7 +10,9 @@ from test_surroundings import BASE, Memory
 RECIPE = KNOWN_SRV_PLACES_BY_BUILD[BUILD]
 SHIP, SRV, OTHER_SRV = 0x910000, 0x920000, 0x930000
 VEHICLES, TERRAINS, SCANNERS, TABLE, POINTS = 0x300000, 0x310000, 0x320000, 0x400000, 0x1000000
-POSITION, PLACE = (100.0, 200.0, 300.0), (10.0, 5.0, 20.0)
+PLACE = (10.0, 5.0, 20.0)
+ROWS = ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))  # the x, y and z of the grids in the coordinates of the position
+POSITION = (80.0, 205.0, 310.0)
 SIZE = 81 * 81 * 12
 
 
@@ -28,10 +30,16 @@ class SrvMemory(Memory):
             self.put(at + RECIPE['velocity'], '<3f', 0.5, 0.25, 7.0 + i)
         for owner in terrains:
             at = self.terrain(owner)
-            self.put(at + RECIPE['up'], '<3f', 0.0, 1.0, 0.0)
-            x, y, z = POSITION
-            self.put(at + RECIPE['position'], '<3f', x + owner, y, z)
-            self.put(at + RECIPE['place'], '<3f', *PLACE)
+            for i, row in enumerate(ROWS):
+                self.put(at + RECIPE['turn'][i], '<3f', *row)
+            self.stand(owner)
+
+    def stand(self, owner=SRV, place=PLACE):
+        """Put it at a place of the grids. The position is the same point, a quarter turn about y and a shift away."""
+        at, shift = self.terrain(owner), (100.0, 200.0, 300.0)
+        self.put(at + RECIPE['shift'], '<3f', *shift)
+        self.put(at + RECIPE['place'], '<3f', *place)
+        self.put(at + RECIPE['position'], '<3f', *(s + sum(p * row[i] for p, row in zip(place, ROWS)) for i, s in enumerate(shift)))
 
     def terrain(self, owner=SRV):
         return TERRAINS + 0x80 + self.terrains.index(owner) * RECIPE['terrain'][1]
@@ -65,8 +73,16 @@ def take(reader, memory, times):
 class PoseTests(unittest.TestCase):
     def test_pose_comes_from_the_entry_of_the_srv(self):
         pose = SrvReader().read_pose(SrvMemory(), BUILD)
-        self.assertEqual((pose.entity, pose.position, pose.place), (SRV, (POSITION[0] + SRV, *POSITION[1:]), PLACE))
+        self.assertEqual((pose.entity, pose.position, pose.place), (SRV, POSITION, PLACE))
         self.assertEqual((pose.nose, pose.up, pose.forward_ms), ((0, 0, 1), (0, 1, 0), 7.0))
+        self.assertEqual(pose.turn.point(pose.position), PLACE)
+        self.assertEqual(pose.turn.direction(pose.nose), (1.0, 0.0, 0.0))
+
+    def test_a_turn_that_does_not_fit_the_two_points_is_left_out(self):
+        memory = SrvMemory()
+        memory.put(memory.terrain() + RECIPE['place'], '<3f', 0.0, 0.0, 0.0)
+        pose = SrvReader().read_pose(memory, BUILD)
+        self.assertEqual((pose.position, pose.turn), (POSITION, None))
 
     def test_no_vehicle_gives_none(self):
         self.assertIsNone(SrvReader().read_pose(SrvMemory(vehicles=()), BUILD))
@@ -87,7 +103,7 @@ class PoseTests(unittest.TestCase):
         for at, values in ((VEHICLES + 0x80 + RECIPE['nose'], (0.0, 0.5, 0.5)), (VEHICLES + 0x80 + RECIPE['velocity'], (0, 0, float('nan'))),
                            (None, (0.0, 1.1, 0.0))):
             memory = SrvMemory()
-            memory.put(at or memory.terrain() + RECIPE['up'], '<3f', *values)
+            memory.put(at or memory.terrain() + RECIPE['turn'][1], '<3f', *values)
             self.assertIsNone(SrvReader().read_pose(memory, BUILD))
 
 
@@ -121,16 +137,13 @@ class GridTests(unittest.TestCase):
         self.assertLessEqual(max(memory.sizes), 65536)
 
     def test_the_grid_ahead_comes_first(self):
-        """The SRV drives along x and stands between two grids. Its nose is known in the grids once it has rolled a meter."""
+        """The SRV stands between two grids and faces the x of the grids, which is the z of its position."""
         memory, reader = SrvMemory(), SrvReader()
-        memory.put(VEHICLES + 0x80 + RECIPE['nose'], '<3f', 1.0, 0.0, 0.0)
         memory.grids([(PLACE[0] - 110, PLACE[2]), (PLACE[0] + 110, PLACE[2])])
-        reader.next_grid(memory, BUILD, reader.read_pose(memory, BUILD))
-        reader.read_again()
-        reader.read_pose(memory, BUILD)
-        memory.put(memory.terrain() + RECIPE['position'], '<3f', POSITION[0] + SRV + 2.0, *POSITION[1:])
-        memory.put(memory.terrain() + RECIPE['place'], '<3f', PLACE[0] + 2.0, *PLACE[1:])
         self.assertEqual(take(reader, memory, 2), [1, 0])
+        memory.put(VEHICLES + 0x80 + RECIPE['nose'], '<3f', 0.0, 0.0, -1.0)
+        reader.read_again()
+        self.assertEqual(take(reader, memory, 2), [0, 1])
 
     def test_a_grid_at_another_address_or_with_other_ground_is_read(self):
         memory, reader = SrvMemory(), SrvReader()
@@ -147,7 +160,7 @@ class GridTests(unittest.TestCase):
         memory, reader = SrvMemory(), SrvReader()
         memory.grids([(0, 0)])
         pose = reader.read_pose(memory, BUILD)
-        memory.put(memory.terrain() + RECIPE['place'], '<3f', 900.0, 0.0, 0.0)
+        memory.stand(place=(900.0, 0.0, 0.0))
         self.assertIsNone(reader.next_grid(memory, BUILD, pose))
         self.assertIsNotNone(reader.next_grid(memory, BUILD, reader.read_pose(memory, BUILD)))
 
