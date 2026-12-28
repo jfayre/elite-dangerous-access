@@ -17,8 +17,8 @@ from native.scaleform.reading import Focus, Reader, Reading
 from native.scaleform.screens.avatar_commander import (
     _AVATAR_EDITOR_ROOTS, _COMMANDER_CREATION_ROOTS, avatar_editor, commander_creation,
 )
-from native.scaleform.screens.cockpit_panels import help_popup, internal_panel, landing_popup
 from native.scaleform.screens.boarding import boarding
+from native.scaleform.screens.cockpit_panels import help_popup, internal_panel, landing_popup, refinery_item
 from native.scaleform.screens.codex_discoveries import discoveries
 from native.scaleform.screens.codex_reading import codex_open, codex_page
 from native.scaleform.screens.contact_pages import contact_page
@@ -71,7 +71,9 @@ FIRST_TEXTS: dict[str, Reader] = {
     **dict.fromkeys(_STEPPER_CLASSES, stepper),
     'MissionCategoryItem': mission_category,
 }
-ROWS: dict[str, Reader] = {**OUTFITTING_ROWS, 'SystemFaction': system_faction}
+ROWS: dict[str, Reader] = {
+    **OUTFITTING_ROWS, 'SystemFaction': system_faction, **dict.fromkeys(('RefineryBin', 'RefineryButton'), refinery_item),
+}
 
 # By the class of the screen, in the order they run.
 SCREENS: dict[str | None, tuple[Reader, ...]] = {

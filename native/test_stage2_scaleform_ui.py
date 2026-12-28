@@ -2721,12 +2721,14 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
                 (objs[at]['as3'], '_focusedChild'): objs[to] for at, to in (refs or {}).items()})
             return _walk_focus_tree(graph, nodes[0x40], root_class='CockpitInternalPanelApp', in_focus_scope=in_focus_scope)
 
-        for lang in ('ko', 'en'):
+        for lang, bin_name, hopper in (('ko', '저장칸', '호퍼'), ('en', 'Bin', 'Hopper')):
             with use_language(lang):
-                self.assertEqual(walk(refs={0x41: 0x43})['texts'], ('Rutile', '52%'))
-                self.assertEqual(walk(refs={0x41: 0x42})['texts'], ('Haematite', '28%'))
+                # Every item says which part it is in, because the same mineral can be in a bin and in the hopper.
+                self.assertEqual(walk(refs={0x41: 0x43})['texts'], (f'{bin_name} 2', 'Rutile', '52%'))
+                self.assertEqual(walk(refs={0x41: 0x42})['texts'], (f'{bin_name} 1', 'Haematite', '28%'))
+                self.assertIsNone(walk(refs={0x41: 0x42})['focused_index'])  # or it would also say 'item 1'
                 # A bin that was left earlier must not be read instead of the hopper, or while the focus is outside.
-                self.assertEqual(walk(vent=True, refs={0x41: 0x43})['texts'], ('Vent',))
+                self.assertEqual(walk(vent=True, refs={0x41: 0x43})['texts'], (hopper, 'Vent'))
                 self.assertIsNone(walk(refs={0x41: 0x43, 0x44: 0x45}))
                 self.assertIsNone(walk(refs={0x41: 0x43}, in_focus_scope=False))
                 self.assertIsNone(walk())
