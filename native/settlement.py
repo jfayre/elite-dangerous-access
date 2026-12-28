@@ -40,6 +40,9 @@ _KINDS = (
 )
 
 
+_SURFACES = ('pb_gen_roadramp5m', 'ramp'), ('pb_gen_buildingsection', 'platform')
+
+
 @dataclass(frozen=True)
 class Part:
     entity: int
@@ -78,20 +81,31 @@ def read_parts(session: Any, build_id: str | None, before: tuple[Part, ...] = ()
         at = {e: p for e, p in at.items() if _finite_vec3(p) and e not in gone}
         return at, *([r for r in entries(session, known[name]) if r[0] in at] for name in ('symbols', 'names'))
 
-    def symbol(row: Any) -> str:
-        thing = follow(session, row, 0x70)
-        return letters(session, thing + 8, pointer(session.read(thing + 8, 8, row[1] + 0x70, thing, 0x10))) if thing else ''
     read = packet(session, lists)
     if read is None:
         return None
     places, symbol_rows, name_rows = read
-    symbols, keys = read_each(session, symbol_rows, symbol), read_each(session, name_rows, lambda row: text_key(session, row, 0x270))
+    symbols, keys = _symbols(session, symbol_rows), read_each(session, name_rows, lambda row: text_key(session, row, 0x270))
     parts = []
     for entity, middle in places.items():
         kind = kind_of(symbols.get(entity, ''), keys.get(entity))
         if kind is not None:
             parts.append(Part(entity, *kind, keys.get(entity), middle, middle, middle))
     return _with_boxes(session, known, parts, {p.entity: p for p in before if p.low != p.high})
+
+
+def _symbols(session: Any, rows: list) -> dict[int, str]:
+    def symbol(row: Any) -> str:
+        thing = follow(session, row, 0x70)
+        return letters(session, thing + 8, pointer(session.read(thing + 8, 8, row[1] + 0x70, thing, 0x10))) if thing else ''
+    return read_each(session, rows, symbol)
+
+
+def read_surfaces(session: Any, build_id: str | None, wanted: set[int]) -> dict[int, str]:
+    """Which of these things an SRV can drive on."""
+    known = KNOWN_SETTLEMENT_PLACES_BY_BUILD.get(build_id or '')
+    rows = packet(session, lambda: [r for r in entries(session, known['symbols']) if r[0] in wanted]) if known is not None and wanted else None
+    return {e: kind for e, symbol in _symbols(session, rows or []).items() for start, kind in _SURFACES if symbol.casefold().startswith(start)}
 
 
 def _with_boxes(session: Any, known: dict[str, Any], parts: list[Part], before: dict[int, Part]) -> tuple[Part, ...]:
@@ -111,7 +125,7 @@ def _with_boxes(session: Any, known: dict[str, Any], parts: list[Part], before: 
 def _boxes(session: Any, known: dict[str, Any], wanted: set[int]) -> dict[int, tuple[Vec3, Vec3]]:
     """The box around all bodies of each of these things."""
     out: dict[int, tuple[Vec3, Vec3]] = {}
-    for owner, low, high, _axes in read_solids(session, known, wanted) or ():
+    for owner, low, high, *_more in read_solids(session, known, wanted) or ():
         if owner in wanted:
             old = out.get(owner, (low, high))
             out[owner] = tuple(map(min, old[0], low)), tuple(map(max, old[1], high))

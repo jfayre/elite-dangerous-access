@@ -20,7 +20,7 @@ from elite_access.ground_map import Pose, Vec3
 from native.component_lists import entries, packet
 from native.ground_reader import BUILD, KNOWN_GROUND_PLACES_BY_BUILD, GridReader, is_direction, read_stand
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
-from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD
+from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD, read_surfaces
 from native.solid_things import read_solids, without_ground
 
 KNOWN_SRV_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
@@ -66,7 +66,9 @@ class SrvReader(GridReader):
         if solids is None:
             return None
         parts = packet(session, lambda: {row[0] for row in entries(session, known['places'])})
-        return tuple(without_ground(solids, own, LARGEST_THING_M, parts or ()))
+        things = without_ground(solids, own, LARGEST_THING_M, parts or ())
+        kinds = read_surfaces(session, build_id, {s.owner for s in things} & (parts or set()))
+        return tuple(s._replace(kind=kinds.get(s.owner)) for s in things)
 
     def driver_nose(self) -> Vec3 | None:
         """Which way the SRV pointed a moment ago, or None while nobody drives one."""

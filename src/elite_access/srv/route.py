@@ -29,10 +29,12 @@ MOST_CELLS = 200_000
 CLOSE_ENOUGH_M = 20.0  # the mod says "Reached" from here on
 END_LOOKS_M = (12.0, 40.0)  # where the ground has to be missing before a place counts as its end
 AIM_M = 25.0  # agreed with the owner
-NEARER_AIMS_M = (17.0, 11.0, 6.0)  # where the straight line to the first one cuts a corner
+NEARER_AIMS_M = (17.0, 11.0, 6.0, 3.0)  # where the straight line to the first one cuts a corner
 BACK_M, ON_M = 20.0, 80.0  # how far from the last place on the route the next one is looked for
 LEAST_CLIMB_DEG, MOST_CLIMB_DEG = 25.0, 55.0  # the owner climbed 53 degrees at 0.10 G without slowing down. Nobody has tried it at 1 G
-_AROUND = tuple((i, k, CELL_M * math.hypot(i, k)) for i in (-1, 0, 1) for k in (-1, 0, 1) if i or k)
+_AROUND = tuple((i, k, math.hypot(i, k)) for i in (-1, 0, 1) for k in (-1, 0, 1) if i or k)
+FINE_CELL_M, FINE_WITHIN_M = 2.0, 250.0  # between walls, for goals up to this far away
+WIDE_ROOM_M, NARROW = 4.0, 2.0  # nearer to a wall than this a meter costs more
 _REST_EVERY = 500  # cells, after which other threads get a turn
 
 
@@ -52,7 +54,11 @@ def steepest_climb(gravity_g: float | None) -> float:
 class _Planner:
     def __init__(self, field: Any, start: Point, goal: Point, gravity_g: float | None, walls: Walls | None = None) -> None:
         self.field, self.start, self.goal, self.walls = field, start, goal, walls
+        self.cell_m = FINE_CELL_M if walls is not None and walls.boxes and math.dist(start, goal) <= FINE_WITHIN_M else CELL_M
+        self.around = tuple((i, k, self.cell_m * far) for i, k, far in _AROUND)
+        self.narrow: dict[tuple[int, int], bool] = {}
         self.walled: dict[tuple[int, int], bool] = {}
+        self.has_step = getattr(field, 'has_step', None)  # only ground with ramps and platforms on it has steps
         self.up, self.down = math.tan(math.radians(steepest_climb(gravity_g))), math.tan(math.radians(EDGE_DEG))
         self.hurts = fall_that_hurts(gravity_g)
         self.heights: dict[tuple[int, int], float | None] = {}
@@ -60,7 +66,7 @@ class _Planner:
         self.tilts: dict[tuple[int, int], float] = {}
 
     def place(self, cell: tuple[int, int]) -> Point:
-        return self.start[0] + cell[0] * CELL_M, self.start[1] + cell[1] * CELL_M
+        return self.start[0] + cell[0] * self.cell_m, self.start[1] + cell[1] * self.cell_m
 
     def height(self, cell: tuple[int, int]) -> float | None:
         if cell not in self.heights:
@@ -75,6 +81,14 @@ class _Planner:
             self.walled[cell] = ground is not None and self.walls.near((x, ground + BODY_M, z), ROOM_M)
         return self.walled[cell]
 
+    def is_narrow(self, cell: tuple[int, int]) -> bool:
+        if self.walls is None:
+            return False
+        if cell not in self.narrow:
+            (x, z), ground = self.place(cell), self.height(cell)
+            self.narrow[cell] = ground is not None and self.walls.near((x, ground + BODY_M, z), WIDE_ROOM_M)
+        return self.narrow[cell]
+
     def close_enough(self, last: tuple[int, int]) -> float:
         """How near to the goal the way has to end. That is not 0 when the goal is inside a building."""
         if not self.in_a_wall(last):
@@ -83,7 +97,7 @@ class _Planner:
             ring = [(last[0] + i, last[1] + k) for i in range(-far, far + 1) for k in (range(-far, far + 1) if abs(i) == far else (-far, far))]
             free = [math.dist(self.place(c), self.goal) for c in ring if self.height(c) is not None and not self.in_a_wall(c)]
             if free:
-                return min(free) + CELL_M
+                return min(free) + self.cell_m
         return 0.0
 
     def tilt(self, cell: tuple[int, int]) -> float:
@@ -93,7 +107,7 @@ class _Planner:
             for i, k in ((1, 0), (0, 1)):
                 sides = [self.height((cell[0] + i * way, cell[1] + k * way)) for way in (-1, 1)]
                 low, high = (here if side is None else side for side in sides)
-                slopes.append((high - low) / (CELL_M * max(1, sum(side is not None for side in sides))))
+                slopes.append((high - low) / (self.cell_m * max(1, sum(side is not None for side in sides))))
             self.tilts[cell] = math.hypot(*slopes)
         return self.tilts[cell]
 
@@ -107,7 +121,7 @@ class _Planner:
         if -rise >= self.hurts:
             return True
         x, z = self.place(cell)
-        way = CELL_M / size
+        way = self.cell_m / size
         return next(edges(self.field, x, z, i * way, k * way, size, self.hurts), None) is not None
 
     def beside_an_edge(self, cell: tuple[int, int]) -> bool:
@@ -115,7 +129,7 @@ class _Planner:
             here = self.height(cell)
             self.beside[cell] = any(
                 there is not None and self.is_edge(cell, i, k, size, there - here)
-                for i, k, size in _AROUND for there in (self.height((cell[0] + i, cell[1] + k)),))
+                for i, k, size in self.around for there in (self.height((cell[0] + i, cell[1] + k)),))
         return self.beside[cell]
 
     def ground_ends(self, cell: tuple[int, int]) -> bool:
@@ -129,7 +143,7 @@ class _Planner:
         first = (0, 0)
         if self.height(first) is None:
             return None
-        last = tuple(round((g - s) / CELL_M) for g, s in zip(self.goal, self.start))
+        last = tuple(round((g - s) / self.cell_m) for g, s in zip(self.goal, self.start))
         known = self.height(last) is not None
         enough = self.close_enough(last) if known else 0.0
         cost, came = {first: 0.0}, {first: first}
@@ -152,10 +166,10 @@ class _Planner:
             if not known and self.far(cell) < self.far(first) and self.ground_ends(cell):
                 return self.route(came, cell, complete=False)
             here = self.height(cell)
-            for i, k, size in _AROUND:
+            for i, k, size in self.around:
                 other = (cell[0] + i, cell[1] + k)
                 there = self.height(other) if other not in done else None
-                if there is None:
+                if there is None or self.has_step is not None and self.has_step(self.place(cell), self.place(other), here, there):
                     continue
                 rise = there - here
                 tilt = self.tilt(other)
@@ -163,7 +177,7 @@ class _Planner:
                 if (rise > 0.0 and max(rise / size, tilt) > self.up) or self.is_edge(cell, i, k, size, rise):
                     continue
                 steep, hill = (math.degrees(math.atan(slope)) / COMFORT_DEG for slope in (abs(rise) / size, tilt))
-                room = 1.0
+                room = NARROW if self.is_narrow(other) else 1.0
                 if self.in_a_wall(other):
                     if not self.in_a_wall(cell) or math.dist(self.place(other), self.start) > LEAVE_M:
                         continue
@@ -182,7 +196,7 @@ class _Planner:
             cell = came[cell]
             points.append(self.place(cell))
         points.reverse()
-        if complete and math.dist(points[-1], self.goal) < CELL_M:
+        if complete and math.dist(points[-1], self.goal) < self.cell_m:
             points[-1] = tuple(self.goal)
         return Route(tuple(points), sum(map(math.dist, points, points[1:])), complete)
 

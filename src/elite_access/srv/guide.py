@@ -12,6 +12,7 @@ from typing import Callable
 
 from ..i18n import pick, t
 from ..ground_map import GroundView, Pose, Turn, Vec3
+from .raised import Raised
 from .route import AIM_M, BODY_M, Point, Route, RouteFollower, plan_route
 from .shot import Shot, find_way
 from .walls import Walls
@@ -22,6 +23,7 @@ GOES_ON_M = 60.0  # this near to the end of an unfinished route, the next piece 
 MOVED_M = 40.0  # a goal that has moved this far needs a new plan
 PLAN_AGAIN_S = 4.0
 LOOKS_AHEAD_M = 60.0  # a rock that turns up on the route within this needs a new plan
+LOOK_STEP_M, LEAVES_M = 1.5, 4.0
 BESIDE_M = 1.5  # the room the SRV needs to a side while it steers for a point
 THERE_M, PAST_M = 2.5, 1.0  # the end of the route is this near, or this little of it is left beside the SRV
 SLOW_S = 1.0  # without a result for this long, the driver hears that there is something going on
@@ -102,14 +104,15 @@ class RouteGuide:
         x, y, z = view.to_grid.point(goal.position)
 
         def plan() -> None:
-            self._field = view.field
             walls = Walls(solids, view.to_grid, (view.x, y, view.z)) if solids else None
+            field = Raised(getattr(view.field, 'field', view.field), walls) if walls is not None else view.field
+            self._field = field
             if goal.shot:
-                route = find_way(Shot(view.field, walls or Walls((), view.to_grid), (x, y, z), goal.farthest_m), (view.x, view.z), gravity_g, stop)
+                route = find_way(Shot(field, walls or Walls((), view.to_grid), (x, y, z), goal.farthest_m), (view.x, view.z), gravity_g, stop)
             else:
-                route = plan_route(view.field, (view.x, view.z), (x, z), gravity_g, stop, walls)
+                route = plan_route(field, (view.x, view.z), (x, z), gravity_g, stop, walls)
             if not stop.is_set():
-                self._result = (stop, _Plan(route, view.to_grid, goal, _free_lines(view.field, walls)))
+                self._result = (stop, _Plan(route, view.to_grid, goal, _free_lines(field, walls)))
 
         def plan_safely() -> None:
             try:
@@ -184,12 +187,22 @@ class RouteGuide:
             return math.degrees(math.atan2(right, ahead)) if math.hypot(ahead, right) > 1e-3 else None
 
 
-def _free_lines(field: object, walls: Walls | None) -> Callable[[Point, Point], bool] | None:
+def _free_lines(field: Raised, walls: Walls | None) -> Callable[[Point, Point], bool] | None:
     """Whether the SRV can drive straight from one point to another without touching anything."""
     if walls is None:
         return None
 
     def is_free(a: Point, b: Point) -> bool:
-        ends = [(x, (field.height(x, z) or 0.0) + BODY_M, z) for x, z in (a, b)]
-        return not walls.cut(*ends, BESIDE_M)
+        steps = max(1, math.ceil(math.dist(a, b) / LOOK_STEP_M))
+        before = None
+        for n in range(steps + 1):
+            here = tuple(p + (q - p) * n / steps for p, q in zip(a, b))
+            y = field.height(*here)
+            # Right at the start there may be a wall beside the SRV, which it is just leaving.
+            if y is None or (n * LOOK_STEP_M > LEAVES_M and walls.near((here[0], y + BODY_M, here[1]), BESIDE_M)):
+                return False
+            if before is not None and field.has_step(before[0], here, before[1], y):
+                return False
+            before = here, y
+        return True
     return is_free
