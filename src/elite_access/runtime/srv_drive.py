@@ -269,7 +269,7 @@ class SrvDriveMixin:
         self._srv_gauge = (snapshot, time.monotonic())
 
     def _srv_lights(self) -> list[str | None] | None:
-        """The lights for "Board Ship" and the brake. The first is only logged, because nobody has seen it change yet."""
+        """The lights for "Board Ship" and the brake. For the log."""
         gauge = self._srv_gauge
         return [gauge[0].board_light, gauge[0].brake_light] if gauge is not None else None  # the log takes no tuples
 
@@ -286,7 +286,8 @@ class SrvDriveMixin:
         hull = parse_percent_value(shown.hull_text)
         return drive.speech.update(DriveState(
             throttle=shown.throttle_desired, hull_pct=None if hull is None else round(hull), forward_ms=moment.pose.forward_ms,
-            lean_deg=moment.lean_deg, braking=shown.brake_light not in (None, 'neutral')), now)
+            lean_deg=moment.lean_deg, braking=shown.brake_light not in (None, 'neutral'),
+            can_board=None if shown.board_light is None else shown.board_light != 'neutral'), now)
 
     def _without_srv_echo(self, kind: Any, event: dict[str, Any], messages: list) -> list:
         """The journal reports the hull too, in large steps. While the gauge is read, its line is enough."""

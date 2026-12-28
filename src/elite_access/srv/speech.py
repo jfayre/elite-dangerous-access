@@ -17,6 +17,7 @@ STUCK_THROTTLE, STUCK_MS = 0.05, 0.3
 STUCK_S, STUCK_AGAIN_S = 2.0, 10.0
 ON_ITS_SIDE_DEG, UPRIGHT_DEG = 70.0, 45.0  # the owner's SRV lay at 109 degrees. Slopes to drive on are less steep than 40
 ON_ITS_SIDE_S, UPRIGHT_S = 1.0, 0.5
+BOARD_S, BOARD_AGAIN_S = 0.25, 2.0  # how long the light has to be on, and how long off before it counts as new
 
 Line = tuple[str, int, str]  # text, priority and key
 
@@ -28,6 +29,7 @@ class DriveState:
     forward_ms: float
     lean_deg: float | None  # between the roof and straight up. None in the air
     braking: bool  # the hand brake is on, or the brake key is held
+    can_board: bool | None = None  # the light next to "Board Ship" on the gauges
 
 
 class DriveSpeech:
@@ -36,6 +38,7 @@ class DriveSpeech:
         self._hull_said: int | None = None
         self._hull_seen: int | None = None
         self._tipped = False
+        self._board_said: bool | None = None
         self.pause()
 
     def pause(self) -> None:
@@ -45,13 +48,14 @@ class DriveSpeech:
         self._stuck_since: float | None = None
         self._stuck_said: float | None = None
         self._leaning: tuple[bool, float] | None = None
+        self._board_since: float | None = None
 
     @property
     def knows_hull(self) -> bool:
         return self._hull_seen is not None
 
     def update(self, state: DriveState, now: float) -> list[Line]:
-        return [*self._throttle(state, now), *self._hull(state, now), *self._stance(state, now), *self._standing(state, now)]
+        return [*self._throttle(state, now), *self._hull(state, now), *self._stance(state, now), *self._standing(state, now), *self._boarding(state, now)]
 
     def _throttle(self, state: DriveState, now: float) -> list[Line]:
         if state.throttle is None or not math.isfinite(state.throttle):
@@ -102,6 +106,20 @@ class DriveSpeech:
         if tips:
             return [(pick('옆으로 넘어짐', 'On its side'), 80, 'srv:stance')]
         return [(pick('바로 섬', 'Upright'), 60, 'srv:stance')]
+
+    def _boarding(self, state: DriveState, now: float) -> list[Line]:
+        """The light was on 9 meters from the ship and off when the owner had driven away (27 December 2026)."""
+        if state.can_board is None or state.can_board == self._board_said:
+            self._board_since = None
+            return []
+        if self._board_said is None:  # the SRV has just come out, so of course it can go back in
+            self._board_said = state.can_board
+            return []
+        self._board_since = now if self._board_since is None else self._board_since
+        if now - self._board_since < (BOARD_S if state.can_board else BOARD_AGAIN_S):
+            return []
+        self._board_said, self._board_since = state.can_board, None
+        return [(pick('함선 탑승', 'Board Ship'), 60, 'srv:board')] if state.can_board else []
 
     def _standing(self, state: DriveState, now: float) -> list[Line]:
         """A speed is set, and the SRV does not get away."""

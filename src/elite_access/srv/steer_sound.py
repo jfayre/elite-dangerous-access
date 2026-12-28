@@ -21,8 +21,10 @@ FULL_SLOPE_DEG, FULL_SEMITONES = 30.0, 12.0  # approved by ear
 MOST_SEMITONES = 1.4 * FULL_SEMITONES
 CHOIR_HZ = 311.1
 # The owner approved 0.14 on the sound page, where only a soft hum played under it. In the game the engine, the wind and the wheels covered
-# it completely on the first drive (27 December 2026), so it is four times as strong here. Our own choice, to be corrected by ear.
-CHOIR_GAIN = 4 * 0.35 * 0.4
+# it completely on the first drive (27 December 2026), and four times as much was still too quiet. Now it is about as strong as the ticks,
+# which is as loud as it can get without distortion. Our own choice, to be corrected by ear.
+CHOIR_GAIN = 0.7
+LEAST_VOICE, LEAST_WHOLE = 0.45, 0.75  # how far a voice and all of them together sink. On the page they went down to 0 and 0.35
 CHOIR_RATIOS = (0.5, 1.0, 1.005, 0.995, 2.0, 2.009, 3.0)
 _AMOUNTS = ((0.25, 4), (0.4, 0), (0.4, 1), (0.4, 2), (0.2, 3), (0.2, 5), (0.06, 6))  # how loud each voice gets, and which sway it follows
 # Each voice is a loop of one second with whole waves, so that the end meets the start. The loops are 1.5 times too high, because the
@@ -89,8 +91,8 @@ def _sway(t: float, k: int) -> float:
 
 def choir_levels(now: float) -> tuple[float, ...]:
     """How loud each voice of the choir is, one for each of ``CHOIR_RATIOS``."""
-    whole = 0.35 + 0.65 * _sway(now, 7)
-    return tuple(amount * _sway(now, k) * whole for amount, k in _AMOUNTS)
+    whole = LEAST_WHOLE + (1.0 - LEAST_WHOLE) * _sway(now, 7)
+    return tuple(amount * (LEAST_VOICE + (1.0 - LEAST_VOICE) * _sway(now, k)) * whole for amount, k in _AMOUNTS)
 
 
 class ChoirVoices:

@@ -172,6 +172,19 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(self.hear(*[replace(REST, lean_deg=40.0)] * 10), [])
         self.assertEqual(self.hear(*[replace(REST, lean_deg=None)] * 10, start=10.0), [])  # in the air
 
+    # --- boarding ---------------------------------------------------------------------------------------------
+
+    def board(self, *lights):
+        return [text for _at, text in self.hear(*(replace(REST, can_board=light) for light in lights))]
+
+    def test_board_ship_comes_with_the_light(self):
+        self.assertEqual(self.board(True, True, True, False, False, *[False] * 10, True, True, True), ['Board Ship'])
+
+    def test_the_light_that_is_on_at_the_start_or_flickers_is_not_said_again(self):
+        self.assertEqual(self.board(True, True, True, True), [])
+        self.assertEqual(self.board(*[False] * 12, True, True, False, True, True, False, True, True), ['Board Ship'])
+        self.assertEqual(self.board(None, None), [])
+
     # --- another window ---------------------------------------------------------------------------------------
 
     def test_other_window(self):

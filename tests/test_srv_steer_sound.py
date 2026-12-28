@@ -1,12 +1,13 @@
 """The sounds of the beacon in the SRV: which one plays when, their note, and the choir."""
 import io
+import math
 import struct
 import types
 import unittest
 import wave
 
 from elite_access.beacon_ticks import Tick, TickVoices, _RECIPES, synth_tick_wavs
-from elite_access.srv.steer_sound import CHOIR_RATIOS, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones
+from elite_access.srv.steer_sound import CHOIR_GAIN, CHOIR_RATIOS, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones
 
 
 def cue(azimuth, **more):
@@ -88,11 +89,6 @@ class ChoirTests(unittest.TestCase):
         for voice in zip(*rows):
             self.assertGreaterEqual(min(voice), 0.0)
             self.assertGreater(max(voice) - min(voice), max(voice) / 2)
-
-    def test_the_levels_are_those_of_the_page(self):
-        """Worked out with the script of choir1 in beacon-playground.html, at two seconds."""
-        for got, want in zip(choir_levels(2.0), (0.03297, 0.17564, 0.16410, 0.04834, 0.05241, 0.06277, 0.03036)):
-            self.assertAlmostEqual(got, want, places=5)
 
 
 class _Value:
@@ -193,6 +189,21 @@ class VoicesTests(unittest.TestCase):
         ticks.play(Tick('level', 0.1), pitch=1.0)
         ticks.play(Tick('level', 0.2), pitch=0.5)
         self.assertIs(made[-1].buffer.value, made[-2].buffer.value)
+
+
+class LoudEnoughTests(unittest.TestCase):
+    """On the first drives the noise of the game covered the choir. The ticks were heard."""
+
+    def test_the_choir_is_about_as_loud_as_the_ticks_and_does_not_distort(self):
+        strengths, highest = [], 0.0
+        for second in range(0, 600, 3):
+            levels = [CHOIR_GAIN * level for level in choir_levels(second)]
+            strengths.append(math.sqrt(sum(level * level / 2 for level in levels)))
+            for i in range(400):
+                t = second + i / 9001.0
+                highest = max(highest, abs(sum(level * math.sin(2 * math.pi * 311.1 * ratio * t) for level, ratio in zip(levels, CHOIR_RATIOS))))
+        self.assertGreater(min(strengths), 0.15)  # the ticks have about 0.25 in their loudest moment
+        self.assertLess(highest, 1.0)
 
 
 if __name__ == '__main__':

@@ -368,6 +368,7 @@ The mod says these lines by itself.
 - "Not moving" when a speed is set and the SRV has stood still for two seconds.
 - "On its side" when the SRV has tipped over, and "Upright" when it stands on its wheels again.
 - "Beacon on target, Defence Turret" when you select a target.
+- "Board Ship" when you are close enough to your ship to drive back into it.
 - The messages on the display in the game's own words, such as "Use [SPACE] to fire SRV turret".
 
 Distance and direction are only spoken when you press a key.
