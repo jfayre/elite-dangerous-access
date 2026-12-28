@@ -13,7 +13,7 @@ from ..landing.guide import FlatGuide
 from ..landing.square import TOO_STEEP_DEG
 from ..ui import UIProvider
 from .beacon_line import BeaconSubject
-from .object_tracking import GROUND, Tracked
+from .object_tracking import GROUND, UNREAD, Tracked
 
 HIGHEST_M = 500.0  # the game stops measuring where the ship is over the ground somewhere between 550 and 750 meters
 LEFT_M = 1000.0  # our own choice: this high, the pilot has given up landing here
@@ -139,9 +139,10 @@ class LandingMixin:
         gear = self._read_valid_state('controls.landing_gear')
         before = guide.place
         for text in guide.lines(time.monotonic(), gear is not False):
-            found = guide.place is not None and guide.place is not before
+            place = guide.place  # the thread that reads the game may take it away at any time
+            found = place is not None and place is not before
             if found:
-                text += self._track_ground(guide.place, gear is True)
+                text += self._track_ground(place, gear is True)
             self._say_landing(text, answer=found)
 
     def _gives_up_landing(self) -> bool:
@@ -155,7 +156,10 @@ class LandingMixin:
         """Put the beacon on the place, as for any object that is tracked. What has to be added to the line comes back."""
         name = pick('평지', 'flat ground')
         self._landing_gear_was_down = gear_down
-        self._tracked_object = Tracked((GROUND, place.serial), name, self._game_target(self._objects_around() or ()), False)
+        objects, around = self._objects_around(), getattr(self, '_object_list', None)
+        self._tracked_object = Tracked((GROUND, place.serial), name, UNREAD if objects is None else self._game_target(objects), False)
+        if around is not None:
+            around.chosen = None  # so that Home stops this, and does not track something that was picked long ago
         self._tracked_seen = self._tracked_missing_since = None
         self._beacon_choice = None  # the last thing picked gets the beacon
         self._point_beacon_afresh()
@@ -163,6 +167,12 @@ class LandingMixin:
             return pick(', 비콘이 꺼져 있습니다', ', the beacon is off')
         self._beacon_line_monitor().mark_said(BeaconSubject(('tracked', self._tracked_object.key), name))
         return ''
+
+    def _why_ground_unread(self) -> str:
+        height = self._read_valid_state('position.altitude')
+        if isinstance(height, (int, float)) and height > HIGHEST_M:
+            return pick('너무 높음, 평지 비콘 멈춤', 'Too high, beacon for the flat ground paused')
+        return pick('지형을 읽을 수 없음, 평지 비콘 멈춤', "The ground can't be read, beacon for the flat ground paused")
 
     def _ground_aim(self) -> Any:
         """Where the tracked ground is. Safe on every thread."""

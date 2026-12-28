@@ -20,6 +20,7 @@ OWN_SIZE_M = 60.0  # our own choice: a hit this near to a ship, a chunk or a can
 ROCK_REACH = 2.0  # our own choice: the box around a rock reaches this much farther than our estimate of its surface
 NEAR_M = 100.0  # our own choice
 GROUND = 'ground'  # the key of flat ground that the pilot is led to. It is not in the list, and landing.py knows where it is
+UNREAD = ('unread',)  # what the game has targeted was not known when the tracking began
 LOST_S = 4.0  # our own choice: an object that is missing for this long is gone
 
 OBJECT_TOPICS = {
@@ -202,6 +203,8 @@ class ObjectTrackingMixin:
             on_ground = tracked.key[0] == GROUND
             if objects is not None:
                 target = self._game_target(objects)
+                if tracked.target_then == UNREAD:
+                    self._tracked_object = tracked = replace(tracked, target_then=target)
                 if target is None and tracked.target_then is not None:
                     self._tracked_object = tracked = replace(tracked, target_then=None)
                 elif target is not None and target != tracked.target_then:
@@ -219,7 +222,7 @@ class ObjectTrackingMixin:
             missing = getattr(self, '_tracked_missing_since', None)
             if missing is not None and now - missing >= LOST_S:
                 why, text = 'lost', t('추적하던 {name} 사라짐', 'Tracked {name} lost', name=tracked.name)
-            self._note_unreadable_scanner(tracked, objects is not None or on_ground, now)
+            self._note_unreadable_scanner(tracked, self._ground_aim() is not None if on_ground else objects is not None, now)
         if why:
             landed = flags.get('landed') and tracked.key[0] == GROUND
             text = self._end_tracking(text)
@@ -245,7 +248,8 @@ class ObjectTrackingMixin:
             return
         self._scanner_unread_said = True
         self._beacon_line_monitor().reset()  # so that its own line says when the beacon is back
-        text = t('스캐너 정보 없음, 추적 중인 {name}의 비콘 멈춤', 'No scanner reading, beacon for the tracked {name} paused', name=tracked.name)
+        text = (self._why_ground_unread() if tracked.key[0] == GROUND
+                else t('스캐너 정보 없음, 추적 중인 {name}의 비콘 멈춤', 'No scanner reading, beacon for the tracked {name} paused', name=tracked.name))
         self.deliver([self.engine.make_message(text, 60, 'beacon:tracking', scope='status')])
         self.record('system', 'tracking_paused', {'name': tracked.name, 'text': text})
 

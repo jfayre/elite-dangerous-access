@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 import math
+import time
 from typing import Sequence
 
 from ..ground_map import HeightField
@@ -11,6 +12,9 @@ from .square import FLAT_DEG, Square
 
 STEP_M = 8.0  # our own choice of how far apart the places are, which is also how far the ship may drift
 FARTHEST_M = 1000.0  # our own choice. The grids around the ship reach a little farther
+REST_EVERY = 200  # slopes. Python runs one thread at a time, and in one go the search held up all readings of the game for a second
+REST_S = 0.001
+BAND_M = 100.0
 SKIP_M = 25.0  # our own choice: this near to a place that was offered, it is the same place
 
 
@@ -45,14 +49,16 @@ def slope_at(field: HeightField, x: float, z: float, dx: float, dz: float, squar
 
 def find_flat(field: HeightField, x: float, z: float, dx: float, dz: float, square: Square,
               skip: Sequence[tuple[float, float]] = ()) -> tuple[Spot | None, float]:
-    """The nearest place that is flat, also when the ship drifts a few meters in any direction, and how far the search went.
+    """The nearest place that is flat, also when the ship drifts a few meters in any direction, and how far most of the ground is known.
 
     It takes up to two seconds, so it belongs on a thread of its own."""
     known: dict[tuple[int, int], float | None] = {}
-    searched = 0.0
+    bands: dict[int, list[int]] = {}  # for each hundred meters, how many places there are and how many of them are known
 
     def slope(i: int, k: int) -> float | None:
         if (i, k) not in known:
+            if len(known) % REST_EVERY == REST_EVERY - 1:
+                time.sleep(REST_S)
             known[i, k] = slope_at(field, x + i * STEP_M, z + k * STEP_M, dx, dz, square)
         return known[i, k]
 
@@ -62,13 +68,18 @@ def find_flat(field: HeightField, x: float, z: float, dx: float, dz: float, squa
 
     for far, i, k in _places():
         own = slope(i, k)
+        band = bands.setdefault(int(far // BAND_M), [0, 0])
+        band[0] += 1
         if own is None:
             continue
-        searched = far
+        band[1] += 1
         at_x, at_z = x + i * STEP_M, z + k * STEP_M
         if own > FLAT_DEG or any(math.hypot(at_x - sx, at_z - sz) < SKIP_M for sx, sz in skip):
             continue
         height = field.height(at_x, at_z)
         if height is not None and all(is_flat(i + a, k + b) for a in (-1, 0, 1) for b in (-1, 0, 1)):
             return Spot(at_x, at_z, own, height), far
-    return None, searched
+    whole = 0
+    while whole in bands and whole * BAND_M < FARTHEST_M and 2 * bands[whole][1] > bands[whole][0]:
+        whole += 1
+    return None, whole * BAND_M

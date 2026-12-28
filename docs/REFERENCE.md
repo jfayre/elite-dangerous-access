@@ -319,6 +319,7 @@ To take off, hold `R` and then raise the gear.
 - Within 25 meters the beacon goes quiet and the mod says how far to slide, such as "8 meters left, 3 forward". `A` and `D` slide the ship to the sides. To go forward or back, tap `W` or `S` and then press `X`.
 - Within 3 meters you hear "Over flat ground, sink with F". With the gear still up it is "Over flat ground, landing gear up". While you sink, the mod stays silent until the ship is 5 meters away from the place.
 - "Refused here, Left Alt N for the next place" comes when the ship has been on the ground for five seconds and the game does not accept it. That place is not offered again.
+- "Too high, beacon for the flat ground paused" means that the ship is above 500 meters, where the game does not follow it over the ground. The beacon comes back when you sink.
 - `End` or `Left Alt + D` says where the place is. `Home` stops the guidance. It also stops when you raise the gear, land, or select or track something else.
 
 The mod does not know about rocks and buildings, so a flat place can still have a rock on it.

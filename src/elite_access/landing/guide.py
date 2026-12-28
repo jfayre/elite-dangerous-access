@@ -30,6 +30,7 @@ FRESH_S = 1.0
 ALL_READ_WITHIN_S = 4.0  # then the search goes on with the ground that is there
 UNKNOWN_AFTER_S = 6.0
 SLOW_S = 1.0
+AGAIN_M, AGAIN_S, SAME_AGAIN_S = 1.0, 6.0, 15.0  # a pilot who has stopped short of the place hears where it is once more
 OVER_THE_GROUND_M = 20.0  # the beacon stays this far above the ground on the way
 WAY_STEP_M = 10.0
 TOUCHES_M = 0.1  # a corner of the square is in the ground
@@ -60,6 +61,7 @@ class _Found:
     higher_m: float | None  # than the ground right below the ship
     square: Square
     searched_m: float
+    others: bool  # whether places were left out that the pilot knows already
 
 
 def _meters(n: int) -> str:
@@ -202,12 +204,15 @@ class FlatGuide:
         skip = [(p[0], p[2]) for p in map(turn.point, (*self._offered, *self._refused))]
 
         def search() -> None:
-            spot, far = find_flat(view.field, x, z, dx, dz, square, skip)
+            try:
+                spot, far = find_flat(view.field, x, z, dx, dz, square, skip)
+            except Exception:  # without an answer the key would stay silent for good
+                spot, far = None, 0.0
             if spot is None:
-                found = _Found(ticket, None, 0.0, None, square, far)
+                found = _Found(ticket, None, 0.0, None, square, far, bool(skip))
             else:
                 here = view.field.height(x, z)
-                found = _Found(ticket, turn.back((spot.x, spot.height, spot.z)), spot.slope_deg, None if here is None else spot.height - here, square, far)
+                found = _Found(ticket, turn.back((spot.x, spot.height, spot.z)), spot.slope_deg, None if here is None else spot.height - here, square, far, bool(skip))
             with self._lock:
                 if self._ticket is ticket:
                     self._found = found
@@ -237,14 +242,16 @@ class FlatGuide:
         if found.position is None:
             if found.searched_m < 100.0:
                 return pick('여기 지형 알 수 없음', 'Ground not known here')
-            return t('{far}미터 이내에 평지 없음', 'No flat ground within {far} meters', far=100 * int(found.searched_m // 100))
+            far = round(found.searched_m)
+            return (t('{far}미터 이내에 다른 평지 없음', 'No other flat ground within {far} meters', far=far) if found.others
+                    else t('{far}미터 이내에 평지 없음', 'No flat ground within {far} meters', far=far))
         self._forget_place()
         self._serial += 1
         self.place, self._judged = Place(self._serial, found.position, found.slope_deg), found.square
         self._offered.append(found.position)
         right_m, ahead_m = self._away(reading)
         far = math.hypot(right_m, ahead_m)
-        self._said_at = now
+        self._said, self._said_at = (right_m, ahead_m), now
         if far <= OVER_M:
             return ', '.join((pick('바로 아래 평지', 'Flat ground right below'), slope_text(found.slope_deg)))
         parts = [pick('평지', 'Flat ground'), _meters(round(far) if far < 100.0 else 10 * round(far / 10.0)), direction((right_m / far, 0.0, ahead_m / far))]
@@ -286,7 +293,8 @@ class FlatGuide:
     def _slide_line(self, right_m: float, ahead_m: float, now: float) -> list[str]:
         if self._said is not None:
             changed = max(abs(right_m - self._said[0]), abs(ahead_m - self._said[1]))
-            if changed < CHANGE_M or now - self._said_at < SAY_EVERY_S:
+            quiet_s = now - self._said_at
+            if not (changed >= CHANGE_M and quiet_s >= SAY_EVERY_S or changed >= AGAIN_M and quiet_s >= AGAIN_S or quiet_s >= SAME_AGAIN_S):
                 return []
         self._said, self._said_at = (right_m, ahead_m), now
         return [correction(right_m, ahead_m)]

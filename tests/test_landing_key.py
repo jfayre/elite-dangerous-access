@@ -1,7 +1,7 @@
 """Left Alt + N: the key, the beacon on flat ground and the lines on the way, with everything as the game reports it over a planet."""
 from __future__ import annotations
 
-from dataclasses import replace
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -20,7 +20,7 @@ from test_srv_switches import _Provider
 
 class _Lander(LandingMixin, HotkeysMixin, _Ship):
     def __init__(self, clock, h=terrace, *objects, build=BUILD, **states):
-        self.clock, self.h, self.left, self.scanner = clock, h, [], objects
+        self.clock, self.h, self.left, self.scanner, self.silent = clock, h, [], objects, False
         self.docking_monitor, self.install = mock.Mock(), {'build_id': build}
         self._status_planet_radius_m, self._docking_pad_number, self.planetary_monitor = 385336.0, None, mock.Mock(sink_mps=None)
         super().__init__(*objects, **{'position.altitude': 50.0, 'controls.landing_gear': True, 'vehicle.landed': False, 'vehicle.docked': False, **states})
@@ -47,9 +47,10 @@ class _Lander(LandingMixin, HotkeysMixin, _Ship):
         before = len(self.spoken)
         for _ in range(times):
             self.clock.now += 0.2
+            self.states['navigation.gui_focus'] = int(screen)
             if self.scanner is not None:
                 self.see(*self.scanner)
-            if self.sync(screen):
+            if self.sync(screen) and not self.silent:
                 at = pose(x, z, h=self.h, up=up)
                 again = self._on_landing_sample(LandingReading(at, at.right, at.nose, SQUARE, footing), tuple(self.left))
                 self.left = all_grids(self.h) if again else []
@@ -178,6 +179,56 @@ class LandingKeyTests(unittest.TestCase):
         self.assertEqual([lander._poll_tracking(self.clock.now + n) for n in range(9)], [None] * 9)
         self.assertIsNotNone(lander._tracked_object)
         self.assertRegex(lander._ground_place_line(), '^[678][0-9] m, ahead, tracked flat ground$')
+
+    def test_the_switch_key_near_the_place(self):
+        """The beacon rests there, but the ground is still what the pilot picked."""
+        for found, first in ((SimpleNamespace(name='Mawson Dock', other_system=False), 'Beacon on destination, Mawson Dock'),
+                             (None, 'No destination, beacon stays on tracked flat ground')):
+            with mock.patch('elite_access.runtime.beacon_line.current_destination', lambda ship: (found, True)), \
+                    mock.patch('elite_access.runtime.beacon_switch.current_destination', lambda ship: (found, True)):
+                lander = self.lander()
+                lander.look()
+                lander.be(60.0, 0.0)
+                self.assertFalse(lander.beacon.active)
+                self.assertEqual(lander.press(), first)
+                if found is not None:
+                    self.assertEqual(lander.beacon.source, 'compass')
+                    self.assertEqual(lander.press(), 'Beacon on tracked flat ground')
+                    self.assertEqual(lander.beacon.source, 'tracked')
+
+    def test_home_stops_it_although_a_rock_was_chosen_before(self):
+        lander = self.lander(terrace, ROCK)
+        lander._handle_object_hotkey('object_next')
+        lander.look()
+        lander._handle_object_hotkey('object_track')
+        self.assertEqual(lander.spoken[-1], 'Tracking stopped')
+
+    def test_a_rock_chosen_on_the_way_can_be_tracked(self):
+        lander = self.lander(terrace, ROCK)
+        lander.look()
+        lander._handle_object_hotkey('object_next')
+        lander._handle_object_hotkey('object_track')
+        self.assertEqual(lander._tracked_object.key, ROCK.key)
+
+    def test_a_beacon_that_pauses_says_why(self):
+        for height, text in ((620.0, 'Too high, beacon for the flat ground paused'), (50.0, "The ground can't be read, beacon for the flat ground paused")):
+            lander = self.lander()
+            lander.look()
+            lander.states['position.altitude'] = height
+            lander.silent = True
+            self.assertEqual(lander.be(0.0, 0.0, times=60), [text])
+            lander.silent, lander.states['position.altitude'] = False, 50.0
+            lander.be(0.0, 0.0, times=3)
+            self.assertTrue(lander.beacon.active)
+
+    def test_an_old_target_that_the_scanner_finds_again_changes_nothing(self):
+        lander = self.lander(terrace, PIRATE)
+        lander.scanner = None
+        lander._latest_radar_snap, lander._last_surroundings = None, (None, 0.0)
+        lander.look()
+        lander.scanner = (PIRATE,)
+        lander.be(0.0, 0.0, times=5)
+        self.assertEqual(lander._tracked_object.key[0], 'ground')
 
     def test_each_reading_moves_the_beacon(self):
         lander = self.lander()

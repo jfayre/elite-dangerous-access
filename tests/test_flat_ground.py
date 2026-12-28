@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 import math
+import threading
 import time
 import unittest
+from unittest import mock
 
 from elite_access.i18n import use_language
 from elite_access.landing.flat import find_flat, slope_at
@@ -58,7 +60,7 @@ class SearchTests(unittest.TestCase):
     def test_nothing_found_says_how_far_was_searched(self):
         spot, far = find_flat(field(steep), 0.0, 0.0, 1.0, 0.0, SQUARE)
         self.assertIsNone(spot)
-        self.assertTrue(180.0 < far < 290.0, far)
+        self.assertEqual(far, 200.0)  # only the corners of the ground reach farther
         self.assertEqual(find_flat(HeightField(4.0, 8.0), 0.0, 0.0, 1.0, 0.0, SQUARE), (None, 0.0))
 
     def test_places_near_one_that_was_offered_are_skipped(self):
@@ -76,6 +78,28 @@ def all_grids(h, origin=(0.0, 0.0, 0.0)):
     """As the reader gives them, each with the number of those that are left."""
     found = grids(h, origin=origin)
     return [replace(one, left=len(found) - 1 - n) for n, one in enumerate(found)]
+
+
+class YieldTests(unittest.TestCase):
+    def test_a_long_search_lets_the_other_threads_work(self):
+        """The interpreter runs one thread at a time, and the readers of the flight warnings must not wait for the search."""
+        ground, gaps, done = field(steep), [], threading.Event()
+
+        def other():
+            last = time.perf_counter()
+            while not done.is_set():
+                time.sleep(0)
+                now = time.perf_counter()
+                gaps.append(now - last)
+                last = now
+        with mock.patch('elite_access.landing.flat.time.sleep', wraps=time.sleep) as rest:
+            thread = threading.Thread(target=other)
+            thread.start()
+            find_flat(ground, 0.0, 0.0, 1.0, 0.0, SQUARE)
+            done.set()
+            thread.join()
+        self.assertGreater(rest.call_count, 20)
+        self.assertGreater(len(gaps), 1000)
 
 
 class Flight:
@@ -214,6 +238,34 @@ class GuideTests(unittest.TestCase):
         said = [line for lines in said for line in lines]
         self.assertEqual(said, ['16 meters forward', '12 meters forward', '8 meters forward'])
         self.assertEqual([self.near(0.0, 8.5, flight=flight)[0] for _ in range(8)], [[]] * 8)
+
+    def test_a_pilot_who_stops_just_short_of_the_place_is_told_again(self):
+        """From 6 to 4 meters is less than the change that is worth a line, and still not over the place."""
+        said, flight = self.near(0.0, 6.0)
+        self.assertEqual(said, ['6 meters forward'])
+        said = [line for _ in range(16) for line in self.near(0.0, 4.1, flight=flight)[0]]
+        self.assertEqual(said, ['4 meters forward'])
+        said = [line for _ in range(60) for line in self.near(0.0, 4.1, flight=flight)[0]]
+        self.assertEqual(said, ['4 meters forward', '4 meters forward'])
+
+    def test_a_place_close_by_gives_its_distance_once(self):
+        flight = Flight()
+        said = flight.find(56.0)
+        self.assertEqual(len(said), 1, said)
+        self.assertRegex(said[0], '^Flat ground, 16 meters, ahead')
+        self.assertEqual(flight.be(56.0, 0.0, times=6), [])
+
+    def test_when_all_places_were_offered(self):
+        flight = Flight(lambda x, z: terrace(math.hypot(x, z), 0.0, start=150.0, end=151.0) if math.hypot(x, z) > 30 else 9.0)
+        self.assertEqual(flight.find()[0][:23], 'Flat ground right below')
+        flight.guide.ask(flight.now)
+        self.assertEqual(flight.be(0.0, 0.0, times=8)[-1], 'No other flat ground within 200 meters')
+
+    def test_a_search_that_breaks_still_answers(self):
+        flight = Flight()
+        with mock.patch('elite_access.landing.guide.find_flat', side_effect=ValueError):
+            self.assertEqual(flight.find()[-1:], ['Ground not known here'])
+        self.assertFalse(flight.guide.busy)
 
     def test_over_the_place_it_is_quiet_until_the_ship_drifts_away(self):
         _said, flight = self.near(0.0, 8.0)

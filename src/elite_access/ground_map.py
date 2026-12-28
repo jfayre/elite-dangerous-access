@@ -15,6 +15,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 import math
+import time
 from typing import Callable, Iterable
 
 from .vectors import Vec3, dot
@@ -248,6 +249,7 @@ class Ground:
             ground, grid = self._due.pop(0)
             ground.field.add(grid)
             ground.all_read = ground.all_read or grid.left == 0
+            time.sleep(0.001)  # lets the threads that read the game go on between two grids
 
     @property
     def all_read(self) -> bool:
