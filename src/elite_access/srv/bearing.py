@@ -5,7 +5,8 @@ from dataclasses import replace
 import math
 from typing import Any
 
-from .ground import Pose, Vec3, dot
+from ..vectors import Vec3, cross, dot
+from .ground import Pose
 
 
 def level_snapshot(snapshot: Any) -> Any:
@@ -23,7 +24,6 @@ def level_bearing(vector: Vec3, pose: Pose) -> float | None:
     way = tuple(a - b for a, b in zip(pose.at(vector, 1.0), pose.position))
     rise = dot(pose.nose, pose.up)
     ahead = tuple(n - rise * u for n, u in zip(pose.nose, pose.up))
-    up = pose.up
-    right = (up[1] * ahead[2] - up[2] * ahead[1], up[2] * ahead[0] - up[0] * ahead[2], up[0] * ahead[1] - up[1] * ahead[0])
+    right = cross(pose.up, ahead)
     x, y = dot(way, right), dot(way, ahead)
     return math.degrees(math.atan2(x, y)) if math.hypot(x, y) > 1e-3 else None

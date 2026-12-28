@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+from ..vectors import dot
+
 Vec = tuple[float, float, float]
 
 SLAB_SHARE, SLAB_LEAST_M, SLAB_MOST_M = 0.01, 50_000.0, 1_000_000.0  # how far to stay from the middle of a ring, by its outer radius
@@ -45,10 +47,6 @@ class Ring:
     @property
     def slab_m(self) -> float:
         return min(SLAB_MOST_M, max(SLAB_LEAST_M, SLAB_SHARE * self.outer_m))
-
-
-def dot(a: Vec, b: Vec) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
 def _away_from(p: Vec, q: Vec) -> float:

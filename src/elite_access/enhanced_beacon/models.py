@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from ..vectors import cross as _cross3, dot as _dot3
+
 ASSETS_DIR = Path(__file__).resolve().parents[1] / 'assets' / 'soundscape'
 MAX_COLLIDER_EMITTERS = 4
 SOUNDSCAPE_RADIUS = 1.0
@@ -35,18 +37,6 @@ def _norm3(v: tuple[float, float, float]) -> tuple[float, float, float]:
     if not math.isfinite(mag) or mag < 1e-6:
         return (0.0, 1.0, 0.0)
     return (vx / mag, vy / mag, vz / mag)
-
-
-def _dot3(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def _cross3(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
-    return (
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    )
 
 
 def _angles_from_unit_vec(

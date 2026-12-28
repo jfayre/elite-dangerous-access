@@ -16,7 +16,7 @@ from array import array
 from dataclasses import dataclass
 import math
 
-Vec3 = tuple[float, float, float]
+from ..vectors import Vec3, dot
 
 CELL_M = 2.0  # our own choice, close to the 2 to 3 meters between the points of a fine grid
 REACH_M = 3.5  # our own choice of how far a point of the ground counts for the height next to it
@@ -67,10 +67,6 @@ class Pose:
         """The place this far away in a direction that counts right, forward and up of the SRV."""
         return tuple(p + far * (vector[0] * r + vector[1] * n + vector[2] * u)
                      for p, r, n, u in zip(self.position, self.right, self.nose, self.roof))
-
-
-def dot(a: Vec3, b: Vec3) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
 class HeightField:
