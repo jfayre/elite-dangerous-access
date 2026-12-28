@@ -357,7 +357,7 @@ The edge warnings only know the shape of the ground. They do not see rocks or bu
 - "No route found" means that the beacon stays on the straight line.
 - "No route, the distance is not known" comes for the waypoint of the training, which has no distance.
 
-Rocks are only known up to about 150 meters away. When one turns up on the way, the mod plans again without a word. A building counts as a closed box, so the route does not use gates, gaps or ramps. To have a route planned for every goal without the key, tick **In the SRV, Always Lead Around Steep Ground** on the **Mod** tab of the launcher. It is off at first.
+Rocks are only known up to about 150 meters away. When one turns up on the way, the mod plans again without a word. A building counts as a closed box, so the route does not use gates or gaps. It does use the ramps up to a platform, such as those of the settlement in the training. If the SRV stands with its nose at a wall, back off first, because it needs room to turn. To have a route planned for every goal without the key, tick **In the SRV, Always Lead Around Steep Ground** on the **Mod** tab of the launcher. It is off at first.
 
 ### A place with a clear shot
 

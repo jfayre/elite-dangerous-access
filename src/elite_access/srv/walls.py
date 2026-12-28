@@ -13,11 +13,16 @@ from ..vectors import Vec3, cross, dot
 
 BUCKET_M = 16.0
 FARTHEST_M = 600.0  # our own choice of what still belongs to the surroundings
+RAMP, PLATFORM = 'ramp', 'platform'  # what an SRV can drive on, see ``raised``
+# A ramp is one piece of 30 meters, and the next one starts 4.8 meters lower. The first of its own axes points up the ramp. What stands on the
+# platform begins 0.8 meters below the top of the platform's box, and the lamps stand 13 meters from the middle of the road.
+RISE_M, RIM_M, LANE_M = 4.8, 0.8, 9.0
+SIDE_M = 2.0  # our own choice of the room to the side of a ramp
 SQUARE_ON = 0.05  # below this the turn of a box says too little about its size
 
 
 class _Box:
-    __slots__ = ('middle', 'axes', 'half', 'radius')
+    __slots__ = ('middle', 'axes', 'half', 'radius', 'kind')
 
     def __init__(self, solid: Any, turn: Turn) -> None:
         half = tuple((b - a) / 2.0 for a, b in zip(solid.low, solid.high))
@@ -26,10 +31,35 @@ class _Box:
         self.half: Vec3 = _real_half(axes, half)
         self.axes = tuple(map(turn.direction, axes))
         self.radius = math.hypot(*self.half)
+        self.kind = solid.kind
 
     def at(self, share: Vec3) -> Vec3:
         """A point in it, as shares of half its size along its own axes."""
         return tuple(m + sum(s * half * axis[j] for s, half, axis in zip(share, self.half, self.axes)) for j, m in enumerate(self.middle))
+
+    def surface(self, x: float, z: float, *, sides: bool = False) -> float | None:
+        """The height of what an SRV drives on at this point. ``sides`` adds the edges of a ramp, which are as high but no road."""
+        away = (x - self.middle[0], 0.0, z - self.middle[2])
+        along, across = dot(self.axes[0], away), abs(dot(self.axes[2], away))
+        top = self.middle[1] + self.half[1] - RIM_M
+        if self.kind == PLATFORM:
+            return top if abs(along) <= self.half[0] + 0.5 and across <= self.half[2] else None
+        more = SIDE_M if sides else 0.5
+        if abs(along) > self.half[0] + more or across > (self.half[2] + SIDE_M if sides else LANE_M):
+            return None
+        along = max(-self.half[0], min(self.half[0], along))
+        return top - RISE_M * (self.half[0] - along) / (2.0 * self.half[0])
+
+    def blocks(self, p: Vec3, margin: float) -> bool:
+        """Whether an SRV at this point would touch it."""
+        if self.kind == RAMP:
+            if self.surface(p[0], p[2]) is not None:
+                return False
+            side = self.surface(p[0], p[2], sides=True)
+            return side is not None and side > p[1] - 0.6
+        if self.kind == PLATFORM and p[1] >= self.middle[1] + self.half[1] - 1.0:
+            return False
+        return self.holds(p, margin)
 
     def holds(self, p: Vec3, margin: float) -> bool:
         away = (p[0] - self.middle[0], p[1] - self.middle[1], p[2] - self.middle[2])
@@ -89,10 +119,10 @@ class Walls:
 
     def near(self, p: Vec3, margin: float) -> bool:
         """Whether a point is in one of them or nearer to it than ``margin``, which can be up to 4 meters."""
-        return any(box.holds(p, margin) for box in self._buckets.get((int(p[0] // BUCKET_M), int(p[2] // BUCKET_M)), ()))
+        return any(box.blocks(p, margin) for box in self._buckets.get((int(p[0] // BUCKET_M), int(p[2] // BUCKET_M)), ()))
 
     def cut(self, a: Vec3, b: Vec3, margin: float = 0.0, without: frozenset | set = frozenset()) -> bool:
         """Whether something is on the straight line between two points."""
         way = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
         size = math.hypot(*way)
-        return size > 1e-6 and any(box.cuts(a, way, size, margin) for box in self.boxes if box not in without)
+        return size > 1e-6 and any(box.cuts(a, way, size, margin) for box in self.boxes if box not in without and box.kind != RAMP)

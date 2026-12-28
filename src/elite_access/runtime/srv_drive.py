@@ -15,6 +15,7 @@ from ..i18n import pick, t
 from ..srv.bearing import level_bearing, turret_direction
 from ..srv.drive import Drive, Moment
 from ..srv.guide import Goal
+from ..srv.raised import Raised
 from ..srv.shot import ENOUGH, Shot
 from ..srv.speech import DriveState
 from ..srv.steer_sound import DriveCue
@@ -272,7 +273,8 @@ class SrvDriveMixin:
     @staticmethod
     def _shot_at(drive: Drive, moment: Moment, goal: Goal) -> Shot:
         view = moment.view
-        return Shot(view.field, Walls(drive.solids or (), view.to_grid), view.to_grid.point(goal.position), goal.farthest_m)
+        walls = Walls(drive.solids or (), view.to_grid)
+        return Shot(Raised(getattr(view.field, 'field', view.field), walls), walls, view.to_grid.point(goal.position), goal.farthest_m)
 
     def _shot_lines(self, drive: Drive, moment: Moment, goal: Goal, now: float) -> list[str]:
         """End the way as soon as the shot is clear, so that the beacon is on the target again."""

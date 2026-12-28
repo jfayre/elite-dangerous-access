@@ -4,7 +4,7 @@ It knows the game only by the poses and grids it is given. The times and limits 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Callable, Iterable
 
@@ -12,6 +12,8 @@ from ..i18n import pick, t
 from ..vectors import dot
 from ..ground_map import Grid, Ground, GroundView, Pose
 from .guide import RouteGuide
+from .raised import Raised
+from .walls import Walls
 from .speech import DriveSpeech
 from .terrain import STANDING_MS, Edge, edge_ahead, slope_ahead
 
@@ -55,6 +57,7 @@ class Drive:
         self.speech, self.guide = DriveSpeech(), RouteGuide(aside)
         self._moment: Moment | None = None
         self.slope_deg: float | None = None
+        self._raised: tuple[Raised, tuple, object] | None = None
         self.solids: tuple | None = None  # buildings, rocks and vehicles, as they were last read
         self._none_since: float | None = None
         self._fed_at = -math.inf
@@ -86,7 +89,7 @@ class Drive:
         self._none_since = None
         self.solids = pose.solids if pose.solids is not None else self.solids
         again = self._ground.take(pose, grids, self._aside)
-        view = self._ground.view()
+        view = self._on_top(self._ground.view(), pose)
         here = view.field.height(view.x, view.z) if view is not None else None
         in_the_air = here is not None and view.to_grid.point(pose.position)[1] - here > IN_THE_AIR_M
         slope = slope_ahead(view) if view is not None else None
@@ -94,6 +97,15 @@ class Drive:
             self.slope_deg = slope
         self._moment = Moment(pose, now, view, in_the_air, slope is not None)
         return again
+
+    def _on_top(self, view: GroundView | None, pose: Pose) -> GroundView | None:
+        """The view with ramps and platforms as ground, while the SRV is on one. From below they are walls."""
+        if view is None or not self.solids:
+            return view
+        if self._raised is None or self._raised[1] is not self.solids or self._raised[2] is not view.to_grid or self._raised[0].field is not view.field:
+            self._raised = Raised(view.field, Walls(self.solids, view.to_grid)), self.solids, view.to_grid
+        raised = self._raised[0]
+        return replace(view, field=raised) if raised.carries(view.x, view.to_grid.point(pose.position)[1], view.z) else view
 
     @property
     def without_pose(self) -> bool:
