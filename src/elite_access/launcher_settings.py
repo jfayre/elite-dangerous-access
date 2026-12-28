@@ -25,6 +25,7 @@ class LauncherSettings:
     seamless_post_jump_beacon: bool = True
     eddn_enabled: bool = False
     auto_check_updates: bool = True
+    srv_route_always: bool = False
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any] | None) -> LauncherSettings:
@@ -43,6 +44,7 @@ class LauncherSettings:
         seamless_jump = raw.get('seamless_post_jump_beacon')
         eddn = raw.get('eddn_enabled')
         auto_check = raw.get('auto_check_updates')
+        srv_route = raw.get('srv_route_always')
         return cls(
             verbosity=verbosity,
             horizon_beacon_enabled=horizon if isinstance(horizon, bool) else True,
@@ -54,6 +56,7 @@ class LauncherSettings:
             seamless_post_jump_beacon=seamless_jump if isinstance(seamless_jump, bool) else True,
             eddn_enabled=eddn if isinstance(eddn, bool) else False,
             auto_check_updates=auto_check if isinstance(auto_check, bool) else True,
+            srv_route_always=srv_route if isinstance(srv_route, bool) else False,
         )
 
     def to_dict(self) -> dict[str, Any]:

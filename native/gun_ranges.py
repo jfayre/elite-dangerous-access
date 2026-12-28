@@ -19,7 +19,7 @@ import math
 import struct
 from typing import Any
 
-from native.surroundings import Row, _entries, _packet, _pointer
+from native.component_lists import Row, entries, packet, pointer
 
 KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
     'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae': {
@@ -58,16 +58,16 @@ class GunCache:
 def _find_guns(session: Any, known: dict[str, Any], sensor: int, sensor_type: int) -> tuple[tuple[int, int], ...]:
     """Our own guns, each as the addresses of its mount and its control."""
     at = known['sensor_ship']
-    ship = _pointer(session.object_fields(sensor, sensor_type, ((at, 8),))[(at, 8)])
+    ship = pointer(session.object_fields(sensor, sensor_type, ((at, 8),))[(at, 8)])
     if not ship:
         return ()
 
     def of_type(place: str, kind: str) -> list[Row]:
-        return [row for row in _entries(session, known[place]) if _pointer(row[2]) == session.module_base + known[kind]]
+        return [row for row in entries(session, known[place]) if pointer(row[2]) == session.module_base + known[kind]]
 
     mounts = {}
     for entity, address, _raw, slot, block, length in of_type('mounts', 'mount_type'):
-        if _pointer(session.read(address + known['mount_ship'], 8, slot, block, length)) == ship:
+        if pointer(session.read(address + known['mount_ship'], 8, slot, block, length)) == ship:
             mounts[entity] = address
     return tuple((mounts[row[0]], row[1]) for row in of_type('controls', 'control_type') if row[0] in mounts)[:_MOST_GUNS]
 
@@ -80,7 +80,7 @@ def _read_ranges(session: Any, known: dict[str, Any], guns: tuple[tuple[int, int
     for mount, control in guns:
         if session.object_fields(mount, known['mount_type'], (active,))[active] != b'\x01':
             continue
-        at = _pointer(session.object_fields(control, known['control_type'], (numbers,))[numbers])
+        at = pointer(session.object_fields(control, known['control_type'], (numbers,))[numbers])
         if not at:
             return (None,)  # with one gun unknown, nobody can say how far the group reaches
         raw = session.read(at, size, control + known['control_numbers'], at, size)
@@ -103,10 +103,10 @@ def read_gun_ranges(session: Any, *, build_id: str | None, sensor: int, sensor_t
         return cache.ranges
     cache.tried_at = now
     if not 0.0 <= now - cache.guns_at < GUNS_EVERY_S:
-        guns = _packet(session, lambda: _find_guns(session, known, sensor, sensor_type))
+        guns = packet(session, lambda: _find_guns(session, known, sensor, sensor_type))
         if guns is not None:
             cache.guns, cache.guns_at = guns, now
-    found = _packet(session, lambda: _read_ranges(session, known, cache.guns)) if cache.guns else ((),)
+    found = packet(session, lambda: _read_ranges(session, known, cache.guns)) if cache.guns else ((),)
     if found is not None:
         cache.ranges, cache.ranges_at = found[0], now
     else:

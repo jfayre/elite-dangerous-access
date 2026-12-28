@@ -22,6 +22,7 @@ from elite_access.ui import (
     transitions,
 )
 from elite_access.ui.polling import _PollLoopState
+from elite_access.ui.srv_polling import SrvPollingMixin
 from native.data_flow import KNOWN_DATA_FLOW_POOLS_BY_BUILD
 from native.scaleform.models import HudTelemetrySnapshot, UIFocusSnapshot
 from native.ui_root import (
@@ -169,7 +170,7 @@ def _make_request_harness(
 
 
 def _make_monitor_harness(*, last_status=None, last_ship=None):
-    class _Harness(monitor_polling.MonitorPollingMixin):
+    class _Harness(monitor_polling.MonitorPollingMixin, SrvPollingMixin):
         IDLE_POLL_SECONDS = 0.22
         COMPASS_POLL_SECONDS = 0.05
 
@@ -177,6 +178,7 @@ def _make_monitor_harness(*, last_status=None, last_ship=None):
             self._lock = threading.Lock()
             self._context = CONTEXT
             self._input_gate = None
+            self._srv_callback = None
             self._wake = threading.Event()
             self._cockpit_ui_absent_confirmed = True
             self._last_native_status = last_status

@@ -290,6 +290,11 @@ def format_hud_telemetry(
     if topic == 'vitals':
         parts = []
         shield_str = format_shield_value(snapshot.shield_text, shields_up)
+        if snapshot.fuel_pct is not None:  # in an SRV
+            shield_str = shield_str[:1].lower() + shield_str[1:] if shield_str else None
+            hull = _t('선체 {}', 'Hull {}', snapshot.hull_text) if snapshot.hull_text else None
+            line = ', '.join(p for p in (hull, shield_str, _t('연료 {}%', 'fuel {}%', snapshot.fuel_pct)) if p)
+            return line[:1].upper() + line[1:]
         if shield_str:
             parts.append(shield_str)
         if snapshot.hull_text:

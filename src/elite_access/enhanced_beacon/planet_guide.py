@@ -26,6 +26,7 @@ import math
 from typing import Any
 
 from ..i18n import t
+from ..vectors import dot
 from .ring_guide import INSIDE, OUTSIDE, SEEN_FROM, Ring, RingGuide
 from .models import GuidedBeaconSolution, _angles_from_unit_vec, _clone_compass_snapshot
 
@@ -128,11 +129,11 @@ class Body:
 def goal_beside(radius_m: float, rings: tuple[Ring, ...], down: Vec, centre_m: float, target: Vec, distance_m: float) -> tuple[Vec, float]:
     """For a port on the ground, or the planet itself: the place above it, between the ground and the rings, where the approach begins."""
     up = _mix(target, distance_m, down, -centre_m)
-    if math.sqrt(_dot(up, up)) < 0.5 * radius_m:
+    if math.sqrt(dot(up, up)) < 0.5 * radius_m:
         up = _mix(down, -1.0, down, 0.0)  # the planet itself, so the side that the ship is on
     gap = min(r.inner_m * INSIDE for r in rings) / radius_m - 1.0
     way = _mix(_unit(up) or up, radius_m * (1.0 + max(0.05, min(0.5, 0.5 * gap))), down, centre_m)
-    size = math.sqrt(_dot(way, way)) or 1.0
+    size = math.sqrt(dot(way, way)) or 1.0
     return (way[0] / size, way[1] / size, way[2] / size), size
 
 
@@ -153,7 +154,7 @@ def body_in_the_way(bodies: tuple[Body, ...], target: Vec, distance_m: float, le
         if RingGuide.blocks(b.rings, b.direction, b.distance_m, target, distance_m, wider=wider):
             found.append((b.distance_m, b))
             continue
-        along = b.distance_m * _dot(b.direction, target)
+        along = b.distance_m * dot(b.direction, target)
         if not 0.0 < along < distance_m:
             continue  # behind the ship, or behind the destination
         passes_at = math.sqrt(max(0.0, b.distance_m ** 2 - along ** 2))
@@ -184,23 +185,19 @@ def _same_body(a: PlanetFacts | None, b: PlanetFacts | None) -> bool:
     return math.isclose(a.radius_m, b.radius_m, rel_tol=0.01)
 
 
-def _dot(a: Vec, b: Vec) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
 def _mix(a: Vec, ka: float, b: Vec, kb: float) -> Vec:
     return (a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb)
 
 
 def _unit(v: Vec) -> Vec | None:
-    size = math.sqrt(_dot(v, v))
+    size = math.sqrt(dot(v, v))
     return (v[0] / size, v[1] / size, v[2] / size) if size > 1e-6 else None
 
 
 def _across(v: Vec, axis: Vec, least: float = 0.1) -> Vec | None:
     """The part of ``v`` at a right angle to ``axis``, or None when there is hardly any."""
-    rest = _mix(v, 1.0, axis, -_dot(v, axis))
-    return _unit(rest) if _dot(rest, rest) > least * least else None
+    rest = _mix(v, 1.0, axis, -dot(v, axis))
+    return _unit(rest) if dot(rest, rest) > least * least else None
 
 
 def horizon_distance_m(radius_m: float, height_m: float) -> float:
@@ -270,7 +267,7 @@ class PlanetGuide:
         room = STAR_ROOM if facts.star else PLANET_ROOM
         radius, centre, distance = facts.radius_m, facts.radius_m + facts.height_m, facts.distance_m
         from_centre = _mix(target, distance, down, -centre)
-        above_ground = math.sqrt(_dot(from_centre, from_centre)) / radius - 1.0
+        above_ground = math.sqrt(dot(from_centre, from_centre)) / radius - 1.0
         tolerance = GROUND_TOLERANCE + GROUND_TOLERANCE_FAR * distance / radius
         if above_ground < -3.0 * tolerance and not facts.is_goal:  # deep underground: the scanner's sphere is another body
             return None
@@ -283,7 +280,7 @@ class PlanetGuide:
         hidden = distance > horizon * (1.0 - HIDDEN_BAND if self._hidden else 1.0 + HIDDEN_BAND)
         if hidden and not on_ground:
             planet_deg = math.degrees(math.asin(radius / centre))
-            apart_deg = math.degrees(math.acos(max(-1.0, min(1.0, _dot(down, target)))))
+            apart_deg = math.degrees(math.acos(max(-1.0, min(1.0, dot(down, target)))))
             blocked_deg = planet_deg + min(STATION_MARGIN_DEG, STATION_MARGIN_SHARE * planet_deg)
             if far or facts.only_passing or facts.star:
                 blocked_deg = max(blocked_deg, math.degrees(math.asin(min(1.0, room.closest_pass * radius / centre))) + 2.0)

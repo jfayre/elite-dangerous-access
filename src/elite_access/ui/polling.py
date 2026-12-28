@@ -37,6 +37,7 @@ class _PollLoopState:
         'last_fss_poll',
         'last_fss_text_poll',
         'last_fss_menu_poll',
+        'last_srv_poll',
     )
 
     def __init__(self) -> None:
@@ -56,6 +57,7 @@ class _PollLoopState:
         self.last_fss_poll = 0.0
         self.last_fss_text_poll = 0.0
         self.last_fss_menu_poll = 0.0
+        self.last_srv_poll = 0.0
 
 
 class PollingMixin:

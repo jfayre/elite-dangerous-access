@@ -23,13 +23,14 @@ This page describes every key and feature of the mod in full. If you are new to 
 17. [A planet or star in the way](#a-planet-or-star-in-the-way)
 18. [Around a planet](#around-a-planet)
 19. [Landing on open ground](#landing-on-open-ground)
-20. [Docking](#docking)
-21. [Obstacles](#obstacles)
-22. [Interdictions](#interdictions)
-23. [Fire groups](#fire-groups)
-24. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-25. [Combat](#combat)
-26. [Full Spectrum Scanner](#full-spectrum-scanner)
+20. [Driving an SRV](#driving-an-srv)
+21. [Docking](#docking)
+22. [Obstacles](#obstacles)
+23. [Interdictions](#interdictions)
+24. [Fire groups](#fire-groups)
+25. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+26. [Combat](#combat)
+27. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -65,7 +66,7 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 4. `Left Alt + V`: One-line flight summary.
 5. `Left Alt + C`: Toggle 3D compass / cargo-scoop audio beacon. It is on from your first launch in each session. It leads to your target if you have one, such as a ship, a station or a signal, and otherwise to your destination. When the target is cleared or destroyed, it goes back to the destination. While your FSD charges it leads to the destination, and you get the spoken directions and the help with lining up even if a hostile ship is still targeted. The station you landed at is often still your target after you undock, so the beacon points back at it until you clear the target or your FSD charges. In Supercruise only a targeted ship takes the beacon. When the beacon starts pointing at something else, you hear one short line, such as "Beacon on target", "Beacon on next jump, Wolfsegen" or "Beacon on Archias Port". After a detour the line is part of "Path clear". The beacon never picks a ship itself. It is silent while you have picked nothing and have no destination, and while the docking computer launches or docks the ship. After a take-off from a planet your destination can lie below the ground, so climb first and follow the beacon once you are in supercruise.
 6. `Left Alt + G`: Which way to turn, and how far, to face what the beacon leads to. `Left Alt + T` reads your target, and `Left Alt + D` says what the destination is.
-7. `Left Alt + R`: The plotted route between stars and whether you can jump. It reads the current system, fuel %, the end of the route with the number of jumps, the next jump (including whether the star is scoopable), and any FSD blockers (landing gear, cargo scoop, hardpoints, mass-lock, cooldown). It does not name your destination, because `Left Alt + D` does. The two can differ, because the game keeps a route when you pick a destination in the current system.
+7. `Left Alt + R`: The plotted route between stars and whether you can jump. It reads the current system, fuel %, the end of the route with the number of jumps, the next jump (including whether the star is scoopable), and any FSD blockers (landing gear, cargo scoop, hardpoints, mass-lock, cooldown). It does not name your destination, because `Left Alt + D` does. The two can differ, because the game keeps a route when you pick a destination in the current system. In an SRV the key plans a way around steep ground, as [Driving an SRV](#driving-an-srv) explains.
 8. `Left Alt + M`: Recent ship computer messages and damaged or offline module alerts.
 9. `Left Alt + O`: Active objectives and mission prompts.
 10. `Left Alt + P`: How the ship is near a planet: altitude, nose, tilt of the wings, landing guide, heading, and gravity. The nose is given in degrees above or below the horizon, which means the same whether the ship is upright or upside down. Above orbital cruise the game hides both, so the mod works them out from where the scanner shows the planet. With the nose steeper than 70 degrees you hear "tilt not clear", and "nose and tilt not shown yet" when the scanner gives nothing. Nose, tilt, and heading are not spoken by themselves. Only being upside down is.
@@ -306,6 +307,59 @@ You can land away from ports on any planet or moon that is marked as landable in
 5. Over unsuitable terrain, slide with `A` or `D` until you hear the notes.
 
 To take off, hold `R` and then raise the gear.
+
+## Driving an SRV
+
+The mod leads you across the ground in an SRV with a beacon that you steer by, and it warns you of edges. This works on game version 4.5.0.2.
+
+The beacon leads to whatever you picked last. That is an object from the [object list](#object-list), a target you selected in the game, or a settlement from the navigation panel. In the training it can also follow the game's waypoint. The object list has the same keys as in the ship. Near a settlement it also has terminals, turrets, generators, hatches, containers and buildings, in a category called **Settlement**. Your own ship is called "Your ship". After a restart of the mod in the SRV it is an ordinary ship in the list until you have been back on board.
+
+### Steering by the beacon
+
+- **A short, rough buzz:** the goal is behind you. Turn towards the side it comes from.
+- **A hollow tick:** the goal is to that side. The ticks get faster as you turn towards it.
+- **A soft choir:** you are heading for it. The choir moves to a side when the SRV drifts, and it is silent while you stand.
+
+The note of the ticks and the choir tells you about the ground in front of the nose. A high note is a climb, a low note is a descent, and the middle note is level ground. The note keeps its height while the SRV is in the air. If you hear "Ground not known", the mod has no data about the ground ahead, and the middle note then means nothing until you hear "Ground known".
+
+Within 20 meters of an object or a target you hear "Reached" and its name, and the beacon goes quiet. It comes back when you are more than 40 meters away or pick something else. With the beacon switched off there is no "Reached" and no route.
+
+### Edges
+
+"Edge, 60 meters, clear to the left" means that the ground drops away 60 meters ahead, and that a turn to the left leads around it. If no side is clear, the line ends after the distance. In reverse the mod checks the ground behind you. The line repeats while you keep rolling towards the edge.
+
+The mod only knows the shape of the ground. It does not see rocks or buildings, so you can still hit those.
+
+### A route around steep ground
+
+`Left Alt + R` plans a way that keeps off edges and steep climbs, and the beacon then leads along it. Press the key again to go back to the straight line.
+
+- "Route, 1,480 meters" is the length of the way.
+- "Route, 600 meters, then not known" means that the ground is only known that far. The mod plans the rest on the way.
+- "No route found" means that the beacon stays on the straight line.
+- "No route, the distance is not known" comes for the waypoint of the training, which has no distance.
+
+A route does not know rocks or buildings either. To have a route planned for every goal without the key, tick **In the SRV, Always Lead Around Steep Ground** on the **Mod** tab of the launcher. It is off at first.
+
+### Lines and keys while driving
+
+The mod says these lines by itself.
+
+- "Throttle 30%" when you let go of `W` or `S`.
+- "Hull 52 percent" after the hull has dropped.
+- "Not moving" when a speed is set and the SRV has stood still for two seconds.
+- "On its side" when the SRV has tipped over, and "Upright" when it stands on its wheels again.
+- "Beacon on target, Defence Turret" when you select a target.
+- The messages on the display in the game's own words, such as "Use [SPACE] to fire SRV turret".
+
+Distance and direction are only spoken when you press a key.
+
+- `Left Alt + D`: What the beacon is on and how far away it is.
+- `Left Alt + G`: Which way to turn.
+- `Left Alt + H`: Hull, shields and fuel.
+- `Left Alt + S`: Speed and throttle.
+- `Left Alt + C`: The beacon on or off.
+- `Left Alt + Q`: The beacon on your target or on your destination.
 
 ## Docking
 

@@ -56,6 +56,7 @@ from .radar_compass import RadarCompassMixin
 from .session_bootstrap import SessionBootstrapMixin
 from .object_tracking import ObjectTrackingMixin
 from .speech_delivery import SpeechDeliveryMixin
+from .srv_drive import SrvDriveMixin
 
 
 class ProductWorker(
@@ -81,6 +82,7 @@ class ProductWorker(
     FssSyncMixin,
     ObjectTrackingMixin,
     GalaxyWalkMixin,
+    SrvDriveMixin,
 ):
     JOURNAL_POLL_INTERVAL_S = 0.15
     STATUS_POLL_INTERVAL_S = 0.05
@@ -169,6 +171,7 @@ class ProductWorker(
         self.proximity_beacon = None
         self._horizon_beacon_enabled = init_settings.horizon_beacon_enabled
         self._proximity_audio_enabled = init_settings.proximity_audio_enabled
+        self._srv_route_always = init_settings.srv_route_always
         self._seamless_post_jump_beacon = init_settings.seamless_post_jump_beacon
         self._horizon_error_announced = False
         self._docking_error_announced = False

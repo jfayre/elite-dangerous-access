@@ -70,6 +70,30 @@ class Wording(English):
             with self.subTest(said=said):
                 self.assertEqual(label(o), said)
 
+    def test_the_parts_of_a_settlement(self):
+        for o, said in (
+                (thing('terminal', 1, 1.0, name='Hub Access Terminal'), 'Hub Access Terminal'), (thing('terminal', 1, 1.0), 'Terminal'),
+                (thing('building', 1, 1.0), 'Building'), (thing('structure', 1, 1.0, model='generator'), 'Generator'),
+                (thing('structure', 1, 1.0, model='shield'), 'Generator shield'), (thing('structure', 1, 1.0, model='hatch'), 'Hatch'),
+                (thing('structure', 1, 1.0, model='canister'), 'Canister'), (thing('structure', 1, 1.0, model='silos'), 'Silos'),
+                (thing('structure', 1, 1.0, model='crates'), 'Crates'), (thing('structure', 1, 1.0, model='generator', name='Settlement Power Grid'), 'Settlement Power Grid')):
+            with self.subTest(said=said):
+                self.assertEqual(label(o), said)
+        self.assertEqual([tracked_name(thing(kind, 1, 1.0, model=model)) for kind, model in (('building', None), ('structure', 'hatch'))], ['building', 'hatch'])
+        self.assertEqual(tracked_name(thing('terminal', 1, 1.0, name='Hub Access Terminal')), 'Hub Access Terminal')
+
+    def test_the_own_ship(self):
+        mine = thing('ship', 1, 90.0, model='Sidewinder', own=True, human=True, pilot='ALERIONE')
+        self.assertEqual(describe(mine), 'Your ship, 90 m, ahead')
+        self.assertEqual(tracked_name(mine), 'your ship')
+
+    def test_the_settlement_is_a_category_of_its_own(self):
+        around, parts = ObjectList(), (EAGLE, thing('terminal', 5, 104.0), thing('building', 6, 60.0), thing('structure', 7, 80.0, model='hatch'))
+        said = around.change_category(parts, 1, 0.0)
+        while not said.startswith(('Settlement', 'Everything')):
+            said = around.change_category(parts, 1, 0.0)
+        self.assertEqual(said, 'Settlement, 3. Building, 60 m, ahead')
+
     def test_a_name_inside_a_sentence(self):
         for o, said in ((ROCK, 'large rock'), (EAGLE, 'Eagle'), (thing('wake', 1, 1.0, model='high'), 'High Energy FSD Wake'),
                         (thing('unknown', 1, 1.0, name='Nav Beacon'), 'Nav Beacon'), (thing('unknown', 1, 1.0), 'unknown object')):

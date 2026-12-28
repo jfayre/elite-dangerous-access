@@ -35,6 +35,8 @@ _TICK_SECONDS = 0.36
 _MASTER_GAIN = 0.8
 _FULL_TICK_GAP_S = 0.3     # from this gap upwards a tick rings out in full
 _WAV_PEAK = 0.9
+MOST_PITCH = 2.0           # Synthizer raises an error above this
+_HIGH = '_high'
 # Gaps that get their own shortened copy, so fast ticks fade before the next one starts.
 FADE_GAPS_S = (0.05, 0.065, 0.085, 0.11, 0.15, 0.2, 0.27)
 
@@ -90,9 +92,9 @@ class Tick:
         return max((i for i, gap in enumerate(FADE_GAPS_S) if gap <= self.gap_s + 1e-6), default=0)
 
 
-def tick_rate_hz(elevation_deg: float) -> float:
-    """Ticks per second for a height: slow at ``FAR_DEG``, climbing steeply towards level."""
-    closeness = 1.0 - max(0.0, min(1.0, (abs(elevation_deg) - LEVEL_DEG) / (FAR_DEG - LEVEL_DEG)))
+def tick_rate_hz(off_deg: float, there_deg: float = LEVEL_DEG) -> float:
+    """Ticks per second for a height or a side: slow at ``FAR_DEG``, climbing steeply towards ``there_deg``."""
+    closeness = 1.0 - max(0.0, min(1.0, (abs(off_deg) - there_deg) / (FAR_DEG - there_deg)))
     return SLOWEST_HZ * (FASTEST_HZ / SLOWEST_HZ) ** (closeness ** 1.3)
 
 
@@ -217,7 +219,9 @@ def _shorten(samples: list[float], gap_s: float) -> list[float]:
 
 
 def synth_tick_wavs() -> dict[str, tuple[bytes, ...]]:
-    """Build every tick as WAV bytes: one shortened copy per ``FADE_GAPS_S`` entry, then the full tick."""
+    """Build every tick as WAV bytes: one shortened copy per ``FADE_GAPS_S`` entry, then the full tick.
+
+    ``level_high`` is the level tick an octave up, for notes that are too high for ``MOST_PITCH``."""
     bank: dict[str, tuple[bytes, ...]] = {}
     for name, recipe in _RECIPES.items():
         full = _render(recipe)
@@ -226,6 +230,11 @@ def synth_tick_wavs() -> dict[str, tuple[bytes, ...]]:
         bank[name] = tuple(
             _encode_wav_mono(c, peak_target=_WAV_PEAK * max(abs(s) for s in c) / full_peak) for c in copies
         )
+        if name == 'level':
+            bank[name + _HIGH] = tuple(
+                _encode_wav_mono(c, sample_rate=2 * SAMPLE_RATE, peak_target=_WAV_PEAK * max(abs(s) for s in c) / full_peak)
+                for c in copies
+            )
     return bank
 
 
@@ -250,12 +259,17 @@ class TickVoices:
     def move(self, position: tuple[float, float, float]) -> None:
         self._source.position.value = position
 
-    def play(self, tick: Tick, duck_scale: float = 1.0) -> None:
+    def play(self, tick: Tick, duck_scale: float = 1.0, pitch: float = 1.0) -> None:
+        """``pitch`` makes the note higher and the tick shorter, or lower and longer."""
         self._release_finished()
         gen = self._sy.BufferGenerator(self._ctx)
-        self._playing.append((time.monotonic() + _TICK_SECONDS + 0.15, gen))
-        gen.buffer.value = self._buffers[tick.name][tick.fade_index]
+        self._playing.append((time.monotonic() + _TICK_SECONDS / pitch + 0.15, gen))
+        copy = Tick(tick.name, tick.gap_s * pitch).fade_index
+        high = pitch > MOST_PITCH and tick.name + _HIGH in self._buffers
+        gen.buffer.value = self._buffers[tick.name + _HIGH if high else tick.name][copy]
         gen.gain.value = tick.gain * duck_scale
+        if pitch != 1.0:
+            gen.pitch_bend.value = min(MOST_PITCH, pitch / 2.0 if high else pitch)
         self._source.add_generator(gen)
 
     def _release_finished(self, *, everything: bool = False) -> None:

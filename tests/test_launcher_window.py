@@ -73,6 +73,7 @@ class LauncherWindowTests(unittest.TestCase):
             frame.chk_horizon,
             frame.chk_proximity,
             frame.chk_post_jump,
+            frame.chk_srv_route,
             frame.chk_auto_attach,
             frame.chk_eddn,
             frame.chk_auto_check_updates,
@@ -134,6 +135,8 @@ class LauncherWindowTests(unittest.TestCase):
                 frame.chk_auto_attach.SetValue(True)
                 frame.chk_eddn.SetValue(True)
                 frame.chk_auto_check_updates.SetValue(False)
+                self.assertFalse(frame.chk_srv_route.GetValue())
+                frame.chk_srv_route.SetValue(True)
                 frame._on_checkbox_changed(wx.CommandEvent(wx.wxEVT_CHECKBOX))
                 saved = load_launcher_settings(self.project)
                 self.assertFalse(saved.horizon_beacon_enabled)
@@ -142,6 +145,7 @@ class LauncherWindowTests(unittest.TestCase):
                 self.assertTrue(saved.auto_attach)
                 self.assertTrue(saved.eddn_enabled)
                 self.assertFalse(saved.auto_check_updates)
+                self.assertTrue(saved.srv_route_always)
 
                 # Trigger speech test & preset buttons
                 frame._on_speech_test(wx.CommandEvent(wx.wxEVT_BUTTON))

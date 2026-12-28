@@ -493,6 +493,8 @@ class PollLoopMixin:
                         consumed_msgs = [m for m in consumed_msgs if m.key != 'status:gui_focus']
                 consumed_msgs = self._sort_exit_words(
                     event.get('kind') if isinstance(event, dict) else getattr(event, 'kind', None), consumed_msgs)
+                if source == 'journal' and isinstance(event, dict) and hasattr(self, '_without_srv_echo'):
+                    consumed_msgs = self._without_srv_echo(event.get('kind'), event.get('payload') or {}, consumed_msgs)
                 official_messages.extend(consumed_msgs)
             if official_messages:
                 self.deliver(official_messages)
@@ -519,7 +521,7 @@ class PollLoopMixin:
         self._poll_escape_aligned()
         self._poll_post_jump_complete()
         self._poll_compass_angle_whisper()
-        for line in (getattr(self, name, None) for name in ('_poll_tracking', '_poll_beacon_choice', '_poll_beacon_line', '_poll_assist_line', '_poll_drive_prompt')):
+        for line in (getattr(self, name, None) for name in ('_poll_srv_drive', '_poll_tracking', '_poll_beacon_choice', '_poll_beacon_line', '_poll_assist_line', '_poll_drive_prompt')):
             if callable(line):
                 line()
         if self.stop.is_set():

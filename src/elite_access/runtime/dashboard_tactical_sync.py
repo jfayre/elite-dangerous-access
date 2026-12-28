@@ -8,6 +8,7 @@ from ..docking_monitor import DockingAudioBeacon
 from ..horizon_beacon import HorizonAudioBeacon
 from ..i18n import pick
 from ..ui import UIProvider
+from .constants import DRIVES_OR_FLIES
 
 
 class DashboardTacticalSyncMixin:
@@ -277,6 +278,10 @@ class DashboardTacticalSyncMixin:
         if callable(sync_fss):
             sync_fss(gui_focus=gui_focus, in_game=in_game_now, dash_open=dash_open, foreground=beacons_fg)
 
+        sync_srv = getattr(self, '_sync_srv_monitoring', None)
+        if callable(sync_srv):
+            sync_srv(vehicle_ctx=vehicle_ctx if in_game_now else None, open_screen=gui_focus not in (None, 0) or dash_open)
+
         # Pure-RPM manual docking pad alignment monitor & audio beacon
         want_docking_monitor = (
             in_game_now
@@ -374,7 +379,7 @@ class DashboardTacticalSyncMixin:
         want_cs_monitor = (
             in_game_now
             and isinstance(self.provider, UIProvider)
-            and vehicle_ctx == 'ship'
+            and vehicle_ctx in DRIVES_OR_FLIES
             and not docked_now
             and gui_focus in (None, 0)
             and not dash_open
@@ -448,7 +453,7 @@ class DashboardTacticalSyncMixin:
         want_radar_monitor = (
             in_game_now
             and isinstance(self.provider, UIProvider)
-            and vehicle_ctx == 'ship'
+            and vehicle_ctx in DRIVES_OR_FLIES
             and not docked_now
             and not ship_dead
             and gui_focus in (None, 0)
@@ -464,6 +469,7 @@ class DashboardTacticalSyncMixin:
         last_mode_dec = getattr(self, '_last_beacon_mode_decision', None)
         in_combat_tracking = bool(
             not supercruise_now
+            and vehicle_ctx != 'srv'  # its guns are out all the time
             and (
                 hardpoints_now
                 or (last_mode_dec is not None and getattr(last_mode_dec, 'is_combat', False))

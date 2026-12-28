@@ -15,6 +15,7 @@ from ..star_avoidance import format_star_evasion_callout
 from ..stick_input import SteeringSticks
 from ..ui import UIProvider
 from ..windows import InputGuard, foreground_pid
+from .constants import DRIVES_OR_FLIES, drives
 from .radar_compass import in_hyperspace
 
 DETOUR_JUST_SAID_S = 4.0  # our own choice: the same direction is not said twice at an arrival
@@ -314,8 +315,8 @@ class AssistsMixin:
             return
         if getattr(self, '_latest_enhanced_solution', None) is not None:
             return
-        if in_hyperspace(self):
-            return  # the compass spins in hyperspace
+        if in_hyperspace(self) or drives(self._read_valid_state):
+            return  # the compass spins in hyperspace, and a driver asks for directions with a key
         last_mode = getattr(self, '_last_beacon_mode_decision', None)
         if last_mode is not None and getattr(last_mode, 'suppress_nav_whispers', False):
             return
@@ -370,7 +371,7 @@ class AssistsMixin:
             return
         if (
             not self._is_in_game_cockpit()
-            or self._read_valid_state('context.vehicle') != 'ship'
+            or self._read_valid_state('context.vehicle') not in DRIVES_OR_FLIES
             or self._read_valid_state('vehicle.docked') is not False
         ):
             return

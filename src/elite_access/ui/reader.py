@@ -192,13 +192,18 @@ class _DefaultScaleformReader:
             target_distance=tgt_dist,
         )
 
+    def _driver_nose(self):
+        """Which way the SRV points, or None while the pilot is not in one."""
+        return self._ship_hub.srv.driver_nose() if self._ship_hub is not None else None
+
     def read_hud(self, context: ProductContext, *, topic: str = 'all', max_attempts: int = 3):
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
         snapshot = None
+        driving = {'in_srv': True} if self._driver_nose() is not None else {}
         for _attempt in range(max(1, int(max_attempts))):
-            snapshot = handler.read_hud_telemetry(session, game=game, topic=topic, cache=cache)
+            snapshot = handler.read_hud_telemetry(session, game=game, topic=topic, cache=cache, **driving)
             if snapshot is not None:
                 break
         need_speed = topic in ('all', 'speed', 'summary')
@@ -210,7 +215,7 @@ class _DefaultScaleformReader:
             or (need_heat and snapshot.heat_text is None)
             or (need_distance and snapshot.target_distance is None)
         )
-        if needs_ship_fallback:
+        if needs_ship_fallback and topic != 'srv':  # those are the readings of the ship
             try:
                 ss_res = self.read_ship_state_snapshot(
                     context,
@@ -233,8 +238,10 @@ class _DefaultScaleformReader:
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
+        nose = self._driver_nose()
+        driving = {'driver_nose': nose} if nose is not None else {}
         for _attempt in range(2):
-            snapshot = handler.read_compass_state(session, game=game, cache=cache)
+            snapshot = handler.read_compass_state(session, game=game, cache=cache, **driving)
             if snapshot is not None:
                 return snapshot, time.monotonic_ns()
         return None
@@ -445,6 +452,15 @@ class _DefaultScaleformReader:
         if snapshot is None:
             return None
         return self._with_object_names(session, game, snapshot), time.monotonic_ns()
+
+    def read_srv(self, context: ProductContext):
+        """Where the SRV is, or None, and the new grids of the ground."""
+        session, _cache = self._ensure_session(context)
+        return self._ensure_ship_hub().read_srv(session, {'pid': context.pid, 'creation': context.creation, 'build_id': context.build_id})
+
+    def read_srv_again(self) -> None:
+        if self._ship_hub is not None:
+            self._ship_hub.srv.read_again()
 
     def _with_object_names(self, session, game, snapshot):
         """Give the things around the ship the game's own names. The radar goes on without them when they cannot be read."""

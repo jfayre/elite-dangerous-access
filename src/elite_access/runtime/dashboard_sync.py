@@ -9,9 +9,11 @@ from ..state_catalog import state_entry_is_valid, state_entry_primary_invalidate
 from ..ui import UIProvider
 from ..ui.fss_polling import FSS_GUI_FOCUS
 from ..windows import foreground_pid
+from .constants import DRIVES_OR_FLIES
 from .native_data_readers import is_transient_zero_status_dict
 
 
+SRV_GAUGE_EVERY_S = 0.35  # our own choice, and the least that the provider allows
 COMPASS_BLUE_HOLD_S = 3.0  # our own choice, as for other readings that are missed for a moment
 
 
@@ -320,7 +322,7 @@ class DashboardSyncMixin:
         want_hud_monitor = (
             in_game
             and isinstance(self.provider, UIProvider)
-            and effective_vehicle == 'ship'
+            and effective_vehicle in DRIVES_OR_FLIES
             and not docked_now
             and gui_focus in (None, 0)
             and not dash_open
@@ -660,6 +662,8 @@ class DashboardSyncMixin:
             else (0.5 if post_jump_active
                   else (0.6 if scoop_hud_active else (0.75 if prox_hud_active else (0.85 if (supercruise_now or near_planet_now) else 1.25))))
         )
+        if effective_vehicle == 'srv':
+            desired_hud_topic, desired_hud_interval = 'srv', SRV_GAUGE_EVERY_S
         if isinstance(self.provider, UIProvider) and (
             want_hud_monitor != self._hud_monitor_active
             or (want_hud_monitor and (
@@ -670,9 +674,10 @@ class DashboardSyncMixin:
             self._hud_monitor_active = want_hud_monitor
             self._hud_monitor_topic = desired_hud_topic
             self._hud_monitor_interval_s = desired_hud_interval
+            take_hud = None if not want_hud_monitor else self._on_srv_gauge if desired_hud_topic == 'srv' else self._flight_hud_samples.put
             self.provider.set_hud_monitoring(
                 want_hud_monitor,
-                callback=(self._flight_hud_samples.put if want_hud_monitor else None),
+                callback=take_hud,
                 interval_s=desired_hud_interval,
                 topic=desired_hud_topic,
             )
@@ -680,7 +685,7 @@ class DashboardSyncMixin:
         want_sc_monitor = (
             in_game
             and isinstance(self.provider, UIProvider)
-            and effective_vehicle == 'ship'
+            and effective_vehicle in DRIVES_OR_FLIES  # the game's prompts in an SRV come from there too
             and gui_focus in (None, 0, FSS_GUI_FOCUS)  # the scanner reports a failed zoom only there
             and not dash_open
         )

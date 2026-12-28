@@ -15,6 +15,7 @@ from native.scaleform.hud._fast_root import (
     _batch_fields,
     _batch_refs,
     capture_hud_fast_entry,
+    gauges_fit,
     validate_hud_roots_fast,
 )
 from native.scaleform.hud.compass_math import (
@@ -25,7 +26,9 @@ from native.scaleform.hud.compass_math import (
     _DISPLAY_GEOM_PTR_OFFSET,
     cargo_scoop_exit_vector_from_twips,
     cargo_scoop_vector_from_twips,
+    PointerWatch,
     compass_vector_from_twips,
+    driver_pointer_direction,
     location_pointer_vector_from_deg,
 )
 from native.scaleform.hud.telemetry import _read_target_panel_summary
@@ -71,8 +74,12 @@ def _read_location_pointer(
     root: dict,
     root_addr: int,
     cache: UISessionCache | None,
+    driver_nose: tuple[float, float, float] | None = None,
 ) -> tuple[str | None, float | None, bool] | None:
     """Read an active 3D waypoint LocationPointer from TargetSightsApp._largeIndicators.
+
+    ``driver_nose`` is the direction of an SRV. The box around a settlement does not take the arrow away there,
+    unless the arrow has stopped following the SRV.
 
     Returns ``(label, pointer_rotation_deg, show_pointer)`` when a visible
     ``components::LocationPointer`` (e.g. tutorial checkpoint ``Target``) is active,
@@ -105,6 +112,7 @@ def _read_location_pointer(
             return None
 
         lp_candidate: dict | None = None
+        boxed = False
         for child in graph.menu.children(large_node)[:24]:
             if child.get('own_visible') is not True or child.get('kind') != 'container':
                 continue
@@ -119,7 +127,9 @@ def _read_location_pointer(
             # Elite stops updating the tutorial LocationPointer while a combat/contact
             # target is locked, leaving stale frozen rotation values in the atlas pool.
             if lp_cls == 'components::TargetData':
-                return None
+                if driver_nose is None or cache is None:
+                    return None
+                boxed = True
             if lp_candidate is None and lp_cls in ('components::LocationPointer', 'components::LocationPointerLimpet'):
                 lp_candidate = lp_obj
 
@@ -163,6 +173,11 @@ def _read_location_pointer(
                     raise
                 except Exception:
                     pass
+        if driver_nose is not None and cache is not None:
+            if cache.pointer_watch is None:
+                cache.pointer_watch = PointerWatch()
+            if not cache.pointer_watch.alive(rot_deg, show_pointer, driver_nose) and boxed:
+                return None
         return (label, rot_deg, show_pointer)
     except (NativeReadError, UIReadAborted, PacketAnchorChanged):
         raise
@@ -176,6 +191,7 @@ def read_compass_state(
     game: dict,
     cache: UISessionCache | None = None,
     limits: Limits | None = None,
+    driver_nose: tuple[float, float, float] | None = None,
 ) -> CompassSnapshot | None:
     """Read live 3D compass target vector from CockpitGaugePanelApp._content.compass."""
     if identity_key(session.game) != identity_key(game) or session.build_id != BUILD_ID:
@@ -343,6 +359,11 @@ def read_compass_state(
             class_name_fn=_cached_class_name,
             packet_cls=DiscoveryPacket,
         )
+        in_srv = driver_nose is not None
+        if fast_hit is not None and not all(gauges_fit(t['root'], in_srv) for t in fast_hit['targets'] if t['cls'] == 'CockpitGaugePanelApp'):
+            fast_hit = None
+            if cache is not None:
+                cache.hud_roots_fast.pop('compass', None)  # so that the search below notes the right ones
         if fast_hit is not None:
             gauge_tgts = [t for t in fast_hit['targets'] if t['cls'] == 'CockpitGaugePanelApp']
             sights_tgts = [t for t in fast_hit['targets'] if t['cls'] == 'TargetSightsApp']
@@ -353,7 +374,7 @@ def read_compass_state(
                     and not scoop_visible and not has_locked_target):
                 stgt = sights_tgts[0]
                 loc_ptr_result = _read_location_pointer(
-                    stgt['graph'], io, stgt['root'], stgt['root_addr'], cache,
+                    stgt['graph'], io, stgt['root'], stgt['root_addr'], cache, driver_nose,
                 )
         else:
             registry = read_ui_scheduler_components(
@@ -439,12 +460,12 @@ def read_compass_state(
                             'expected_cls': cls,
                         })
                         if not (cmp_visible and prev_dir in (1, 2, 3, 4)) and not scoop_visible and not has_locked_target:
-                            loc_ptr_result = _read_location_pointer(graph, io, root, root_addr, cache)
+                            loc_ptr_result = _read_location_pointer(graph, io, root, root_addr, cache, driver_nose)
                         if found_gauge:
                             break
                         continue
 
-                    if cls != 'CockpitGaugePanelApp':
+                    if cls != 'CockpitGaugePanelApp' or not gauges_fit(root, in_srv):
                         continue
 
                     fast_targets.append({
@@ -582,10 +603,14 @@ def read_compass_state(
         vec, az_deg, el_deg, off_deg, aligned = location_pointer_vector_from_deg(
             lp_rot, show_pointer=lp_show,
         )
+        driver = driver_pointer_direction(lp_rot, show_pointer=lp_show) if driver_nose is not None else None
+        if driver is not None:
+            vec, az_deg, side_only = driver
+            el_deg, off_deg, aligned = 0.0, abs(az_deg), az_deg == 0.0
         raw_deg_c = int(round((float(lp_rot) % 360.0) * 100.0)) if lp_rot is not None else -1
         return CompassSnapshot(
-            active=True,
-            in_front=True,
+            active=driver is not None or driver_nose is None,
+            in_front=abs(az_deg) < 90.0,
             prev_dir=1,
             raw_x=raw_deg_c,
             raw_y=(1 if lp_show else 0),
@@ -599,6 +624,7 @@ def read_compass_state(
             request_count=io.count,
             source='location_pointer',
             target_name=lp_label,
+            side_only=driver is not None and side_only,
         )
 
     return CompassSnapshot(

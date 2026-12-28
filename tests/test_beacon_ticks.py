@@ -119,13 +119,14 @@ class TickPlannerTests(unittest.TestCase):
 class TickSoundTests(unittest.TestCase):
     def test_every_tick_has_a_full_copy_and_shorter_ones(self):
         bank = synth_tick_wavs()
-        self.assertEqual(set(bank), set(TICK_NAMES))
+        self.assertEqual(set(bank), {*TICK_NAMES, 'level_high'})
         for name, copies in bank.items():
             self.assertEqual(len(copies), len(FADE_GAPS_S) + 1)
             lengths = []
             for data in copies:
                 with wave.open(io.BytesIO(data), 'rb') as wf:
-                    self.assertEqual((wf.getnchannels(), wf.getsampwidth(), wf.getframerate()), (1, 2, 44100))
+                    rate = 88200 if name == 'level_high' else 44100
+                    self.assertEqual((wf.getnchannels(), wf.getsampwidth(), wf.getframerate()), (1, 2, rate))
                     lengths.append(wf.getnframes())
                     raw = wf.readframes(wf.getnframes())
                 first, last = (int.from_bytes(raw[i:i + 2], 'little', signed=True) for i in (0, len(raw) - 2))
@@ -169,7 +170,7 @@ class TickBeaconTests(unittest.TestCase):
         return {name for name, _duck in self.backend.ticks}
 
     def test_ticks_replace_the_tone_and_follow_the_target(self):
-        self.assertEqual(set(self.backend.wavs), set(TICK_NAMES))
+        self.assertEqual(set(self.backend.wavs), {*TICK_NAMES, 'level_high'})
         for snap, expected in (
             (_snap(25.0, 40.0), {'above'}),
             (_snap(-25.0, 40.0), {'below'}),

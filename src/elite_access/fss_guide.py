@@ -14,6 +14,7 @@ from typing import Any, Callable
 from .fss_types import FIRST_BODY_TUNING, describe_left, describe_types, none_of_type, same_type
 from .i18n import pick, plural_en, t
 from .spatial_beacon import ALIGN_ENTER_DEG, ALIGN_EXIT_DEG
+from .vectors import dot
 
 # How close to the middle a zoom needs the signal. Measured: it worked at 0.3 and 0.4 and failed from 0.9 on.
 CENTRED_DEG, OFF_CENTRE_DEG = 0.45, 0.7
@@ -42,10 +43,6 @@ OUT_OF_VIEW_DEG = 80.0      # on the screen while zoomed in: far outside of it, 
 Vec3 = tuple[float, float, float]
 
 
-def _dot(a: Vec3, b: Vec3) -> float:
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
 def angle_deg(a: Vec3, b: Vec3) -> float:
     return math.degrees(2.0 * math.asin(min(1.0, math.dist(a, b) / 2.0)))
 
@@ -63,7 +60,7 @@ class View:
 
     def local(self, direction: Vec3) -> Vec3:
         """Right, up and forward parts as the screen shows them."""
-        x, y, z = (_dot(direction, axis) for axis in (self.right, self.up, self.forward))
+        x, y, z = (dot(direction, axis) for axis in (self.right, self.up, self.forward))
         x, y = x * self.zoom, y * self.zoom
         size = math.sqrt(x * x + y * y + z * z) or 1.0
         return x / size, y / size, z / size

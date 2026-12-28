@@ -23,6 +23,7 @@ from ..i18n import pick
 from ..scanner_attitude import SCANNER_FRESH_S, attitude_from_scanner
 from ..state_catalog import state_entry_value
 from ..ui import UIProvider
+from .constants import drives, ship_is_landed
 
 
 def in_hyperspace(worker: Any) -> bool:
@@ -358,7 +359,7 @@ class RadarCompassMixin:
         base['fsd_jump'] = _bool_state('flight.fsd_jump')
         base['glide_mode'] = _bool_state('flight.glide_mode')
         base['docked'] = _bool_state('vehicle.docked')
-        base['landed'] = _bool_state('vehicle.landed')
+        base['landed'], base['srv'] = ship_is_landed(read_val), drives(read_val)
         base['interdicted'] = _bool_state('warning.interdicted')
         base['cargo_scoop'] = _bool_state('controls.cargo_scoop')
         base['hardpoints'] = _bool_state('controls.hardpoints')
@@ -460,7 +461,7 @@ class RadarCompassMixin:
             fsd_jump=bool(flags.get('fsd_jump', False)),
             glide_mode=bool(flags.get('glide_mode', False)),
             docked=bool(flags.get('docked', False)),
-            landed=bool(flags.get('landed', False)),
+            landed=bool(flags.get('landed', False) or flags.get('srv', False)),  # the gun of an SRV has no tone yet
             interdicted=bool(flags.get('interdicted', False)),
             cargo_scoop=bool(flags.get('cargo_scoop', False)),
             hardpoints=bool(flags.get('hardpoints', False)),
@@ -558,7 +559,12 @@ class RadarCompassMixin:
                 if callable(reset_cd):
                     reset_cd(drain_speech=True)
 
-        if sb is not None:
+        driven = getattr(self, '_beacon_is_driven', None)
+        if callable(driven) and driven():
+            if sb is not None:
+                sb.update_compass(None)
+            self._point_drive_beacon()
+        elif sb is not None:
             sb.update_compass(effective)
 
         ca = getattr(self, 'compass_align', None)
@@ -610,6 +616,9 @@ class RadarCompassMixin:
         active = bool(snapshot is not None and getattr(snapshot, 'active', False))
         pitch_deg = getattr(snapshot, 'pitch_deg', None) if active else None
         pitch_val = float(pitch_deg) if isinstance(pitch_deg, (int, float)) else None
+        gravity = getattr(snapshot, 'gravity_g', None) if active else None
+        if gravity is not None:
+            self._srv_gravity = (gravity, getattr(self, '_planet_here_id', None))
         self._orbital_hud_live = active
         self._last_orbital_pitch_deg = pitch_val
         compass_align = self.compass_align
