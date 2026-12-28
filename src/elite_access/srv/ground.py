@@ -63,6 +63,11 @@ class Pose:
     place: Vec3  # the same point as position, in grid coordinates, y up
     turn: Turn | None  # None in the instant in which the game changes these numbers
 
+    def at(self, vector: Vec3, far: float) -> Vec3:
+        """The place this far away in a direction that counts right, forward and up of the SRV."""
+        return tuple(p + far * (vector[0] * r + vector[1] * n + vector[2] * u)
+                     for p, r, n, u in zip(self.position, self.right, self.nose, self.roof))
+
 
 def dot(a: Vec3, b: Vec3) -> float:
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]

@@ -8,10 +8,12 @@ import threading
 import time
 from typing import Any, Callable
 
-from ..flight_monitor import parse_percent_value
+from ..destination import current_destination
+from ..flight_monitor import parse_normal_space_distance_km, parse_percent_value
 from ..i18n import pick, t
 from ..srv.bearing import level_bearing
 from ..srv.drive import Drive, Moment
+from ..srv.guide import Goal
 from ..srv.speech import DriveState
 from ..srv.steer_sound import DriveCue
 from ..srv.terrain import STANDING_MS
@@ -23,6 +25,7 @@ BEACON_FRESH_S = 2.5
 GAUGE_FRESH_S = 2.0
 TARGET_SETTLE_S = 0.5  # our own choice, shorter than the beacon's own line waits
 GRAVITY_AGAIN_S, MOST_GRAVITY_TRIES = 10.0, 6  # our own choice. The display hides the text now and then
+PANEL_AGAIN_S = 30.0  # our own choice of how long the place of a destination from the navigation panel holds
 LOG_EVERY_S = 1.0
 
 
@@ -39,6 +42,10 @@ class SrvDriveMixin:
     _srv_gauge_seen: tuple[Any, float] | None = None
     _srv_target: tuple[tuple | None, float, bool] = (None, 0.0, False)  # what the game has targeted, since when, and whether it was said
     _srv_logged = 0.0
+    _srv_route_always = False  # the setting that leads around steep ground without the key
+    _srv_route_for: tuple | None = None  # what the route leads to, or what the pilot wanted no route to
+    _srv_panel_goal: tuple[Goal, float] | None = None
+    _srv_panel_asked = -1e9
 
     def _sync_srv_monitoring(self, *, vehicle_ctx: str | None, open_screen: bool) -> None:
         """Read the SRV while the pilot drives. ``open_screen`` is a panel, a map or the mod's own dashboard."""
@@ -57,6 +64,8 @@ class SrvDriveMixin:
     def _end_srv_drive(self) -> None:
         with self._srv_lock:
             if self._srv_drive is not None:
+                self._srv_drive.close()
+                self._srv_panel_goal = self._srv_route_for = None
                 self._srv_drive = self._srv_arrived = None
                 self._cue_driver(None)
 
@@ -72,6 +81,8 @@ class SrvDriveMixin:
         again = drive.feed(pose, grids, time.monotonic())
         with self._srv_lock:
             if drive.over and drive.pose is not None and self._srv_drive is drive:
+                drive.close()
+                self._srv_panel_goal = self._srv_route_for = None
                 self._srv_drive, self._srv_arrived = Drive(self._drive_aside), None
         self._point_drive_beacon()
         return again
@@ -101,6 +112,9 @@ class SrvDriveMixin:
             return None
         if self._srv_arrived is not None and self._picked(compass)[0] in (self._srv_arrived, None):
             return None
+        on_route = drive.guide.azimuth(moment.pose)
+        if on_route is not None:
+            return DriveCue(on_route, drive.slope_deg, abs(moment.pose.forward_ms) >= STANDING_MS)
         side_only = bool(getattr(compass, 'side_only', False))
         azimuth = compass.azimuth_deg if compass.source == 'location_pointer' else level_bearing(compass.vector, moment.pose)
         if azimuth is None:
@@ -124,6 +138,82 @@ class SrvDriveMixin:
         else:
             key = self._game_target(objects)
         return key, next((o for o in objects if o.key == key), None)
+
+    # --- the route --------------------------------------------------------------------------------------------
+
+    def _srv_goal(self, moment: Moment, now: float, *, ask: bool = False) -> Goal | None:
+        """Where the beacon leads to. None when its distance is not known. ``ask`` may wait for a reading."""
+        compass = self._driver_reading(now)
+        if compass is None or compass.source == 'location_pointer':
+            return None
+        if compass.source in ('tracked', 'radar_target'):
+            key, found = self._picked(compass)
+            if key is None or found is None or found.unit_ruf is None:
+                return None
+            right, up, ahead = found.unit_ruf
+            return Goal(key, moment.pose.at((right, ahead, up), found.distance_m))
+        destination, _known = current_destination(self)
+        key = ('panel', destination.name if destination is not None else '')
+        last = self._srv_panel_goal
+        if last is not None and last[0].key == key and (now - last[1] < PANEL_AGAIN_S or not ask):
+            return last[0]
+        if not ask:
+            return None
+        self._srv_panel_asked = now
+        hud = self.provider.request_hud_snapshot(topic='distance', timeout=0.5) if isinstance(self.provider, UIProvider) else None
+        self._refresh_owner_after_blocking_call()
+        far = parse_normal_space_distance_km(getattr(hud, 'cruise_distance', None))
+        if far is None:
+            self._srv_panel_goal = None
+            return None
+        goal = Goal(key, moment.pose.at(compass.vector, far * 1000.0))
+        self._srv_panel_goal = (goal, now)
+        return goal
+
+    def _handle_srv_route_hotkey(self) -> None:
+        text = self._switch_srv_route(time.monotonic())
+        if text:
+            self.deliver([self.engine.make_message(text, 55, f'hud:srv_route:{time.monotonic_ns()}', scope='hud_query')])
+        self.record('system', 'srv_route', {'text': text})
+
+    def _switch_srv_route(self, now: float) -> str | None:
+        """What is to be said at once. A route is said when it is planned."""
+        drive = self._srv_drive
+        moment = drive.moment(now) if drive is not None else None
+        if moment is not None and drive.guide.on:
+            drive.guide.switch_off()
+            self._point_drive_beacon()
+            return pick('경로 끔', 'Route off')
+        if moment is None or moment.view is None:
+            return pick('지형 알 수 없음', 'Ground not known')
+        if self._driver_reading(now) is None:
+            return pick('표적도 목적지도 없음', 'No target and no destination')
+        goal = self._srv_goal(moment, now, ask=True)
+        if goal is None:
+            return pick('경로 없음, 거리를 알 수 없음', 'No route, the distance is not known')
+        self._srv_route_for = goal.key
+        drive.guide.switch_on(goal, moment.view, self._gravity_here(), now)
+        return None
+
+    def _route_lines(self, drive: Drive, moment: Moment, now: float) -> list[str]:
+        compass = self._driver_reading(now)
+        ask = self._srv_route_always and self._srv_route_for is None and now - self._srv_panel_asked >= PANEL_AGAIN_S
+        goal = self._srv_goal(moment, now, ask=ask) if compass is not None else None
+        said = []
+        if goal is not None and goal.key != self._srv_route_for:
+            was_on = drive.guide.on
+            drive.guide.switch_off()
+            self._srv_route_for = goal.key if self._srv_route_always else None
+            if self._srv_route_always and moment.view is not None and self._srv_arrived != goal.key:
+                drive.guide.switch_on(goal, moment.view, self._gravity_here(), now, quiet=True)
+            elif self._srv_route_always:
+                self._srv_route_for = None  # tried again when the ground is there
+            if was_on and not drive.guide.on:
+                said.append(pick('경로 끔', 'Route off'))
+        said += drive.guide.update(goal, moment.view, moment.pose, self._gravity_here(), now)
+        if said or drive.guide.on:
+            self._point_drive_beacon()
+        return said
 
     # --- speech -----------------------------------------------------------------------------------------------
 
@@ -153,6 +243,7 @@ class SrvDriveMixin:
             drive.speech.pause()
         else:
             said += self._gauge_lines(drive, moment, now) + self._arrival_lines(now) + self._target_lines(now)
+            said += [(text, 55, 'srv:route') for text in self._route_lines(drive, moment, now)]
         for text, priority, key in said:
             self.deliver([self.engine.make_message(text, priority, key, scope='status')])
             self.record('system', 'srv_line', {'text': text})
@@ -228,6 +319,7 @@ class SrvDriveMixin:
                 self._srv_arrived = None
         elif found.distance_m <= REACHED_M:
             self._srv_arrived = key
+            self._srv_drive.guide.switch_off()
             name = tracked_name(self._as_the_pilot_knows_them((found,))[0])
             self._point_drive_beacon()
             return [(t('{name} 도착', 'Reached {name}', name=name), 60, 'srv:reached')]

@@ -339,6 +339,9 @@ class HotkeysMixin:
         if self._hotkey_out_of_game_blocked():
             return
         _val = self._read_valid_state
+        if drives(_val):  # the route through the galaxy is of no use there
+            self._handle_srv_route_hotkey()
+            return
 
         fuel_cap = None
         if self.controller is not None and getattr(self.controller, '_ship_feedback', None) is not None:

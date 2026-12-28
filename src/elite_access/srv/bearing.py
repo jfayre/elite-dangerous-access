@@ -20,7 +20,7 @@ def level_snapshot(snapshot: Any) -> Any:
 def level_bearing(vector: Vec3, pose: Pose) -> float | None:
     """How far to the side a direction is for the driver, in degrees and right above 0. ``vector`` counts right, forward and up of the
     SRV, which leans. None for a direction straight up or down, and for an SRV on its nose."""
-    way = tuple(vector[0] * r + vector[1] * n + vector[2] * u for r, n, u in zip(pose.right, pose.nose, pose.roof))
+    way = tuple(a - b for a, b in zip(pose.at(vector, 1.0), pose.position))
     rise = dot(pose.nose, pose.up)
     ahead = tuple(n - rise * u for n, u in zip(pose.nose, pose.up))
     up = pose.up

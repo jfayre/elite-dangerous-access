@@ -213,12 +213,14 @@ class LauncherFrame(wx.Frame):
         self.chk_horizon = wx.CheckBox(self.settings_box, label='')
         self.chk_proximity = wx.CheckBox(self.settings_box, label='')
         self.chk_post_jump = wx.CheckBox(self.settings_box, label='')
+        self.chk_srv_route = wx.CheckBox(self.settings_box, label='')
         self.chk_auto_attach = wx.CheckBox(self.settings_box, label='')
         self.chk_eddn = wx.CheckBox(self.settings_box, label='')
         self.chk_auto_check_updates = wx.CheckBox(self.settings_box, label='')
         set_sizer.Add(self.chk_horizon, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_proximity, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_post_jump, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        set_sizer.Add(self.chk_srv_route, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_auto_attach, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_eddn, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
         set_sizer.Add(self.chk_auto_check_updates, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
@@ -278,6 +280,7 @@ class LauncherFrame(wx.Frame):
         self.chk_horizon.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
         self.chk_proximity.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
         self.chk_post_jump.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
+        self.chk_srv_route.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
         self.chk_auto_attach.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
         self.chk_eddn.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
         self.chk_auto_check_updates.Bind(wx.EVT_CHECKBOX, self._on_checkbox_changed)
@@ -354,6 +357,7 @@ class LauncherFrame(wx.Frame):
         self.chk_horizon.SetLabel(i18n.pick('수평 유도음 자동 사용(&H)', 'Auto-enable &Horizon Audio Beacon'))
         self.chk_proximity.SetLabel(i18n.pick('근접 오디오 알림 사용(&O)', 'Enable Pr&oximity Audio Alerts'))
         self.chk_post_jump.SetLabel(i18n.pick('도약 후 항성 자동 회피(&A)', 'Post-Jump Star &Avoidance'))
+        self.chk_srv_route.SetLabel(i18n.pick('SRV에서 항상 가파른 지형을 우회(&N)', 'I&n the SRV, Always Lead Around Steep Ground'))
         self.chk_auto_attach.SetLabel(
             i18n.pick('실행 시 실행 중인 게임에 자동 연결(&C)', 'Auto-&Connect to Running Game on Startup'),
         )
@@ -449,6 +453,8 @@ class LauncherFrame(wx.Frame):
             self.chk_proximity.SetValue(snap.settings.proximity_audio_enabled)
         if self.chk_post_jump.GetValue() != snap.settings.post_jump_avoidance_enabled:
             self.chk_post_jump.SetValue(snap.settings.post_jump_avoidance_enabled)
+        if self.chk_srv_route.GetValue() != snap.settings.srv_route_always:
+            self.chk_srv_route.SetValue(snap.settings.srv_route_always)
         if self.chk_auto_attach.GetValue() != snap.settings.auto_attach:
             self.chk_auto_attach.SetValue(snap.settings.auto_attach)
         if self.chk_eddn.GetValue() != snap.settings.eddn_enabled:
@@ -495,6 +501,7 @@ class LauncherFrame(wx.Frame):
             horizon_beacon_enabled=bool(self.chk_horizon.GetValue()),
             proximity_audio_enabled=bool(self.chk_proximity.GetValue()),
             post_jump_avoidance_enabled=bool(self.chk_post_jump.GetValue()),
+            srv_route_always=bool(self.chk_srv_route.GetValue()),
             auto_attach=bool(self.chk_auto_attach.GetValue()),
             eddn_enabled=bool(self.chk_eddn.GetValue()),
             auto_check_updates=bool(self.chk_auto_check_updates.GetValue()),

@@ -10,6 +10,7 @@ from typing import Callable, Iterable
 
 from ..i18n import pick, t
 from .ground import Grid, Ground, GroundView, Pose, dot
+from .guide import RouteGuide
 from .speech import DriveSpeech
 from .terrain import STANDING_MS, Edge, edge_ahead, slope_ahead
 
@@ -50,7 +51,7 @@ class Drive:
     def __init__(self, aside: Callable[[Callable[[], None]], None]) -> None:
         self._aside, self._working = aside, False
         self._ground = Ground()
-        self.speech = DriveSpeech()
+        self.speech, self.guide = DriveSpeech(), RouteGuide(aside)
         self._moment: Moment | None = None
         self.slope_deg: float | None = None
         self._none_since: float | None = None
@@ -59,6 +60,9 @@ class Drive:
         self._was_known = self._said_unknown = False
         self._edge: tuple[Moment | None, Edge | None] = (None, None)
         self._edge_said = self._edge_seen = -math.inf
+
+    def close(self) -> None:
+        self.guide.switch_off()
 
     @property
     def pose(self) -> Pose | None:
