@@ -23,7 +23,7 @@ from native.sensor_transforms import _finite_vec3, _read_batch_chunked
 BUILD = 'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae'
 KNOWN_GROUND_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
-        'terrain': (0x6098180, 0x1650), 'turn': (0x1230, 0x1240, 0x1250), 'shift': 0x1260, 'position': 0x12A0, 'place': 0x12F0,
+        'terrain': (0x6098180, 0x1650), 'turn': (0x1230, 0x1240, 0x1250), 'shift': 0x1260, 'level': (0x1270, 0x1290), 'position': 0x12A0, 'place': 0x12F0,
         'fine': (0x11A8, 0x11B0), 'grid_entry': (0x60, 0x50), 'grid_points': 81 * 81,
     },
 }
@@ -42,6 +42,8 @@ class Stand(NamedTuple):
     place: Vec3
     up: Vec3
     turn: Turn | None
+    right: Vec3  # level. Checked only for the ship
+    ahead: Vec3
 
 
 def read_stand(session: Any, row: Row, known: dict[str, Any]) -> Stand | None:
@@ -53,7 +55,8 @@ def read_stand(session: Any, row: Row, known: dict[str, Any]) -> Stand | None:
         return None
     turn = Turn(rows, tuple(-sum(a * b for a, b in zip(row, shift)) for row in rows))
     fits = math.dist(turn.point(position), place) <= SAME_ORIGIN_M
-    return Stand(position, place, rows[1], turn if fits else None)
+    right, ahead = (struct.unpack_from('<3f', raw, at - begin) for at in known['level'])
+    return Stand(position, place, rows[1], turn if fits else None, right, ahead)
 
 
 class GridReader:
