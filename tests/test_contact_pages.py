@@ -115,6 +115,27 @@ class ContactPageTests(unittest.TestCase):
         self.assertEqual(reading.texts, ('Refuel', 'Current fuel: 100%'))
         self.assertEqual(reading.lines, ('Current fuel: 100%', 'Fuel Capacity: 2/2', 'Jump Range: 8Ly', 'Balance: 915,572 Cr'))
 
+    def test_restocking_limpets_says_the_amount_and_the_price_on_confirm(self):
+        """Recorded on 2026-12-27. The focus stays on Confirm while left and right change the amount."""
+        t = self.t
+
+        def window(amount, price):
+            field = lambda name, text: t.part(name, [t.text('labelField', text)])
+            skin = t.part(None, [field('maxvalueFieldContainer', '/18'), field('labelFieldContainer', price),
+                                 field('currentValueFieldContainer', amount)], 'x::LimpetStepperSkin')
+            display = t.part('confirmationDisplay', [t.text('titleField', 'Limpet'), t.part('stepper', [skin], 'x::LimpetStepper')],
+                             'x::ConfirmationDataDisplay')
+            t.show('AdvancedMaintenanceLayout', '', t.part(None, [display], 'x::LimpetRestockPanel'))
+            t.around = (*t.around, (display, 'x::ConfirmationDataDisplay'))
+
+        for lang, spoken in (('en', ('8 of 18', '808 Cr')), ('ko', ('18 중 8', '808 Cr'))):
+            with use_language(lang):
+                window('8', '808 Cr')
+                self.assertEqual(t.on('DataStoreButton', ('Confirm',)).texts, ('Confirm', *spoken))
+                self.assertEqual(t.on('DataStoreButton', ('Cancel',), name='cancelButton').texts, ('Cancel',))
+        window('9', '909 Cr')
+        self.assertEqual(t.on('DataStoreButton', ('Confirm',)).texts, ('Confirm', '9 of 18', '909 Cr'))
+
     def test_an_explanation_beside_the_icon_is_said_unless_it_repeats_the_name(self):
         for name, more, spoken in (('Refuel', 'Refuel your ship.', ('Refuel', 'Refuel your ship.')), ('Restock Modules', 'Restock Modules.', ('Restock Modules',))):
             self.t.show('AdvancedMaintenanceLayout', '', beside=name, more=more)
