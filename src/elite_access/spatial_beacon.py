@@ -12,6 +12,8 @@ Guidance towards a navigation target:
   the side, and only soft above and below ticks play under it.
 - The real sound output has only the ticks and the chime. The old 155 Hz tone is left for stand-in
   backends in tests that cannot play ticks.
+- In an SRV ``set_drive_cue`` replaces all of this. The beacon then asks only for left and right, with the
+  sounds of ``srv.steer_sound``.
 - Immediately silences on toggle off, no active target, docking, open panels,
   open '/' dashboard, foreground loss, or shutdown.
 """
@@ -23,6 +25,9 @@ import threading
 import time
 from typing import Any, Callable
 
+from .srv.steer_sound import (
+    CHOIR_GAIN, CHOIR_RATIOS, ChoirVoices, DriveCue, SteerPlanner, choir_levels, loudness, semitones,
+)
 from .beacon_ticks import LEVEL_DEG, LEVEL_HYSTERESIS_DEG, Tick, TickPlanner, TickVoices, synth_tick_wavs
 from ._spatial_synth import (
     DEFAULT_BASE_HZ,
@@ -54,6 +59,8 @@ REAR_PULSE_ON_S = 0.14
 REAR_PITCH_SCALE = 0.84
 TICK_TIMER_MAX_S = 0.01
 LOCK_TICK_GAIN = 0.5  # height ticks under the lock tone
+CHOIR_FADE_S, CHOIR_GLIDE_S = 0.05, 0.06  # of the owner's sound page: how fast the choir comes, goes and changes its note
+_NO_CHOIR = (0.0,) * len(CHOIR_RATIOS)
 
 
 _SYNTHIZER_LOCK = threading.Lock()
@@ -191,6 +198,7 @@ class SynthizerHrtfBackend:
         self._chime_sources: list[tuple[float, Any, Any]] = []
         self._chime_buf = None
         self._ticks: TickVoices | None = None
+        self._choir = ChoirVoices(sy, ctx)
         try:
             self._chime_buf = sy.Buffer.from_encoded_data(chime_wav)
         except Exception:
@@ -200,9 +208,13 @@ class SynthizerHrtfBackend:
     def load_ticks(self, wavs: dict[str, tuple[bytes, ...]]) -> None:
         self._ticks = TickVoices(self._sy, self._ctx, wavs)
 
-    def play_tick(self, tick: Tick, duck_scale: float = 1.0) -> None:
+    def play_tick(self, tick: Tick, duck_scale: float = 1.0, pitch: float = 1.0) -> None:
         if not self._closed and self._ticks is not None:
-            self._ticks.play(tick, duck_scale)
+            self._ticks.play(tick, duck_scale, pitch)
+
+    def set_choir(self, position: tuple[float, float, float], levels: tuple[float, ...], pitch: float, gain: float) -> None:
+        if not self._closed:
+            self._choir.update(position, levels, pitch, gain)
 
     def _reap_chimes(self) -> None:
         now = time.monotonic()
@@ -259,6 +271,7 @@ class SynthizerHrtfBackend:
         self._chime_sources.clear()
         if self._ticks is not None:
             self._ticks.close()
+        self._choir.close()
         try:
             self._chime_buf.dec_ref()
         except Exception:
@@ -320,6 +333,15 @@ class SpatialCompassBeacon:
         self._ticks_supported = False
         self._ticks_active = False
         self._planner = TickPlanner()
+        self._next_due = 0.0
+
+        # Driving an SRV
+        self._drive_cue: DriveCue | None = None
+        self._drive_ns = 0
+        self._steer = SteerPlanner()
+        self._choir_gain = 0.0
+        self._choir_pitch = 1.0
+        self._choir_at = 0.0
 
         # Smoothed audio state
         self._cur_vec: tuple[float, float, float] = (0.0, 1.0, 0.0)
@@ -398,18 +420,23 @@ class SpatialCompassBeacon:
     def _should_tick_locked(self) -> bool:
         if self._closed or self._stop.is_set() or self._backend_error is not None:
             return False
-        if self._pending_chime or self._cur_gain > 0.0:
+        if self._pending_chime or self._cur_gain > 0.0 or self._choir_gain > 0.0:
             return True
         if not self._enabled:
             return False
         if self._backend is None:
             return True
+        if self._drive_cue is not None:
+            return self._context_allows_audio_locked() and self._drive_is_fresh_locked()
         return (
             self._context_allows_audio_locked()
             and self._target_active
             and not self._is_stale_locked()
             and (not self._yield_to_crosshair or self._height_needs_ticks_locked())
         )
+
+    def _drive_is_fresh_locked(self) -> bool:
+        return self._drive_cue is not None and time.monotonic_ns() - self._drive_ns <= STALE_TIMEOUT_NS
 
     def _height_needs_ticks_locked(self) -> bool:
         return self._ticks_supported and abs(self._target_el_deg) > LEVEL_DEG - LEVEL_HYSTERESIS_DEG
@@ -423,6 +450,8 @@ class SpatialCompassBeacon:
     def guiding(self) -> bool:
         """Whether the beacon is on and has a target to point at."""
         with self._lock:
+            if self._drive_cue is not None:
+                return self._enabled and self._drive_is_fresh_locked()
             return self._enabled and self._target_active and not self._is_stale_locked()
 
     def set_enabled(self, enabled: bool) -> bool:
@@ -443,8 +472,10 @@ class SpatialCompassBeacon:
                     or self._target_duck_scale != 1.0
                     or self._cur_duck_scale != 1.0
                     or self._cur_gain != 0.0
+                    or self._choir_gain != 0.0
                 )
                 self._enabled = False
+                self._choir_gain = 0.0
                 self._locked_aligned = False
                 self._pending_chime = False
                 self._suppress_lock_chime = False
@@ -463,6 +494,8 @@ class SpatialCompassBeacon:
                 if backend is not None:
                     try:
                         backend.set_solid((0.0, self._radius, 0.0), 0.0, 1.0)
+                        if callable(getattr(backend, 'set_choir', None)):
+                            backend.set_choir((0.0, self._radius, 0.0), _NO_CHOIR, 1.0, 0.0)
                     except Exception:
                         pass
             return False
@@ -664,6 +697,121 @@ class SpatialCompassBeacon:
             if (was_ticking != now_ticking) or (not was_chime and self._pending_chime):
                 self._cond.notify_all()
 
+    def set_drive_cue(self, cue: DriveCue | None) -> None:
+        """Guide a driver by this cue. None gives the beacon back to flight."""
+        with self._cond:
+            was_driving, was_ticking = self._drive_cue is not None, self._should_tick_locked()
+            self._drive_cue, self._drive_ns = cue, time.monotonic_ns()
+            if was_driving != (cue is not None):
+                self._locked_aligned = self._pending_chime = False
+                self._steer.reset()
+                self._planner.reset()
+            if was_ticking != self._should_tick_locked():
+                self._cond.notify_all()
+
+    def _drive_locked(self) -> tuple[tuple[float, float, float], Tick | None, float, float]:
+        """One step of driving: where the sound is, the tick that is due, and its loudness and pitch."""
+        cue = self._drive_cue
+        self._locked_aligned = self._pending_chime = False
+        self._cur_gain = 0.0
+        heard = self._context_allows_audio_locked() and self._drive_is_fresh_locked()
+        self._ticks_active = heard and self._ticks_supported
+        if not heard:
+            self._steer.reset()
+        tick = self._steer.plan(time.perf_counter(), cue) if self._ticks_active else None
+        self._next_due = self._steer.next_due
+        off = abs(cue.azimuth_deg)
+        # In front the sound goes further to the side than the destination, so that a small angle can be heard.
+        side = math.radians(cue.azimuth_deg if off > 90.0 else math.copysign((off / 90.0) ** 0.72 * 90.0, cue.azimuth_deg))
+        self._move_locked((math.sin(side), math.cos(side), 0.0), 0.42)
+        note = semitones(cue.slope_deg)
+        gain, pitch = (1.0, 1.0) if self._steer.zone == 'behind' else (loudness(note), 2.0 ** (note / 12.0))
+        self._fade_choir_locked(loudness(note) if heard and cue.moving and self._steer.zone == 'tone' else 0.0, pitch)
+        return tuple(c * self._radius for c in self._cur_vec), tick, gain, pitch
+
+    def _fade_choir_locked(self, wanted: float, pitch: float) -> None:
+        now = time.perf_counter()
+        passed, self._choir_at = min(0.1, now - self._choir_at), now
+        if self._choir_gain == 0.0:
+            self._choir_pitch = pitch
+        self._choir_pitch += (pitch - self._choir_pitch) * (1.0 - math.exp(-passed / CHOIR_GLIDE_S))
+        self._choir_gain += (wanted * CHOIR_GAIN - self._choir_gain) * (1.0 - math.exp(-passed / CHOIR_FADE_S))
+        if wanted == 0.0 and self._choir_gain < 0.002:
+            self._choir_gain = 0.0
+
+    def _move_locked(self, to: tuple[float, float, float], share: float) -> None:
+        """Bring the sound a part of the way to where it belongs."""
+        x, y, z = (a + (b - a) * share for a, b in zip(self._cur_vec, to))
+        size = math.sqrt(x * x + y * y + z * z)
+        self._cur_vec = (x / size, y / size, z / size) if size > 1e-4 else (x, y, z)
+
+    def _fly_locked(self) -> tuple[tuple[float, float, float], float, float, Tick | None, float, bool]:
+        """One step of flight: where the sound is, loudness and pitch of the old tone, the tick with its loudness, and the chime."""
+        play_chime = False
+        tick: Tick | None = None
+        stale = self._is_stale_locked()
+        can_play = (
+            self._context_allows_audio_locked()
+            and self._target_active
+            and not stale
+            and (not self._yield_to_crosshair or self._height_needs_ticks_locked())
+        )
+        tick_gain = LOCK_TICK_GAIN if self._yield_to_crosshair else 1.0
+        self._ticks_active = can_play and self._ticks_supported and not self._locked_aligned
+        if not self._ticks_active:
+            self._planner.reset()
+        if not can_play:
+            target_gain = 0.0
+            self._pending_chime = False
+        elif self._locked_aligned:
+            target_gain = 0.0
+            if self._pending_chime:
+                play_chime = True
+                self._pending_chime = False
+                self._chime_count += 1
+        elif self._ticks_active:
+            target_gain = 0.0
+            tick = self._planner.plan(
+                time.perf_counter(),
+                elevation_deg=self._target_el_deg,
+                in_front=self._target_in_front,
+                hold=self._suppress_lock_chime and self._target_off_deg <= self._align_enter_deg,
+                height_only=self._yield_to_crosshair,
+            )
+        else:
+            if self._target_in_front:
+                target_gain = SOLID_MAX_GAIN * self._cur_duck_scale
+            else:
+                # Unmistakable steady single-pulse with full silence gaps when target is behind.
+                phase = (time.monotonic() - self._phase_t0) % REAR_PULSE_PERIOD_S
+                target_gain = (SOLID_MAX_GAIN * 0.92 * self._cur_duck_scale) if phase < REAR_PULSE_ON_S else 0.0
+
+        # Smooth 3D position interpolation (snappier in combat pursuit to cut overshoot lag)
+        alpha_pos = 0.72 if self._combat_pursuit else 0.42
+        self._move_locked(self._target_vec, alpha_pos)
+
+        if not self._target_in_front and can_play and not self._locked_aligned:
+            alpha_gain = 0.68 if target_gain == 0.0 else 0.55
+        else:
+            alpha_gain = 0.45 if target_gain == 0.0 else 0.30
+        self._cur_gain += (target_gain - self._cur_gain) * alpha_gain
+        if target_gain == 0.0 and self._cur_gain < 0.008:
+            self._cur_gain = 0.0
+
+        target_pitch = _elevation_pitch_bend(self._target_el_deg)
+        if not self._target_in_front:
+            if self._combat_pursuit:
+                # Preserve clear up/down pitch contrast behind the ship so the pilot knows
+                # immediately whether Pitch Up (K) or Pitch Down (I) flips faster.
+                target_pitch = max(0.65, min(1.42, target_pitch * 0.92))
+            else:
+                target_pitch = max(0.65, target_pitch * REAR_PITCH_SCALE)
+        alpha_pitch = 0.55 if self._combat_pursuit else 0.30
+        self._cur_pitch += (target_pitch - self._cur_pitch) * alpha_pitch
+
+        self._next_due = self._planner.next_due
+        return tuple(c * self._radius for c in self._cur_vec), self._cur_gain, self._cur_pitch, tick, tick_gain, play_chime
+
     def step_once(self) -> None:
         """Advance smoothing & backend audio by one tick (also callable directly in tests)."""
         with self._backend_lock:
@@ -677,98 +825,40 @@ class SpatialCompassBeacon:
             if need_init and not self._ensure_backend():
                 return
 
-            play_chime = False
-            tick: Tick | None = None
             with self._lock:
                 backend = self._backend
                 if backend is None or self._closed or self._backend_error is not None:
                     return
-                stale = self._is_stale_locked()
-                can_play = (
-                    self._context_allows_audio_locked()
-                    and self._target_active
-                    and not stale
-                    and (not self._yield_to_crosshair or self._height_needs_ticks_locked())
-                )
-                tick_gain = LOCK_TICK_GAIN if self._yield_to_crosshair else 1.0
                 duck_alpha = 0.25 if self._target_duck_scale < self._cur_duck_scale else 0.14
                 self._cur_duck_scale += (self._target_duck_scale - self._cur_duck_scale) * duck_alpha
                 if abs(self._target_duck_scale - self._cur_duck_scale) < 0.005:
                     self._cur_duck_scale = self._target_duck_scale
-
-                self._ticks_active = can_play and self._ticks_supported and not self._locked_aligned
-                if not self._ticks_active:
-                    self._planner.reset()
-                if not can_play:
-                    target_gain = 0.0
-                    self._pending_chime = False
-                elif self._locked_aligned:
-                    target_gain = 0.0
-                    if self._pending_chime:
-                        play_chime = True
-                        self._pending_chime = False
-                        self._chime_count += 1
-                elif self._ticks_active:
-                    target_gain = 0.0
-                    tick = self._planner.plan(
-                        time.perf_counter(),
-                        elevation_deg=self._target_el_deg,
-                        in_front=self._target_in_front,
-                        hold=self._suppress_lock_chime and self._target_off_deg <= self._align_enter_deg,
-                        height_only=self._yield_to_crosshair,
-                    )
+                choir_was = self._choir_gain
+                if self._drive_cue is not None:
+                    pos, tick, tick_gain, tick_pitch = self._drive_locked()
+                    gain, pitch, play_chime = 0.0, 1.0, False
                 else:
-                    if self._target_in_front:
-                        target_gain = SOLID_MAX_GAIN * self._cur_duck_scale
-                    else:
-                        # Unmistakable steady single-pulse with full silence gaps when target is behind.
-                        phase = (time.monotonic() - self._phase_t0) % REAR_PULSE_PERIOD_S
-                        target_gain = (SOLID_MAX_GAIN * 0.92 * self._cur_duck_scale) if phase < REAR_PULSE_ON_S else 0.0
-
-                # Smooth 3D position interpolation (snappier in combat pursuit to cut overshoot lag)
-                alpha_pos = 0.72 if self._combat_pursuit else 0.42
-                vx = self._cur_vec[0] + (self._target_vec[0] - self._cur_vec[0]) * alpha_pos
-                vy = self._cur_vec[1] + (self._target_vec[1] - self._cur_vec[1]) * alpha_pos
-                vz = self._cur_vec[2] + (self._target_vec[2] - self._cur_vec[2]) * alpha_pos
-                mag = math.sqrt(vx * vx + vy * vy + vz * vz)
-                if mag > 1e-4:
-                    vx, vy, vz = vx / mag, vy / mag, vz / mag
-                self._cur_vec = (vx, vy, vz)
-
-                if not self._target_in_front and can_play and not self._locked_aligned:
-                    alpha_gain = 0.68 if target_gain == 0.0 else 0.55
-                else:
-                    alpha_gain = 0.45 if target_gain == 0.0 else 0.30
-                self._cur_gain += (target_gain - self._cur_gain) * alpha_gain
-                if target_gain == 0.0 and self._cur_gain < 0.008:
-                    self._cur_gain = 0.0
-
-                target_pitch = _elevation_pitch_bend(self._target_el_deg)
-                if not self._target_in_front:
-                    if self._combat_pursuit:
-                        # Preserve clear up/down pitch contrast behind the ship so the pilot knows
-                        # immediately whether Pitch Up (K) or Pitch Down (I) flips faster.
-                        target_pitch = max(0.65, min(1.42, target_pitch * 0.92))
-                    else:
-                        target_pitch = max(0.65, target_pitch * REAR_PITCH_SCALE)
-                alpha_pitch = 0.55 if self._combat_pursuit else 0.30
-                self._cur_pitch += (target_pitch - self._cur_pitch) * alpha_pitch
-
-                pos = (vx * self._radius, vy * self._radius, vz * self._radius)
-                gain = self._cur_gain
-                pitch = self._cur_pitch
+                    pos, gain, pitch, tick, tick_gain, play_chime = self._fly_locked()
+                    tick_pitch = 1.0
+                    if choir_was > 0.0:
+                        self._fade_choir_locked(0.0, self._choir_pitch)
+                choir = (self._choir_pitch, self._choir_gain * self._cur_duck_scale) if choir_was > 0.0 or self._choir_gain > 0.0 else None
 
             try:
                 backend.set_solid(pos, gain, pitch)
-                if tick is not None:
+                if tick is not None and tick_pitch == 1.0:
                     backend.play_tick(tick, self._cur_duck_scale * tick_gain)
+                elif tick is not None:
+                    backend.play_tick(tick, self._cur_duck_scale * tick_gain, tick_pitch)
+                if choir is not None and callable(getattr(backend, 'set_choir', None)):
+                    backend.set_choir(pos, choir_levels(time.perf_counter()), *choir)
                 if play_chime:
                     backend.play_lock_chime()
             except Exception as exc:
                 with self._cond:
                     self._backend_error = type(exc).__name__
                     self._enabled = False
-                    self._cur_gain = 0.0
+                    self._cur_gain = self._choir_gain = 0.0
                     self._locked_aligned = False
                     self._pending_chime = False
                     self._cond.notify_all()
@@ -789,7 +879,7 @@ class SpatialCompassBeacon:
                 if not self._ticks_active:
                     self._cond.wait(1.0 / 60.0)
                     continue
-                delay = self._planner.next_due - time.perf_counter()
+                delay = self._next_due - time.perf_counter()
             # Condition waits are only accurate to about 16 ms on Windows, which makes fast
             # ticks uneven. time.sleep uses a high-resolution timer there.
             time.sleep(max(0.0005, min(TICK_TIMER_MAX_S, delay)))
