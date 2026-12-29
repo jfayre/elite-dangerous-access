@@ -8,10 +8,11 @@ been tried. The distances are agreed with the owner, and all other numbers are o
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Iterable
 
+from ..fine_aim import SignalDirection, View, direction_for_beacon
 from ..vectors import Vec3, cross, dot
 
 SHIP, LIFT, GATE, LOBBY = 'ship', 'lift', 'gate', 'lobby'
@@ -21,6 +22,11 @@ CLEARLY_NEARER_M = 3.0
 GATE_ROOM_M = 2.0  # the way leads to a point this far before the middle of the gate, and to one as far behind it
 STAIRS_M, STAIRS_SIDE_M = (17.5, 21.9), -4.1  # from the gate to the foot and to the top of the steps, and how far to the right they are
 HALF_UP_M = 1.0
+# The button of a lift from the middle of its door at the floor: into the wall, to the right and up. The game had it there in memory when the
+# owner stood before it on 28 December 2026, and all doors of a lift are the same thing.
+BUTTON_M = (-1.24, 0.76, 1.61)
+EYES_M = 1.6  # above the feet
+ON_BUTTON_DEG, OFF_BUTTON_DEG = 5.0, 9.0
 IN_LINE_M = 1.0  # who is this near to the line through the gate goes straight on
 
 
@@ -32,7 +38,12 @@ class FootPose:
     position: Vec3
     up: Vec3
     ahead: Vec3
-    looks_up_deg: float = 0.0  # below 0 for somebody who looks down
+    look: Vec3 | None = None  # where the head really points
+
+    @property
+    def looks_up_deg(self) -> float:
+        """Below 0 for somebody who looks down."""
+        return math.degrees(math.asin(max(-1.0, min(1.0, dot(self.look, self.up))))) if self.look is not None else 0.0
 
 
 @dataclass(frozen=True)
@@ -48,6 +59,7 @@ class Leg:
     points: tuple[Vec3, ...]  # the next one first. All are as high as the player
     left_m: float  # along the points
     azimuth_deg: float  # to the next point, right above 0
+    button: Vec3 | None = None  # what has to be looked at there
 
 
 def _level(way: Vec3, up: Vec3) -> Vec3:
@@ -118,22 +130,35 @@ def _lobby_of(pose: FootPose, things: list[Thing], floor: list[Thing]) -> _Lobby
 
 
 def legs(pose: FootPose, things: Iterable[Thing], before: dict[str, int]) -> dict[str, Leg]:
-    """The way to the nearest thing of each kind, except for the gate and the lobby, which are only passed. ``before`` holds which one it was the last time, so that two that are equally near do
-    not take turns, and is brought up to date."""
+    """The way to the nearest thing of each kind, except for the gate and the lobby, which are only passed. ``before`` holds which
+    one it was the last time, so that two that are equally near do not take turns, and is brought up to date."""
     things = list(things)
     floor = [Thing(t.kind, t.entity, tuple(a + b for a, b in zip(pose.position, _level(_minus(t.place, pose.position), pose.up)))) for t in things]
     lobby = _lobby_of(pose, things, floor)
+    buttons = {t.entity: tuple(p + sum(m * way[i] for m, way in zip(BUTTON_M, (lobby.through, lobby.right, pose.up))) for i, p in enumerate(t.place))
+               for t in things if t.kind == LIFT} if lobby is not None else {}
     found: dict[str, tuple[Leg, int]] = {}
     for thing in floor:
         if thing.kind in (GATE, LOBBY):
             continue
-        leg = _leg(pose, thing.kind, thing.place, lobby)
+        leg = replace(_leg(pose, thing.kind, thing.place, lobby), button=buttons.get(thing.entity))
         far, best = leg.left_m - CLEARLY_NEARER_M * (before.get(thing.kind) == thing.entity), found.get(thing.kind)
         if best is None or far < best[0].left_m - CLEARLY_NEARER_M * (before.get(thing.kind) == best[1]):
             found[thing.kind] = leg, thing.entity
     before.clear()
     before.update({kind: entity for kind, (_leg_, entity) in found.items()})
     return {kind: leg for kind, (leg, _entity) in found.items()}
+
+
+def button_direction(pose: FootPose, button: Vec3) -> SignalDirection | None:
+    """Where a button is for the eyes of the player, for the beacon of the ship."""
+    if pose.look is None:
+        return None
+    way = tuple(b - p - EYES_M * u for b, p, u in zip(button, pose.position, pose.up))
+    far, right = math.hypot(*way), cross(pose.up, pose.ahead)
+    if far < 0.1:
+        return None
+    return direction_for_beacon(View(right, cross(pose.look, right), pose.look), tuple(c / far for c in way), ON_BUTTON_DEG, OFF_BUTTON_DEG, 1.5)
 
 
 class DistanceCalls:

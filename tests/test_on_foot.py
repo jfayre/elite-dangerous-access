@@ -21,12 +21,13 @@ class _Player(OnFootMixin, BeaconLineMixin, ObjectTrackingMixin):
     _cue_driver = SrvDriveMixin._cue_driver
 
     def __init__(self):
-        self.now, self.spoken, self.cue, self.prompt = 100.0, [], None, None
+        self.now, self.spoken, self.cue, self.prompt, self.label, self.aim = 100.0, [], None, None, None, None
         self.states = {'context.vehicle': 'on_foot', 'vehicle.docked': True}
         self.engine = SimpleNamespace(make_message=lambda text, *_a, **_k: text)
         self.provider = mock.Mock(spec=UIProvider)
-        self.provider.latest_ship_computer_snapshot.side_effect = lambda max_age_s: SimpleNamespace(foot_prompt=self.prompt)
-        self.spatial_beacon = SimpleNamespace(enabled=True, set_drive_cue=lambda cue: setattr(self, 'cue', cue))
+        self.provider.latest_ship_computer_snapshot.side_effect = lambda max_age_s: SimpleNamespace(foot_prompt=self.prompt, foot_label=self.label)
+        self.spatial_beacon = SimpleNamespace(enabled=True, set_drive_cue=lambda cue: setattr(self, 'cue', cue),
+                                              update_compass=lambda aim: setattr(self, 'aim', aim))
         self.keys = {}
         self.dashboard_gate = SimpleNamespace(is_open=False, configure=self.keys.update)
         self._cached_flight_flags = {'docked': True}
@@ -115,12 +116,42 @@ class OnFootTests(unittest.TestCase):
         self.player.stand(56, side=-3)
         self.assertIsNotNone(self.player.cue)
 
+    def test_at_the_lift_the_beacon_of_the_ship_leads_to_the_button_until_the_game_offers_it(self):
+        self.player.stand(56, side=-3)
+        self.pick('Lift')
+        self.player.stand(56, side=-3)
+        self.assertIsNone(self.player.aim)
+        self.assertIn('Reached lift', self.player.stand(59, side=-2))
+        self.player.stand(59, side=-2)
+        self.assertIsNone(self.player.cue)
+        self.assertGreater(self.player.aim.vector[0], 0.3)  # the button is to the right of the door
+        self.player.label = 'Express Lift, Interact, [E]'
+        self.player.stand(59, side=-2)
+        self.assertIsNone(self.player.aim)
+        self.player.label = None
+        self.player.stand(59, side=-2)
+        self.assertIsNotNone(self.player.aim)
+        self.player.stand(55, side=-3)
+        self.player.stand(55, side=-3)
+        self.assertIsNone(self.player.aim)
+        self.assertIsNotNone(self.player.cue)
+
+    def test_going_aboard_ends_the_aiming(self):
+        self.player.stand(59, side=-2)
+        self.pick('Lift')
+        self.player.stand(59, side=-2)
+        self.player.stand(59, side=-2)
+        self.assertIsNotNone(self.player.aim)
+        self.player._sync_foot_monitoring(vehicle_ctx='ship', open_screen=False)
+        self.assertIsNone(self.player.aim)
+
     def test_the_beacon_knows_that_the_player_looks_down(self):
         self.player.stand(0)
         self.pick('Lift')
-        pose = replace(at(1), looks_up_deg=-60.0)
+        pose = at(1)
+        pose = replace(pose, look=tuple(0.5 * a - 0.75 ** 0.5 * u for a, u in zip(pose.ahead, pose.up)))
         self.player._on_foot_sample(FootReading(pose, HANGAR), ())
-        self.assertEqual(self.player.cue.above_deg, 60.0)
+        self.assertAlmostEqual(self.player.cue.above_deg, 60.0, 3)
 
     def test_the_ship_is_reached_when_the_game_offers_to_board(self):
         self.player.stand(20)

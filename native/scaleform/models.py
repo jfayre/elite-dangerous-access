@@ -499,6 +499,7 @@ class ShipComputerSnapshot:
     tutorial_control_info: str | None = None
     drive_prompt: str | None = None  # the line in the middle, such as "Align with target destination"
     foot_prompt: str | None = None  # what the display on foot offers, such as "Sidewinder, Press [E] to Board Ship"
+    foot_label: str | None = None  # the label beside a thing that the player can use, such as "Express Lift, Interact, [E]"
 
     def to_record(self) -> dict[str, Any]:
         return {
@@ -527,6 +528,7 @@ class ShipComputerSnapshot:
             'tutorial_control_info': self.tutorial_control_info,
             'drive_prompt': self.drive_prompt,
             'foot_prompt': self.foot_prompt,
+            'foot_label': self.foot_label,
             'validated': self.validated,
             'elapsed_ms': self.elapsed_ms,
             'request_count': self.request_count,

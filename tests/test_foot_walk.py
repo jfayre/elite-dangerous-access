@@ -1,17 +1,18 @@
 """The way through a hangar on foot, with the places measured at Coelho Station on 28 December 2026."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import unittest
 
-from elite_access.foot.walk import GATE, LIFT, LOBBY, SHIP, DistanceCalls, FootPose, Thing, legs
+from elite_access.foot.walk import GATE, LIFT, LOBBY, SHIP, DistanceCalls, FootPose, Thing, button_direction, legs
 from elite_access.vectors import cross
 
 UP = (math.sqrt(3) / 2, -0.5, 0.0)
 ACROSS = cross(UP, (0.0, 0.0, 1.0))  # to the right of somebody who looks at the gate
 BOARDING = Thing(SHIP, 1, (0.0, 0.0, 0.0))
 GATE_AT, LOBBY_AT = Thing(GATE, 2, (0.0, 0.0, 29.5)), Thing(LOBBY, 3, (0.0, 0.0, 35.5))
-LEFT_LIFT, RIGHT_LIFT = Thing(LIFT, 4, (2.7, 0.7, 61.0)), Thing(LIFT, 5, (0.7, -2.7, 61.0))
+LEFT_LIFT, RIGHT_LIFT = (Thing(LIFT, number, tuple(side * a + 2.0 * u for a, u in zip(ACROSS, UP))[:2] + (61.0,)) for number, side in ((4, -2.0), (5, 2.0)))
 HANGAR = (BOARDING, GATE_AT, LOBBY_AT, LEFT_LIFT, RIGHT_LIFT)
 
 
@@ -20,7 +21,7 @@ def at(along, side=0.0, turned=0.0):
     turn = math.radians(turned)
     ahead = tuple(math.sin(turn) * a + math.cos(turn) * z for a, z in zip(ACROSS, (0.0, 0.0, 1.0)))
     high = max(0.0, min(2.0, (along - 48.0) * 0.8)) if along > 50 or side < -3 else 0.0  # the platform with the lifts, and its steps
-    return FootPose(9, tuple(side * a + along * z + high * u for a, z, u in zip(ACROSS, (0.0, 0.0, 1.0), UP)), UP, ahead)
+    return FootPose(9, tuple(side * a + along * z + high * u for a, z, u in zip(ACROSS, (0.0, 0.0, 1.0), UP)), UP, ahead, ahead)
 
 
 class WayTests(unittest.TestCase):
@@ -75,6 +76,26 @@ class WayTests(unittest.TestCase):
         for side, lift in ((6, RIGHT_LIFT), (-6, LEFT_LIFT)):
             legs(at(59, side=side), HANGAR, before)
             self.assertEqual(before[LIFT], lift.entity)
+
+    def test_the_button_of_the_lift_is_where_the_owner_saw_it(self):
+        """At 20:53 on 28 December 2026 the picture had it 25 degrees to the right and 2 above the middle."""
+        door = Thing(LIFT, 6, tuple(61.0 * z + 6.0 * -a + 2.0 * u for z, a, u in zip((0.0, 0.0, 1.0), ACROSS, UP)))
+        pose = at(58.88, side=-5.46, turned=-11)
+        leg = legs(pose, (GATE_AT, LOBBY_AT, door), {})[LIFT]
+        found = button_direction(pose, leg.button)
+        self.assertAlmostEqual(math.degrees(math.atan2(found.vector[0], found.vector[1])), 25.3, delta=1.5)
+        self.assertAlmostEqual(math.degrees(math.atan2(found.vector[2], found.vector[1])), 2.2, delta=2.0)  # 2 centimeters of height
+
+    def test_who_looks_down_has_the_button_above(self):
+        pose = at(58.9, side=-1.2)
+        leg = legs(pose, HANGAR, {LIFT: LEFT_LIFT.entity})[LIFT]
+        down = replace(pose, look=tuple(0.5 * a - math.sqrt(3) / 2 * u for a, u in zip(pose.ahead, UP)))
+        self.assertAlmostEqual(down.looks_up_deg, -60.0, 3)
+        self.assertGreater(button_direction(down, leg.button).elevation_deg, 40)
+
+    def test_without_a_lobby_the_place_of_the_button_is_not_known(self):
+        self.assertIsNone(legs(at(0), (LEFT_LIFT,), {})[LIFT].button)
+        self.assertIsNone(legs(at(0), HANGAR, {})[SHIP].button)
 
     def test_height_does_not_count(self):
         high = Thing(LIFT, 4, tuple(p + 3 * u for p, u in zip((0.0, 0.0, 29.5), UP)))
