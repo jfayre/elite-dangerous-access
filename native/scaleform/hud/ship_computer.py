@@ -40,15 +40,16 @@ from native.scaleform.resources import (
     _sort_resources_for_classes,
     _validate_group_non_target_holders,
 )
-from native.scaleform.screens._batch import parts_by_name, texts_by_name
+from native.scaleform.screens._batch import parts_by_name, text_below, texts_by_name
 from native.ui_scheduler_discovery import read_ui_scheduler_components
 
 
-_OVERLAY_CLASSES = frozenset({'HeadlockedTextApp', 'TutorialApp', 'HumanoidHUDApp'})  # the last one is there only on foot
+_OVERLAY_CLASSES = frozenset({'HeadlockedTextApp', 'TutorialApp', 'HumanoidHUDApp', 'HumanoidMarkersApp'})  # the last two are there only on foot
 _SHIP_COMPUTER_APP_CLASSES = _OVERLAY_CLASSES | {'CockpitInfoPanelApp'}
 
 
 _DUP_BRACKET_RE = re.compile(r'(\[[^\[\]]+\])(?:\s+\1)+', re.IGNORECASE)
+_LABEL_PARTS = ('objectName', 'objectState', 'state', 'action', 'binding')
 _CHECK_ITEM_DONE_NAMES = frozenset({
     'check', 'checkmark', 'checked', 'tick', 'tickicon',
     'complete', 'completed', 'completeicon', 'completedicon', 'done', 'successicon',
@@ -282,6 +283,17 @@ def _read_foot_prompt(graph: DiscoveryPacket, root: dict, root_addr: int) -> str
     stack = parts_by_name(graph, node, ('notificationsStack',), depth=6).get('notificationsStack')
     lines = texts_by_name(graph, stack)
     return ', '.join(lines[name] for name in ('titleField', 'messageField') if lines.get(name)) or None
+
+
+def _read_foot_label(graph: DiscoveryPacket, root: dict, root_addr: int) -> str | None:
+    """The label beside the thing that the player can use now: its name, its state, what a key does and the key, such as "Express Lift, Interact, [E]"."""
+    node = _display_node_with_name(graph, root_addr, path=[])
+    if node is None or node.get('own_visible') is False or root.get('own_visible') is False:
+        return None
+    parts = parts_by_name(graph, node, _LABEL_PARTS, depth=8)
+    if 'objectName' not in parts or 'action' not in parts:
+        return None
+    return ', '.join(text for name in _LABEL_PARTS if (text := text_below(graph, parts.get(name)))) or None
 
 
 def _check_bool_int_flags(
@@ -540,6 +552,7 @@ def read_ship_computer_hud(
     tutorial_checklist: tuple[str, ...] = ()
     tutorial_control_info: str | None = None
     foot_prompt: str | None = None
+    foot_label: str | None = None
     packet_end = None
     failed = False
 
@@ -680,10 +693,14 @@ def read_ship_computer_hud(
                                     new_log_entries.append(txt)
 
     def _apply_overlay_root(cls_n: str, graph_o: DiscoveryPacket, root_o: dict, root_addr_o: int) -> None:
-        nonlocal headlocked_text, tutorial_checklist, tutorial_control_info, found_overlay, foot_prompt
+        nonlocal headlocked_text, tutorial_checklist, tutorial_control_info, found_overlay, foot_prompt, foot_label
         if cls_n == 'HumanoidHUDApp':
             foot_prompt = _read_foot_prompt(graph_o, root_o, root_addr_o)
             found_overlay = True  # also without a prompt, so that one that is gone is known to be gone
+            return
+        if cls_n == 'HumanoidMarkersApp':
+            foot_label = _read_foot_label(graph_o, root_o, root_addr_o)
+            found_overlay = True
             return
         if cls_n == 'HeadlockedTextApp':
             hl = _read_headlocked_text_app(graph_o, root_o, root_addr_o, cache)
@@ -912,6 +929,7 @@ def read_ship_computer_hud(
         tutorial_checklist=tutorial_checklist,
         tutorial_control_info=tutorial_control_info,
         foot_prompt=foot_prompt,
+        foot_label=foot_label,
         validated=True,
         elapsed_ms=packet_end.get('elapsed_ms', 0),
         request_count=io.count,

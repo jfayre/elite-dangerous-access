@@ -91,7 +91,7 @@ class FootReader:
         ahead = cross(side, up)
         if not _finite_vec3(feet) or not all(map(is_direction, (side, up, ahead, look))):
             return None
-        return FootPose(own[0][0], feet, up, ahead, math.degrees(math.asin(max(-1.0, min(1.0, dot(look, up))))))
+        return FootPose(own[0][0], feet, up, ahead, look)
 
     def _things(self, session: Any, known: dict[str, Any], pose: FootPose) -> tuple[Thing, ...] | None:
         def around() -> tuple[dict[int, Vec3], set[int], list[Row]]:

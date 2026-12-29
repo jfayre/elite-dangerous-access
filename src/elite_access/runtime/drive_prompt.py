@@ -28,8 +28,8 @@ SAID_ELSEWHERE = (
 
 
 def foot_prompt(found: Any) -> str | None:
-    """The prompt on foot with its key, but without the brackets around that."""
-    text = clean_objective_text(getattr(found, 'foot_prompt', None))
+    """The prompt on foot, or the label beside a thing, with the key but without the brackets around it."""
+    text = clean_objective_text(getattr(found, 'foot_prompt', None)) or clean_objective_text(getattr(found, 'foot_label', None))
     return re.sub(r'\[([^\[\]]+)\]', r'\1', text) if text else None
 
 

@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Any
 
-from ..foot.walk import LIFT, SHIP, DistanceCalls, FootPose, Leg, legs
+from ..foot.walk import LIFT, SHIP, DistanceCalls, FootPose, Leg, button_direction, legs
 from ..i18n import pick, t
 from ..srv.steer_sound import DriveCue
 from ..ui import UIProvider
@@ -41,6 +41,7 @@ class OnFootMixin:
     _foot_goal: tuple | None = None  # what the beacon leads to
     _foot_arrived = False
     _foot_said = False  # "On foot"
+    _foot_aiming = False  # the beacon of the ship leads to a button
 
     def _is_on_foot(self) -> bool:
         return self._read_valid_state('context.vehicle') == 'on_foot'
@@ -63,6 +64,7 @@ class OnFootMixin:
             if self._foot_seen is not None:
                 self._foot_seen = self._foot_goal = None
                 self._cue_driver(None)
+                self._aim_on_foot(None)
             self._foot_arrived = self._foot_said = False
 
     def _on_foot_sample(self, reading: Any, _grids: tuple) -> bool:
@@ -90,6 +92,15 @@ class OnFootMixin:
             leg = self._foot_leg(seen)
             arrived = self._foot_arrived and tracked is not None and tracked.key == self._foot_goal
             self._cue_driver(DriveCue(leg.azimuth_deg, None, seen.moving, above_deg=-seen.pose.looks_up_deg) if leg is not None and not arrived else None)
+            to_button = arrived and leg is not None and leg.button is not None and not self._foot_display_has('foot_label')
+            self._aim_on_foot(button_direction(seen.pose, leg.button) if to_button else None)
+
+    def _aim_on_foot(self, aim: Any) -> None:
+        """Lead the look to a button with the sounds of the ship, up and down included. The chime says that it is right."""
+        if aim is not None or self._foot_aiming:
+            self._foot_aiming = aim is not None
+            if self.spatial_beacon is not None:
+                self.spatial_beacon.update_compass(aim)
 
     # --- the object list --------------------------------------------------------------------------------------
 
@@ -123,7 +134,7 @@ class OnFootMixin:
             if tracked.key != self._foot_goal:
                 self._foot_goal, self._foot_arrived = tracked.key, False
                 self._foot_calls.start(leg.left_m)
-            can_board = leg.kind == SHIP and leg.left_m <= BOARDING_M and self._foot_prompt_shows()
+            can_board = leg.kind == SHIP and leg.left_m <= BOARDING_M and self._foot_display_has('foot_prompt')
             step = self._foot_calls.call(leg.left_m)
             if self._foot_arrived:
                 if leg.left_m > LEFT_AGAIN_M and not can_board:
@@ -140,9 +151,9 @@ class OnFootMixin:
                 return
         self._say_on_foot(*line)
 
-    def _foot_prompt_shows(self) -> bool:
+    def _foot_display_has(self, what: str) -> bool:
         latest = getattr(self.provider, 'latest_ship_computer_snapshot', None)
-        return callable(latest) and getattr(latest(max_age_s=FRESH_S), 'foot_prompt', None) is not None
+        return callable(latest) and getattr(latest(max_age_s=FRESH_S), what, None) is not None
 
     def _say_on_foot(self, text: str, key: str) -> None:
         self.deliver([self.engine.make_message(text, 55, key, scope='status')])
