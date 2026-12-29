@@ -38,6 +38,7 @@ class Hangar(Memory):
             self.put(letters + 0x14, f'<{len(text)}s', text.encode())
         self.stand((0.0, 0.0, 5.0))
         self.look(RIGHT)
+        self.tilt(0.0)
         for owner, place in ((GATE_AT, (0.0, 0.0, 29.5)), (LOBBY_AT, (0.0, 0.0, 35.5)), (DOOR, (0.7, -2.7, 61.0)), (FAR_DOOR, (0.0, 0.0, 444.0)),
                              (UPSTAIRS, tuple(12.0 * u for u in UP))):
             self.put(FIXED + 0x80 + self.fixed.index(owner) * KNOWN['places'][1] + KNOWN['place_at'], '<3f', *place)
@@ -49,6 +50,10 @@ class Hangar(Memory):
         self.put(self.body(ME) + KNOWN['roof'], '<3f', *up)
         self.put(self.body(ME) + KNOWN['feet'], '<3f', *place)
 
+    def tilt(self, degrees):
+        a = math.radians(degrees)
+        self.put(EYES + 0x80 + KNOWN['eyes'][1] + KNOWN['look'], '<3f', *(math.sin(a) * u + math.cos(a) * z for u, z in zip(UP, AHEAD)))
+
     def look(self, side):
         self.put(EYES + 0x80 + KNOWN['eyes'][1] + KNOWN['side'], '<3f', *side)
 
@@ -59,6 +64,14 @@ class PoseTests(unittest.TestCase):
         self.assertEqual((pose.entity, pose.position), (ME, (0.0, 0.0, 5.0)))
         for found, wanted in ((pose.up, UP), (pose.ahead, AHEAD)):
             self.assertLess(math.dist(found, wanted), 1e-5)
+
+    def test_how_far_up_the_player_looks(self):
+        for degrees in (-62.0, 0.0, 35.0):
+            hangar = Hangar()
+            hangar.tilt(degrees)
+            pose = FootReader().read(hangar, BUILD).pose
+            self.assertAlmostEqual(pose.looks_up_deg, degrees, 2)
+            self.assertLess(math.dist(pose.ahead, AHEAD), 1e-5)
 
     def test_nothing_when_nobody_or_two_could_be_the_player(self):
         for own in ((), (ME, OTHER), (0x990000,)):

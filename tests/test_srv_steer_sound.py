@@ -56,6 +56,23 @@ class SteerPlannerTests(unittest.TestCase):
         planner.plan(0.0, cue(180, side_only=True))
         self.assertEqual(planner.zone, 'behind')
 
+    def test_who_looks_at_the_floor_hears_the_rising_notes_of_the_ship_first(self):
+        for above, name in ((60, 'above'), (21, 'above'), (-40, 'below')):
+            for azimuth in (0, 70, -170):
+                self.assertEqual(SteerPlanner().plan(0.0, cue(azimuth, above_deg=above)).name, name)
+
+    def test_a_roughly_level_look_is_enough_and_does_not_flicker(self):
+        planner, seen = SteerPlanner(), []
+        for i, above in enumerate((19, 21, 15, 11, 15, -19, -21, -13, -11)):
+            planner.plan(float(i), cue(0, above_deg=above))
+            seen.append(planner.zone)
+        self.assertEqual(seen, ['tone', 'above', 'above', 'tone', 'tone', 'tone', 'below', 'below', 'tone'])
+
+    def test_they_get_faster_towards_the_level(self):
+        far, near = (gaps(SteerPlanner(), 0, above_deg=above)[0] for above in (60, 25))
+        self.assertAlmostEqual(far, 1 / 1.2, delta=0.002)
+        self.assertLess(near, 0.3)
+
     def test_no_tick_in_the_tone_zone(self):
         self.assertEqual(gaps(SteerPlanner(), 5), [])
 

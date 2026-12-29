@@ -1,9 +1,10 @@
-"""The sounds of the beacon while driving an SRV. They ask only for left and right, and their note is the ground ahead.
+"""The sounds of the beacon while driving an SRV or walking. They ask for left and right, and their note is the ground ahead.
 
 - Behind, the buzz of the space beacon comes from the side of the shorter turn. It never changes its note.
 - To a side, the hollow tick of the space beacon comes from there and gets faster towards the middle.
 - In the middle a soft choir plays, more softly while the SRV stands. Its voices rise and fall one by one. The owner chose it by ear on
   27 December 2026, because a tone that stays on the same frequencies hurts their ears. Its recipe is ``choir1`` in the owner's sound page.
+- On foot, the ticks for above and below of the space beacon come first while the player looks far up or down (the owner's idea, 28 December 2026).
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from .._spatial_synth import SAMPLE_RATE, _encode_wav_mono
 from ..beacon_ticks import BEHIND_PERIOD_S, SLOWEST_HZ, Tick, TickPlanner, tick_rate_hz
 
 BEHIND_DEG, BEHIND_BACK_DEG = 92.0, 88.0
+LOOK_OFF_DEG, LOOK_LEVEL_DEG = 20.0, 12.0  # agreed with the owner: roughly level is enough for walking. The second is our own choice
 MIDDLE_DEG, MIDDLE_OUT_DEG = 10.0, 13.0  # the owner tried and approved 10 degrees
 LEVEL_SLOPE_DEG = 3.0  # our own choice of what counts as level
 FULL_SLOPE_DEG, FULL_SEMITONES = 30.0, 12.0  # approved by ear
@@ -39,6 +41,7 @@ class DriveCue:
     slope_deg: float | None  # of the ground ahead, None while it is not known
     moving: bool
     side_only: bool = False  # only the side is known, not the angle
+    above_deg: float = 0.0  # how far above the look of somebody on foot straight ahead is. An SRV has none
 
 
 def semitones(slope_deg: float | None) -> float:
@@ -62,6 +65,8 @@ class SteerPlanner(TickPlanner):
         self.zone = 'ticks'
 
     def _find_zone(self, cue: DriveCue) -> str:
+        if abs(cue.above_deg) > (LOOK_LEVEL_DEG if self.zone in ('above', 'below') else LOOK_OFF_DEG):
+            return 'above' if cue.above_deg > 0.0 else 'below'
         off = abs(cue.azimuth_deg)
         if off > (BEHIND_BACK_DEG if self.zone == 'behind' else BEHIND_DEG):
             return 'behind'
@@ -77,6 +82,9 @@ class SteerPlanner(TickPlanner):
         if zone == 'tone':
             self.next_due = now + 0.02
             return None
+        if zone in ('above', 'below'):
+            gap = 1.0 / tick_rate_hz(cue.above_deg, LOOK_LEVEL_DEG)
+            return Tick(zone, gap) if self._advance(now, gap) else None
         if zone == 'behind':
             return Tick('behind', BEHIND_PERIOD_S) if self._advance(now, BEHIND_PERIOD_S) else None
         gap = 1.0 / (SLOWEST_HZ if cue.side_only else tick_rate_hz(cue.azimuth_deg, MIDDLE_DEG))
