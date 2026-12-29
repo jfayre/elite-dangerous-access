@@ -83,6 +83,21 @@ class DestinationReadoutTests(unittest.TestCase):
         self._both('No destination', '설정된 목적지 없음', None, STATION_TARGETED)
         self._both('Mawson Dock, distance not shown', 'Mawson Dock, 거리 미표시', Destination('Mawson Dock'), STATION_TARGETED)
 
+    def test_the_marker_gives_the_distance_while_another_place_is_targeted(self):
+        # Recorded on 2026-12-28 near Aldrich Station, with a port in the same system as the destination.
+        def hud(*markers):
+            return HudTelemetrySnapshot(target_name='Aldrich Station', target_type='Asteroid Base', target_distance='9.25km',
+                                        markers=markers, validated=True)
+
+        port, signal = ('Stefansson Laboratory', '790Ls'), ('Unidentified signal source', '682Ls')
+        place = Destination('Stefansson Laboratory')
+        self._both('Stefansson Laboratory, distance 790 light seconds', 'Stefansson Laboratory, 거리 790 광초', place, hud(signal, port))
+        unknown = ('Stefansson Laboratory, distance not shown', 'Stefansson Laboratory, 거리 미표시', place)
+        self._both(*unknown, hud(signal))
+        # Two places can have the same name, and then nobody knows which one is meant.
+        self._both(*unknown, hud(port, (port[0], '12.0Ls')))
+        self._both('No destination', '설정된 목적지 없음', None, hud(port))
+
     def test_destination_panel_gives_distance_eta_and_wins_over_a_late_name(self):
         hud = HudTelemetrySnapshot(
             speed_text='30.0c', target_name='Fuzong Base', target_distance='782Ls', cruise_name='Fuzong Base',

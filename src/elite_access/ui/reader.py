@@ -199,6 +199,9 @@ class _DefaultScaleformReader:
     _hud_was_driving = False
 
     def read_hud(self, context: ProductContext, *, topic: str = 'all', max_attempts: int = 3):
+        """Read the gauges. The topic 'destination' is 'distance' with the markers in space, for a key press and not for polling."""
+        with_markers = topic == 'destination'
+        topic = 'distance' if with_markers else topic
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
@@ -234,6 +237,14 @@ class _DefaultScaleformReader:
                 )
                 if ss_res is not None:
                     snapshot = self._merge_hud_with_ship_state(snapshot, ss_res[0], handler)
+            except Exception:
+                pass
+        if with_markers and snapshot is not None and not snapshot.cruise_distance and not driving:
+            # Outside supercruise the gauges give only the distance of the target, which can be another place.
+            try:
+                sights = self.read_combat_hud(context, with_markers=True)
+                if sights is not None:
+                    snapshot = _dc_replace(snapshot, markers=sights[0].target_sights.markers)
             except Exception:
                 pass
         if snapshot is not None:
@@ -395,7 +406,7 @@ class _DefaultScaleformReader:
             return None
         return snapshot, time.monotonic_ns()
 
-    def read_combat_hud(self, context: ProductContext, *, max_attempts: int = 2):
+    def read_combat_hud(self, context: ProductContext, *, max_attempts: int = 2, with_markers: bool = False):
         handler = _loader._scaleform_handler()
         session, cache = self._ensure_session(context)
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
@@ -404,7 +415,7 @@ class _DefaultScaleformReader:
         retry_excs = (anchor_exc,) if isinstance(anchor_exc, type) and issubclass(anchor_exc, Exception) else ()
         for _attempt in range(max(1, int(max_attempts))):
             try:
-                snapshot = handler.read_combat_hud(session, game=game, cache=cache)
+                snapshot = handler.read_combat_hud(session, game=game, cache=cache, **({'with_markers': True} if with_markers else {}))
             except retry_excs:
                 snapshot = None
             if snapshot is not None:

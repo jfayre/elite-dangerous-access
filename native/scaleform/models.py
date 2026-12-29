@@ -357,6 +357,7 @@ class HudTelemetrySnapshot:
     fuel_pct: int | None = None  # of an SRV, which has only its reserve tank
     board_light: str | None = None  # the lights of an SRV's gauges, by the names of their frames. "neutral" is off
     brake_light: str | None = None  # on with the hand brake and while the brake key is held
+    markers: tuple[tuple[str, str], ...] = ()  # name and distance of the places marked in front of the ship, only when asked for
     validated: bool = False
     elapsed_ms: int = 0
     request_count: int = 0
@@ -397,6 +398,7 @@ class HudTelemetrySnapshot:
             'fuel_pct': self.fuel_pct,
             'board_light': self.board_light,
             'brake_light': self.brake_light,
+            'markers': [list(marker) for marker in self.markers],
             'validated': self.validated,
             'elapsed_ms': self.elapsed_ms,
             'request_count': self.request_count,
@@ -639,6 +641,7 @@ class TargetSightSnapshot:
     gunsight_lock_text: str | None = None
     missile_locking: bool = False
     missile_locked: bool = False
+    markers: tuple[tuple[str, str], ...] = ()  # name and distance of the places marked in space, only when asked for
 
     def to_record(self) -> dict[str, Any]:
         return {

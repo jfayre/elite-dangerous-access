@@ -899,7 +899,9 @@ class HotkeysMixin:
 
         if topic == 'distance' and not self._refresh_destination():
             return
-        req_topic = 'summary' if (topic == 'distance' and supercruise) else topic
+        req_topic = topic
+        if topic == 'distance':
+            req_topic = 'summary' if supercruise else 'destination'
         snap = None
         if isinstance(self.provider, UIProvider):
             snap = self.provider.request_hud_snapshot(topic=req_topic, timeout=0.8)
