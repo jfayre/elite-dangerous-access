@@ -20,6 +20,7 @@ READ_EVERY_S = 0.1  # our own choice. A mouse turns quicker than an SRV
 REACHED_M = {SHIP: 2.0, LIFT: 2.5}  # our own choice for the lift: the owner stood at its door, 2.2 meters from its middle
 LEFT_AGAIN_M, BOARDING_M = 4.0, 15.0  # our own choices. This near to the ship, a prompt is the one to board
 STANDING_MS = 0.4  # our own choice. Walking is about 4 meters a second
+AIM_AGAIN_S = 1.5  # our own choice: a label that is gone for less than this was only at the edge of the look
 HERE_M = 0.5  # our own choice: nearer than this a direction says nothing
 
 
@@ -42,6 +43,7 @@ class OnFootMixin:
     _foot_arrived = False
     _foot_said = False  # "On foot"
     _foot_aiming = False  # the beacon of the ship leads to a button
+    _foot_label_at = -math.inf  # when a label was last there
 
     def _is_on_foot(self) -> bool:
         return self._read_valid_state('context.vehicle') == 'on_foot'
@@ -92,7 +94,10 @@ class OnFootMixin:
             leg = self._foot_leg(seen)
             arrived = self._foot_arrived and tracked is not None and tracked.key == self._foot_goal
             self._cue_driver(DriveCue(leg.azimuth_deg, None, seen.moving, above_deg=-seen.pose.looks_up_deg) if leg is not None and not arrived else None)
-            to_button = arrived and leg is not None and leg.button is not None and not self._foot_display_has('foot_label')
+            now = time.monotonic()
+            if self._foot_display_has('foot_label'):
+                self._foot_label_at = now
+            to_button = arrived and leg is not None and leg.button is not None and now - self._foot_label_at >= AIM_AGAIN_S
             self._aim_on_foot(button_direction(seen.pose, leg.button) if to_button else None)
 
     def _aim_on_foot(self, aim: Any) -> None:

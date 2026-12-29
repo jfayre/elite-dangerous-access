@@ -130,6 +130,8 @@ class OnFootTests(unittest.TestCase):
         self.assertIsNone(self.player.aim)
         self.player.label = None
         self.player.stand(59, side=-2)
+        self.assertIsNone(self.player.aim)  # the look only passes the edge of the button
+        self.player.stand(59, side=-2, seconds=1.6)
         self.assertIsNotNone(self.player.aim)
         self.player.stand(55, side=-3)
         self.player.stand(55, side=-3)

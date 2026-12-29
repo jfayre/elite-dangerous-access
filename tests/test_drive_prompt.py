@@ -70,6 +70,16 @@ class DrivePromptTests(unittest.TestCase):
         ship.on_foot = 'Sidewinder, Press [E] to Board Ship'
         self.assertEqual(ship.see(None, 10), ['Sidewinder, Press E to Board Ship'])
 
+    def test_a_label_is_said_at_once_and_whenever_the_look_comes_back_to_it(self):
+        ship = _Ship()
+        said = []
+        for label, seconds in (('Express Lift, Interact, [E]', 0.5), (None, 1.3), ('Express Lift, Interact, [E]', 0.5), (None, 0.5), ('Express Lift, Interact, [E]', 0.5),
+                               ('Terminal, Interact, [E]', 0.5)):
+            ship.label = label
+            said.append(ship.see(None, seconds))
+        lift = ['Express Lift, Interact, E']
+        self.assertEqual(said, [lift, [], lift, [], [], ['Terminal, Interact, E']])
+
     def test_what_the_mod_already_says_is_left_out(self):
         ship = _Ship()
         for prompt in ('Charging', 'Supercruise assist active', 'Auto dock in progress', 'Auto launch in progress', 'Align with escape vector'):
