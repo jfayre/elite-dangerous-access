@@ -131,6 +131,12 @@ class DriveBeaconTests(unittest.TestCase):
         self.steps()
         self.assertEqual((self.backend.pitches[-1], self.backend.ticks[-1][1]), (1.0, 1.0))
 
+    def test_the_notes_for_the_look_keep_their_note_and_the_choir_waits(self):
+        self.drive(0, slope=20, above_deg=50)
+        self.assertEqual(self.steps(), {'above'})
+        self.assertEqual(set(self.backend.pitches), {1.0})
+        self.assertEqual(self.choir_gain(), 0.0)
+
     def test_old_cue_and_other_window_are_silent(self):
         self.drive(5)
         self.steps()

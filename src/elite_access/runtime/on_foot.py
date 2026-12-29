@@ -89,7 +89,7 @@ class OnFootMixin:
             seen, tracked = self._foot_seen, getattr(self, '_tracked_object', None)
             leg = self._foot_leg(seen)
             arrived = self._foot_arrived and tracked is not None and tracked.key == self._foot_goal
-            self._cue_driver(DriveCue(leg.azimuth_deg, None, seen.moving) if leg is not None and not arrived else None)
+            self._cue_driver(DriveCue(leg.azimuth_deg, None, seen.moving, above_deg=-seen.pose.looks_up_deg) if leg is not None and not arrived else None)
 
     # --- the object list --------------------------------------------------------------------------------------
 

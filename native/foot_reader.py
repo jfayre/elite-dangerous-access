@@ -3,7 +3,7 @@
 Found on 4.5.0.2 in the hangar of Coelho Station on 28 December 2026.
 
 - ``HumanoidEyeComponent`` has the right side of a head at +0x200. It stays level while somebody looks up or down. The head turns up to 9
-  degrees ahead of the body, so the direction comes from here.
+  degrees ahead of the body, so the direction comes from here. +0x220 is where the head looks, also up and down.
 - ``SpaceLocationComponent`` has straight up at +0x1F0 and the feet at +0x210. The owner walked 7.8 meters to the gate and back, and
   everything fixed kept its place.
 - Every visitor of the station has these too. ``ConversationCameraComponent`` existed once, and only the player had it.
@@ -28,7 +28,7 @@ from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD, symbols_of
 
 KNOWN_FOOT_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
-        'own': (0x6021350, 0x160), 'eyes': (0x60349C0, 0x9A0), 'side': 0x200, 'lifts': (0x603EDA0, 0x150),
+        'own': (0x6021350, 0x160), 'eyes': (0x60349C0, 0x9A0), 'side': 0x200, 'look': 0x220, 'lifts': (0x603EDA0, 0x150),
         # The tool for game updates only follows tables that are named here with the version.
         **{new: KNOWN_LANDING_PLACES_BY_BUILD[BUILD][old] for new, old in (('axes', 'axes'), ('roof', 'roof'), ('feet', 'ship'))},
         **{key: KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD][key] for key in ('places', 'place_at', 'symbols')},
@@ -84,13 +84,14 @@ class FootReader:
         if eye is None or body is None:
             return None
         begin = known['roof']
-        side = struct.unpack('<3f', session.read(eye[1] + known['side'], 12, *eye[3:]))
+        head = session.read(eye[1] + known['side'], known['look'] + 12 - known['side'], *eye[3:])
+        side, look = struct.unpack_from('<3f', head), struct.unpack_from('<3f', head, known['look'] - known['side'])
         raw = session.read(body[1] + begin, known['feet'] + 12 - begin, *body[3:])
         up, feet = struct.unpack_from('<3f', raw), struct.unpack_from('<3f', raw, known['feet'] - begin)
         ahead = cross(side, up)
-        if not _finite_vec3(feet) or not all(map(is_direction, (side, up, ahead))):
+        if not _finite_vec3(feet) or not all(map(is_direction, (side, up, ahead, look))):
             return None
-        return FootPose(own[0][0], feet, up, ahead)
+        return FootPose(own[0][0], feet, up, ahead, math.degrees(math.asin(max(-1.0, min(1.0, dot(look, up))))))
 
     def _things(self, session: Any, known: dict[str, Any], pose: FootPose) -> tuple[Thing, ...] | None:
         def around() -> tuple[dict[int, Vec3], set[int], list[Row]]:

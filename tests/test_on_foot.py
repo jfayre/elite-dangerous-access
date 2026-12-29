@@ -1,6 +1,7 @@
 """Walking on foot with the object list, the beacon and speech, in the hangar of ``test_foot_walk``."""
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -113,6 +114,13 @@ class OnFootTests(unittest.TestCase):
         self.assertIsNone(self.player.cue)
         self.player.stand(56, side=-3)
         self.assertIsNotNone(self.player.cue)
+
+    def test_the_beacon_knows_that_the_player_looks_down(self):
+        self.player.stand(0)
+        self.pick('Lift')
+        pose = replace(at(1), looks_up_deg=-60.0)
+        self.player._on_foot_sample(FootReading(pose, HANGAR), ())
+        self.assertEqual(self.player.cue.above_deg, 60.0)
 
     def test_the_ship_is_reached_when_the_game_offers_to_board(self):
         self.player.stand(20)

@@ -32,6 +32,7 @@ class FootPose:
     position: Vec3
     up: Vec3
     ahead: Vec3
+    looks_up_deg: float = 0.0  # below 0 for somebody who looks down
 
 
 @dataclass(frozen=True)
