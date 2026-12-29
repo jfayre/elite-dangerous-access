@@ -574,6 +574,38 @@ class TextInputAndWizardExtractorTests(unittest.TestCase):
                 with patch('native.scaleform.focus.frame_label', side_effect=lambda _g, n: 'focus' if n['address'] == focused else 'idle'):
                     self.assertEqual(read_active_ui_focus(session, game=game, gui_focus=None).texts, (label,))
 
+    def test_the_message_box_of_a_station_is_read_like_any_other_question(self):
+        # As in the game on 2026-12-29, on the way out of Outfitting. Its button has buttonText where others have labelField.
+        self.assertEqual(ROOT_PRIORITY.get('StationDialogBoxApp'), ROOT_PRIORITY['DialogBoxApp'])
+        game = {'pid': 10, 'creation': 1, 'path': 'C:/synthetic/Game.exe'}
+        nodes = {
+            0x10: _n(0x10, 'root'), 0x20: _n(0x20, '_dialogBox'), 0x21: _n(0x21, 'titleField', kind='text'),
+            0x22: _n(0x22, 'dialogText', kind='text'), 0x23: _n(0x23, 'dialogButtonList'), 0x24: _n(0x24, '_content'),
+            0x25: _n(0x25), 0x26: _n(0x26), 0x27: _n(0x27, 'buttonText'), 0x28: _n(0x28, 'text', kind='text'),
+        }
+        objs = {
+            0x10: _o(0x10, 'StationDialogBoxApp', values={'isOpen': True, 'isClosing': False}),
+            0x20: _o(0x20, 'elite.components::DialogBox'),
+            0x23: _o(0x23, 'elite.components::DialogButtonList'),
+            0x25: _o(0x25, 'core.components::UIComponentContainer'),
+            0x26: _o(0x26, 'elite.components::DialogButton'),
+        }
+        graph = _FakeGraph(
+            nodes, objs,
+            {0x10: [nodes[0x20]], 0x20: [nodes[0x21], nodes[0x22], nodes[0x23]], 0x23: [nodes[0x24]], 0x24: [nodes[0x25]],
+             0x25: [nodes[0x26]], 0x26: [nodes[0x27]], 0x27: [nodes[0x28]]},
+            {0x21: 'Set fire group reminder', 0x22: 'You have made changes to a module.', 0x28: 'OK'},
+            refs_map={(objs[0x10]['as3'], '_dialogBox'): objs[0x20], (objs[0x20]['as3'], 'dialogButtonList'): objs[0x23]},
+        )
+        chosen = (0, 'StationDialogBoxApp', 'dialog', 'Dialog', graph, {'root': '0x10'}, objs[0x10])
+        with use_language('en'), patch('native.scaleform.focus._select_active_root', return_value=chosen):
+            snap = read_active_ui_focus(_StubSession(game), game=game, gui_focus=5)
+            self.assertEqual((snap.popup_label, snap.texts, snap.description),
+                             ('Set fire group reminder', ('OK',), 'You have made changes to a module.'))
+            spoken = format_ui_focus(snap)
+        for part in ('Set fire group reminder', 'OK', 'You have made changes to a module.'):
+            self.assertIn(part, spoken)
+
     def test_try_select_active_root_fast_invalidates_on_target_mask_swap_with_same_count(self):
         import struct
         from types import SimpleNamespace

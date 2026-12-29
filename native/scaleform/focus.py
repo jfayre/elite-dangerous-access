@@ -51,7 +51,7 @@ def _read_dialog_box_focus(
     start_node: dict | None,
     cache: UISessionCache | None,
 ) -> dict[str, Any] | None:
-    """Read DialogBoxApp._dialogBox title, body, countdown, and focused DialogButton.
+    """Read the _dialogBox of DialogBoxApp or StationDialogBoxApp: title, body, countdown, and focused DialogButton.
 
     The buttons stand in a nameless container inside the list. The one with the focus is drawn on its frame 'focus', or
     'select' while it is pressed. DialogButtonList._focusInputHandler._focusedItem names it too, but only after the first
@@ -74,7 +74,8 @@ def _read_dialog_box_focus(
     dbl_obj, dbl_node = _read_ref_or_child_node(graph, db_obj, db_node, 'dialogButtonList', cache, max_depth=3)
     found = _find_class(graph, dbl_node, 'DialogButton', cache, depth=4) if dbl_node is not None else []
     buttons = [(node, obj, label) for node, obj in found
-               if (label := field_text(graph, obj, node, 'labelField', cache, max_depth=2))]
+               if (label := field_text(graph, obj, node, 'labelField', cache, max_depth=2)
+                   or field_text(graph, obj, node, 'buttonText', cache, max_depth=2))]  # in StationDialogBoxApp
     focused_idx = 0 if len(buttons) == 1 else next(
         (idx for idx, (node, _obj, _label) in enumerate(buttons) if frame_label(graph, node) in ('focus', 'select')), None)
     if focused_idx is None and buttons and dbl_obj is not None:
@@ -202,7 +203,7 @@ def _read_active_ui_focus_once(
             check_abort = getattr(io, '_check_abort', None)
             if callable(check_abort):
                 check_abort()
-            if cls == 'DialogBoxApp' and root_node is not None:
+            if screen_kind == 'dialog' and root_node is not None:
                 dlg_hit = _read_dialog_box_focus(graph, root, root_node, cache)
                 if dlg_hit is not None:
                     hit = dlg_hit
@@ -252,7 +253,7 @@ def _read_active_ui_focus_once(
                     except Exception:
                         map_is_system = False
                     resolved_screen_label = GUI_FOCUS_TO_ROOT[7 if map_is_system else 6][1]
-                if cls == 'DialogBoxApp' and start_node is not None and start_node is not root_node:
+                if screen_kind == 'dialog' and start_node is not None and start_node is not root_node:
                     dlg_hit = _read_dialog_box_focus(graph, root, start_node, cache)
                     if dlg_hit is not None:
                         hit = dlg_hit

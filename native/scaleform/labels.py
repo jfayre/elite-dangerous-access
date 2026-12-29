@@ -48,6 +48,7 @@ GUI_FOCUS_TO_ROOT: Mapping[int, tuple[str, str]] = MappingProxyType({
 
 ROOT_PRIORITY: Mapping[str, tuple[int, str, str]] = MappingProxyType({
     'DialogBoxApp': (0, 'dialog', 'Dialog'),
+    'StationDialogBoxApp': (0, 'dialog', 'Dialog'),
     'AccountLinkingApp': (1, 'dialog_overlay', 'Account Linking'),
     'AccountLinkingScreenApp': (1, 'dialog_overlay', 'Account Linking'),
     'HelpPopupApp': (1, 'dialog_overlay', 'Help Popup'),
