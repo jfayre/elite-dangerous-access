@@ -10,14 +10,14 @@ import threading
 import time
 from typing import Any
 
-from ..foot.walk import LIFT, SHIP, DistanceCalls, FootPose, Leg, button_direction, legs
+from ..foot.walk import GATE, LIFT, SHIP, DistanceCalls, FootPose, Leg, button_direction, legs
 from ..i18n import pick, t
 from ..srv.steer_sound import DriveCue
 from ..ui import UIProvider
 from .object_tracking import FOOT, FRESH_S
 
 READ_EVERY_S = 0.1  # our own choice. A mouse turns quicker than an SRV
-REACHED_M = {SHIP: 2.0, LIFT: 2.5}  # our own choice for the lift: the owner stood at its door, 2.2 meters from its middle
+REACHED_M = {SHIP: 2.0, GATE: 2.0, LIFT: 2.5}  # our own choice for the lift: the owner stood at its door, 2.2 meters from its middle
 LEFT_AGAIN_M, BOARDING_M = 4.0, 15.0  # our own choices. This near to the ship, a prompt is the one to board
 STANDING_MS = 0.4  # our own choice. Walking is about 4 meters a second
 AIM_AGAIN_S = 1.5  # our own choice: a label that is gone for less than this was only at the edge of the look

@@ -42,7 +42,7 @@ def is_hostile(o: Any) -> bool:
 
 BODIES = ('star', 'planet', 'moon')
 PARTS = ('terminal', 'structure', 'building')  # of a settlement
-INDOORS = ('lift',)  # what somebody on foot walks to
+INDOORS = ('gate', 'lift')  # what somebody on foot walks to
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,7 @@ CATEGORIES: tuple[Category, ...] = (
     Category('ships', lambda: pick('기타 함선', 'Other ships'), lambda o: o.kind == 'ship' and not is_hostile(o)),
     Category('stations', lambda: pick('정거장', 'Stations'), lambda o: o.kind == 'station'),
     Category('settlement', lambda: pick('정착지', 'Settlement'), lambda o: o.kind in PARTS),
-    Category('indoors', lambda: pick('승강기', 'Lifts'), lambda o: o.kind in INDOORS),
+    Category('indoors', lambda: pick('문과 승강기', 'Gates and lifts'), lambda o: o.kind in INDOORS),
     Category('bodies', lambda: pick('항성과 행성', 'Stars and planets'), lambda o: o.kind in BODIES),
     Category('cargo', lambda: pick('화물', 'Cargo'), lambda o: o.kind in ('cargo', 'material')),
     Category('chunks', lambda: pick('채굴 조각', 'Mining Fragments'), lambda o: o.kind == 'chunk'),
@@ -127,7 +127,7 @@ def label(o: Any) -> str:
         return part_name(o.kind, o.model)
     return {
         'station': pick('정거장', 'Station'), 'wake': pick('웨이크', 'Wake'),
-        'lift': pick('승강기', 'Lift'),
+        'gate': pick('격납고 문', 'Hangar gate'), 'lift': pick('승강기', 'Lift'),
     }.get(o.kind) or pick('미확인 물체', 'Unknown object')
 
 

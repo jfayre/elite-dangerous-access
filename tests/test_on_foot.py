@@ -88,11 +88,12 @@ class OnFootTests(unittest.TestCase):
 
     def test_the_ship_is_first_also_when_it_is_far_away(self):
         self.player.stand(28)
-        self.assertEqual([self.player.press('object_next') for _ in range(2)], ['Your ship, 28 m, behind, 1 of 2', 'Lift, 34 m, ahead, 2 of 2'])
+        self.assertEqual([self.player.press('object_next') for _ in range(3)],
+                         ['Your ship, 28 m, behind, 1 of 3', 'Hangar gate, 2 m, ahead, 2 of 3', 'Lift, 34 m, ahead, 3 of 3'])
 
     def test_right_at_the_ship_there_is_no_direction(self):
         self.player.stand(0)
-        self.assertEqual(self.player.press('object_next'), 'Your ship, 0 m, 1 of 2')
+        self.assertEqual(self.player.press('object_next'), 'Your ship, 0 m, 1 of 3')
 
     def test_home_puts_the_beacon_on_it(self):
         self.player.stand(0, turned=30)
@@ -154,6 +155,12 @@ class OnFootTests(unittest.TestCase):
         pose = replace(pose, look=tuple(0.5 * a - 0.75 ** 0.5 * u for a, u in zip(pose.ahead, pose.up)))
         self.player._on_foot_sample(FootReading(pose, HANGAR), ())
         self.assertAlmostEqual(self.player.cue.above_deg, 60.0, 3)
+
+    def test_the_gate_is_reached_and_gone_through(self):
+        self.player.stand(10)
+        self.pick('Hangar gate')
+        said = [line for i in range(50) for line in self.player.stand(10 + 0.4 * i)]
+        self.assertEqual(said, ['10 meters', '5 meters', 'Reached hangar gate'])
 
     def test_the_ship_is_reached_when_the_game_offers_to_board(self):
         self.player.stand(20)
