@@ -10,12 +10,12 @@ from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
 from native.module_watch import ModuleWatchReads
 from native.scaleform._i18n import _pick
+from native.scaleform.blocks import frame_label
 from native.scaleform.cuts import more_and_lines, spoken_part
 from native.scaleform.dom import (
     _collect_named_texts,
     _collect_structured_texts,
     _find_visible_child,
-    _read_node_first_text,
     _read_ref_or_child_node,
     _read_ref_or_child_text,
     _safe_from_display,
@@ -31,14 +31,13 @@ from native.scaleform.labels import (
 )
 from native.scaleform.memory import (
     _display_node_with_name,
-    _read_fields_fast,
     _read_reference_fast,
     _read_references_fast,
 )
 from native.scaleform.models import UIFocusSnapshot, UIReadAborted, UISessionCache
 from native.scaleform.resources import _finish_packet
 from native.scaleform.root_select import _select_active_root
-from native.scaleform.screens._batch import _batch_from_display, _read_refs_or_child_texts_batch
+from native.scaleform.screens._batch import _find_class, _read_refs_or_child_texts_batch, field_text
 from native.scaleform.screens.map_ui import (
     _read_galaxy_map_labels_overlay,
     _read_map_selection_fallback,
@@ -54,8 +53,9 @@ def _read_dialog_box_focus(
 ) -> dict[str, Any] | None:
     """Read DialogBoxApp._dialogBox title, body, countdown, and focused DialogButton.
 
-    components::DialogButton inherits flash.display::MovieClip (no _isFocused slot);
-    focus is tracked on DialogButtonList._focusInputHandler._focusedItem or _current.
+    The buttons stand in a nameless container inside the list. The one with the focus is drawn on its frame 'focus', or
+    'select' while it is pressed. DialogButtonList._focusInputHandler._focusedItem names it too, but only after the first
+    move. _current stayed 0 when the focus moved to the second button (seen on 2026-12-28).
     """
     db_obj, db_node = _read_ref_or_child_node(graph, root, start_node, '_dialogBox', cache, max_depth=2)
     if db_obj is None and db_node is None and start_node is not None:
@@ -72,58 +72,17 @@ def _read_dialog_box_focus(
     countdown = db_texts['countdownTime']
 
     dbl_obj, dbl_node = _read_ref_or_child_node(graph, db_obj, db_node, 'dialogButtonList', cache, max_depth=3)
-    buttons: list[tuple[dict, dict | None, str]] = []
-    focused_idx: int | None = None
-    if dbl_obj is not None or dbl_node is not None:
-        focused_as3 = (
-            _read_hud_popup_focused_as3(graph, dbl_obj, cache, handler_field='_focusInputHandler')
-            if dbl_obj is not None
-            else None
-        )
-        cur_idx: int | None = None
-        if dbl_obj is not None:
-            idx_vals = _read_fields_fast(
-                graph, dbl_obj, (('_current', 'int32'), ('_focusedIndex', 'int32')), cache,
-            )
-            cur_idx = idx_vals.get('_current')
-            if type(cur_idx) is not int or cur_idx < 0:
-                cur_idx = idx_vals.get('_focusedIndex')
+    found = _find_class(graph, dbl_node, 'DialogButton', cache, depth=4) if dbl_node is not None else []
+    buttons = [(node, obj, label) for node, obj in found
+               if (label := field_text(graph, obj, node, 'labelField', cache, max_depth=2))]
+    focused_idx = 0 if len(buttons) == 1 else next(
+        (idx for idx, (node, _obj, _label) in enumerate(buttons) if frame_label(graph, node) in ('focus', 'select')), None)
+    if focused_idx is None and buttons and dbl_obj is not None:
+        focused_as3 = _read_hud_popup_focused_as3(graph, dbl_obj, cache, handler_field='_focusInputHandler')
+        focused_idx = next((idx for idx, (_node, obj, _label) in enumerate(buttons) if obj['as3'] == focused_as3), None)
 
-        _cnt_obj, btn_container = _read_ref_or_child_node(graph, dbl_obj, dbl_node, '_content', cache, max_depth=1)
-        if btn_container is None:
-            btn_container = dbl_node
-
-        if btn_container is not None and btn_container.get('kind') == 'container':
-            try:
-                raw_kids = graph.menu.children(btn_container)
-            except (NativeReadError, UIReadAborted, PacketAnchorChanged):
-                raise
-            except Exception:
-                raw_kids = ()
-            vis_kids = [
-                kid for kid in raw_kids[:12]
-                if kid.get('kind') == 'container' and kid.get('own_visible') is not False
-            ]
-            k_objs = _batch_from_display(graph, vis_kids) if vis_kids else []
-            for kid, k_obj in zip(vis_kids, k_objs):
-                k_lbl = _read_ref_or_child_text(graph, k_obj, kid, 'labelField', cache, max_depth=2)
-                if not k_lbl:
-                    k_lbl = _read_node_first_text(graph, kid, max_nodes=12)
-                if k_lbl:
-                    buttons.append((kid, k_obj, k_lbl))
-
-        if focused_as3 is not None:
-            for idx, (_knode, kobj, _klbl) in enumerate(buttons):
-                if kobj is not None and kobj.get('as3') == focused_as3:
-                    focused_idx = idx
-                    break
-        if focused_idx is None and type(cur_idx) is int and 0 <= cur_idx < len(buttons):
-            focused_idx = cur_idx
-        if focused_idx is None and len(buttons) == 1:
-            focused_idx = 0
-
-    if focused_idx is not None and 0 <= focused_idx < len(buttons):
-        btn_node, btn_obj, btn_lbl = buttons[focused_idx]
+    if focused_idx is not None:
+        btn_lbl = buttons[focused_idx][2]
         texts_list = [btn_lbl]
         if countdown and countdown != btn_lbl and not _NUMERIC_PROGRESS_RE.match(countdown):
             texts_list.append(countdown)
@@ -135,7 +94,7 @@ def _read_dialog_box_focus(
             'control_class': 'components::DialogButton',
             'texts': tuple(texts_list),
             'description': body,
-            'focused_index': focused_idx if len(buttons) > 1 else None,
+            'focused_index': None,  # control_name tells the buttons apart, and "item 2" says nothing in a question
             'enabled': True,
             'toggled': None,
             'expanded': None,
