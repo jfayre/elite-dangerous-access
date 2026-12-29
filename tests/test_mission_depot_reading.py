@@ -6,6 +6,7 @@ import unittest
 
 from elite_access.i18n import use_language
 from native.scaleform.models import UISessionCache
+from native.scaleform.screens.mission_board import mission_board
 from native.scaleform.screens.mission_depot import _read_depot_nums_batch
 from native.scaleform.screens.missions_and_codex import mission_context
 from native.scaleform.screens.widgets import _read_numeric_stepper_texts
@@ -88,29 +89,58 @@ class MissionDepotReadingTests(unittest.TestCase):
             txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
             self.assertEqual(txts_ko, ('Deliver Items', '납품 수량 2 / 3', '화물칸 잔여 3'))
 
-    def test_pickup_button_pairs_collecting_depot_and_cargo_space(self) -> None:
-        mdb = _node(0x10, 'mainButton')
+    def _pickup_page(self, left: str = '0/3', name: str | None = 'Collect Items') -> tuple[_FakeGraph, dict, tuple]:
+        """The page of a pick-up as recorded on 2026-12-28. The amount is chosen on the next step only.
+
+        The button has its name in a label only, beside the placeholders of the next step.
+        """
+        panel, mdb, pickup, delivery = _node(0x50, ''), _node(0x10, 'mainButton'), _node(0x60, ''), _node(0x70, '')
+        bars = {
+            0x60: (('depotType', 'Source Location'), ('locationName', 'This Station'),
+                   ('keySquareDescription', 'UNITS IN SOURCE DEPOT'), ('keySquareValue', left)),
+            0x70: (('depotType', 'Delivery Location'), ('locationName', 'Stefansson Laboratory'),
+                   ('keySquareDescription', 'TOTAL UNITS DELIVERED'), ('keySquareValue', '0/3'),
+                   ('keyThresholdDescription', 'Minimum Delivery Requirement'), ('keyThresholdValue', '50%')),
+        }
+        children, texts = {0x50: [pickup, delivery, mdb]}, {}
+        for bar, labels in bars.items():
+            children[bar] = [_node(bar + i, name, kind='text') for i, (name, _text) in enumerate(labels, 1)]
+            texts.update({bar + i: text for i, (_name, text) in enumerate(labels, 1)})
+        labels = (('actionTitle', 'Items Delivering'), ('currentAmount', '23'), *((('baseButtonLabel', name),) if name else ()))
+        children[0x10] = [_node(0x10 + i, label, kind='text') for i, (label, _text) in enumerate(labels, 1)]
+        texts.update({0x10 + i: text for i, (_label, text) in enumerate(labels, 1)})
+        parts = {addr: {'address': addr, 'owner_slot': 1, 'display': addr, 'name': ''} for addr in (0x50, 0x10, 0x20, 0x60, 0x70)}
+        values = {'_pickUp': True, '_itemsInDepot': 0.0, '_cargoSpace': 2.0}
         graph = _FakeGraph(
-            objs={
-                0x10: {'address': 0x10, 'owner_slot': 1, 'name': 'mainButton'},
-                0x20: {'address': 0x20, 'owner_slot': 1, 'display': 0x20, 'name': '_stepper'},
-            },
-            refs={(0x10, '_stepper'): {'address': 0x20, 'owner_slot': 1, 'display': 0x20, 'name': '_stepper'}},
-            values={
-                (0x10, '_baseTitle'): 'Collect Items',
-                (0x10, '_pickUp'): True,
-                (0x10, '_itemsInDepot'): 10.0,
-                (0x10, '_cargoSpace'): 16.0,
-                (0x20, '_currValue'): 4.0,
-                (0x20, '_maxValue'): 10.0,
-            },
+            objs=parts,
+            refs={(0x10, '_stepper'): parts[0x20], (0x50, 'pickup'): parts[0x60], (0x50, 'delivery'): parts[0x70]},
+            values={**{(0x10, name): value for name, value in values.items()}, (0x20, '_currValue'): 0.0, (0x20, '_maxValue'): 0.0},
+            children_map=children, text_map=texts,
         )
+        graph.nodes.update({0x60: pickup, 0x70: delivery})
+        return graph, mdb, ((panel, 'components.NewMissionBoard.components::MissionDepotPanel'),)
+
+    def test_pickup_button_says_what_the_page_shows(self) -> None:
+        for left in ('3/3', '0/3'):
+            graph, mdb, ancestors = self._pickup_page(left)
+            with self.subTest(left=left), use_language('en'):
+                txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', ancestors, ('Items Delivering', 'Collect Items', '23'), None, None)
+                self.assertEqual(txts, ('Collect Items', f'Units in source depot {left}', 'Total units delivered 0/3'))
+
+    def test_pickup_button_never_takes_the_placeholder_of_the_next_step_as_its_name(self) -> None:
+        graph, mdb, ancestors = self._pickup_page(name=None)
         with use_language('en'):
-            txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Collect Items',), None, None)
-            self.assertEqual(txts, ('Collect Items', 'Items Collecting 4 / 10', 'Items in Depot 10', 'Cargo Space 16'))
-        with use_language('ko'):
-            txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Collect Items',), None, None)
-            self.assertEqual(txts_ko, ('Collect Items', '수령 수량 4 / 10', '창고 잔여 10', '남은 화물칸 16'))
+            txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', ancestors, ('Items Delivering', '23', '7/', '27'), None, None)
+        self.assertEqual(txts, ('Units in source depot 0/3', 'Total units delivered 0/3'))
+
+    def test_the_arrows_read_both_places_and_the_free_cargo_space(self) -> None:
+        graph, mdb, ancestors = self._pickup_page()
+        with use_language('en'):
+            reading = read(mission_board, graph, mdb, 'MissionDepotButton', ancestors, ('Collect Items',), obj=graph.from_display(0x10))
+        self.assertEqual(reading.lines, (
+            'Source Location: This Station, Units in source depot 0/3',
+            'Delivery Location: Stefansson Laboratory, Total units delivered 0/3, Minimum Delivery Requirement 50%',
+            'Available Cargo Space 2'))
 
     def test_delivery_button_fails_closed_when_as3_numbers_missing(self) -> None:
         mdb = _node(0x10, 'mainButton')

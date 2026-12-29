@@ -16,6 +16,7 @@ from native.scaleform.memory import _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _find_class, field_text, texts_below
+from native.scaleform.screens.mission_depot import depot_lines
 from native.scaleform.screens.missions_and_codex import _MISSION_DETAILS_CLASSES
 
 _DETAILS_FIELDS = ('missionDetails', 'passengerMissionDetails')
@@ -139,6 +140,7 @@ def mission_board(focus: Focus, reading: Reading) -> None:
     elif short_cls == 'ScrollPane' and _find_ancestor(ancestors, classes=('FactionInformationPanel',)):
         reading.texts = page_lines(graph, focus.node, focus.cache, kinds=_CONTACT_KINDS, strict=False) or reading.texts
     on_briefing = short_cls == 'Box' and _find_ancestor(ancestors, classes=tuple(_MISSION_DETAILS_CLASSES)) is not None
-    reading.lines = mission_page_lines(graph, short_cls, ancestors, focus.cache, fresh=on_briefing)
+    reading.lines = depot_lines(focus) if short_cls == 'MissionDepotButton' else mission_page_lines(
+        graph, short_cls, ancestors, focus.cache, fresh=on_briefing)
     if on_briefing and reading.lines:
         reading.texts, reading.description = tuple(line.rstrip('.') for line in reading.lines), None
