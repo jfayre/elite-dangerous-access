@@ -101,8 +101,14 @@ class WayTests(unittest.TestCase):
         high = Thing(LIFT, 4, tuple(p + 3 * u for p, u in zip((0.0, 0.0, 29.5), UP)))
         self.assertAlmostEqual(legs(at(0), (high,), {})[LIFT].left_m, 29.5, 3)
 
-    def test_the_gate_and_the_lobby_are_only_passed(self):
-        self.assertEqual(set(legs(at(0), HANGAR, {})), {SHIP, LIFT})
+    def test_the_gate_is_a_place_to_go_to_and_the_lobby_is_not(self):
+        found = legs(at(0), HANGAR, {})
+        self.assertEqual(set(found), {SHIP, LIFT, GATE})
+        self.assertEqual(self.along(found[GATE]), [(29.5, 0.0)])
+
+    def test_from_the_lifts_the_gate_is_reached_over_the_steps(self):
+        leg = legs(at(59, side=-2.5, turned=180), HANGAR, {})[GATE]
+        self.assertEqual(self.along(leg), [(51.4, -4.1), (47.0, -4.1), (29.5, 0.0)])
 
 
 class DistanceTests(unittest.TestCase):

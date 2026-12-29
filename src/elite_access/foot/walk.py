@@ -96,7 +96,7 @@ def _way(pose: FootPose, goal: Vec3, lobby: _Lobby | None) -> tuple[Vec3, ...]:
     here, there = lobby.along(pose.position), lobby.along(goal)
     # Each passage as whether the player and the goal are behind it, its two ends, and how far to the side it is.
     passages = (
-        (here > 0.0, there > 0.0, (-GATE_ROOM_M, GATE_ROOM_M), 0.0),
+        (here > 0.0, there > 0.0 if abs(there) > 0.1 else here > 0.0, (-GATE_ROOM_M, GATE_ROOM_M), 0.0),  # who goes to the gate itself does not pass it
         # Before the platform and on its edge somebody stands equally far along the lobby, so the height tells where they are.
         (lobby.height_m > HALF_UP_M, there > STAIRS_M[1], STAIRS_M, STAIRS_SIDE_M),
     )
@@ -130,7 +130,7 @@ def _lobby_of(pose: FootPose, things: list[Thing], floor: list[Thing]) -> _Lobby
 
 
 def legs(pose: FootPose, things: Iterable[Thing], before: dict[str, int]) -> dict[str, Leg]:
-    """The way to the nearest thing of each kind, except for the gate and the lobby, which are only passed. ``before`` holds which
+    """The way to the nearest thing of each kind, except for the lobby, which is only passed. ``before`` holds which
     one it was the last time, so that two that are equally near do not take turns, and is brought up to date."""
     things = list(things)
     floor = [Thing(t.kind, t.entity, tuple(a + b for a, b in zip(pose.position, _level(_minus(t.place, pose.position), pose.up)))) for t in things]
@@ -139,7 +139,7 @@ def legs(pose: FootPose, things: Iterable[Thing], before: dict[str, int]) -> dic
                for t in things if t.kind == LIFT} if lobby is not None else {}
     found: dict[str, tuple[Leg, int]] = {}
     for thing in floor:
-        if thing.kind in (GATE, LOBBY):
+        if thing.kind == LOBBY:
             continue
         leg = replace(_leg(pose, thing.kind, thing.place, lobby), button=buttons.get(thing.entity))
         far, best = leg.left_m - CLEARLY_NEARER_M * (before.get(thing.kind) == thing.entity), found.get(thing.kind)
