@@ -59,37 +59,7 @@ def _node(addr: int, name: str, *, kind: str = 'container') -> dict:
 
 
 class MissionDepotReadingTests(unittest.TestCase):
-    def test_delivery_button_uses_as3_slots_instead_of_detached_corrupt_numbers(self) -> None:
-        mdb = _node(0x10, 'mainButton')
-        stepper = _node(0x20, '_stepper')
-        graph = _FakeGraph(
-            objs={
-                0x10: {'address': 0x10, 'owner_slot': 1, 'name': 'mainButton'},
-                0x20: {'address': 0x20, 'owner_slot': 1, 'display': 0x20, 'name': '_stepper'},
-            },
-            refs={(0x10, '_stepper'): {'address': 0x20, 'owner_slot': 1, 'display': 0x20, 'name': '_stepper'}},
-            values={
-                (0x10, '_baseTitle'): 'Deliver Items',
-                (0x10, '_baseDescription'): 'Hand in mission cargo.',
-                (0x10, '_pickUp'): False,
-                (0x10, '_itemsInCargo'): 3.0,
-                (0x10, '_maxDeliveryItems'): 3.0,
-                (0x20, '_currValue'): 2.0,
-                (0x20, '_maxValue'): 3.0,
-            },
-        )
-        corrupt_dom = ('Deliver Items', 'Items Delivering', 'Items Remaining in cargo', '23', '7/', '27')
-        with use_language('en'):
-            txts, desc = _mission_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
-            self.assertEqual(txts, ('Deliver Items', 'Items Delivering 2 / 3', 'Items Remaining in Cargo 3'))
-            self.assertEqual(desc, 'Hand in mission cargo.')
-            for bad in ('23', '7/', '27'):
-                self.assertNotIn(bad, txts)
-        with use_language('ko'):
-            txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), corrupt_dom, None, None)
-            self.assertEqual(txts_ko, ('Deliver Items', '납품 수량 2 / 3', '화물칸 잔여 3'))
-
-    def _pickup_page(self, left: str = '0/3', name: str | None = 'Collect Items') -> tuple[_FakeGraph, dict, tuple]:
+    def _pickup_page(self, left: str | None = '0/3', name: str | None = 'Collect Items') -> tuple[_FakeGraph, dict, tuple]:
         """The page of a pick-up as recorded on 2026-12-28. The amount is chosen on the next step only.
 
         The button has its name in a label only, beside the placeholders of the next step.
@@ -97,7 +67,7 @@ class MissionDepotReadingTests(unittest.TestCase):
         panel, mdb, pickup, delivery = _node(0x50, ''), _node(0x10, 'mainButton'), _node(0x60, ''), _node(0x70, '')
         bars = {
             0x60: (('depotType', 'Source Location'), ('locationName', 'This Station'),
-                   ('keySquareDescription', 'UNITS IN SOURCE DEPOT'), ('keySquareValue', left)),
+                   ('keySquareDescription', 'UNITS IN SOURCE DEPOT'), *((('keySquareValue', left),) if left else ())),
             0x70: (('depotType', 'Delivery Location'), ('locationName', 'Stefansson Laboratory'),
                    ('keySquareDescription', 'TOTAL UNITS DELIVERED'), ('keySquareValue', '0/3'),
                    ('keyThresholdDescription', 'Minimum Delivery Requirement'), ('keyThresholdValue', '50%')),
@@ -127,6 +97,16 @@ class MissionDepotReadingTests(unittest.TestCase):
                 txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', ancestors, ('Items Delivering', 'Collect Items', '23'), None, None)
                 self.assertEqual(txts, ('Collect Items', f'Units in source depot {left}', 'Total units delivered 0/3', 'Available Cargo Space 2'))
 
+    def test_delivery_button_says_what_the_page_shows(self) -> None:
+        """Recorded on 2026-12-28 at Stefansson Laboratory. The page has no number for the source depot there."""
+        graph, mdb, ancestors = self._pickup_page(left=None, name='Deliver Items')
+        graph._values.update({(0x10, '_pickUp'): False, (0x10, '_itemsInCargo'): 3.0, (0x10, '_maxDeliveryItems'): 3.0})
+        with use_language('en'):
+            reading = read(mission_context, graph, mdb, 'MissionDepotButton', ancestors, ('Items Delivering', 'Deliver Items', '23'))
+            self.assertEqual(reading.texts, ('Deliver Items', 'Total units delivered 0/3', 'Items Remaining in Cargo 3'))
+            reading = read(mission_board, graph, mdb, 'MissionDepotButton', ancestors, ('Deliver Items',), obj=graph.from_display(0x10))
+            self.assertEqual(reading.lines[-1], 'Items Remaining in Cargo 3')
+
     def test_pickup_button_never_takes_the_placeholder_of_the_next_step_as_its_name(self) -> None:
         graph, mdb, ancestors = self._pickup_page(name=None)
         with use_language('en'):
@@ -153,27 +133,6 @@ class MissionDepotReadingTests(unittest.TestCase):
         txts, desc = _mission_context(graph, mdb, 'MissionDepotButton', (), dom, 'desc', None)
         self.assertEqual(txts, dom)
         self.assertEqual(desc, 'desc')
-
-    def test_delivery_button_does_not_fabricate_zero_when_stepper_curr_missing(self) -> None:
-        mdb = _node(0x10, 'mainButton')
-        graph = _FakeGraph(
-            objs={0x10: {'address': 0x10, 'owner_slot': 1, 'name': 'mainButton'}},
-            refs={},
-            values={
-                (0x10, '_baseTitle'): 'Deliver Items',
-                (0x10, '_pickUp'): False,
-                (0x10, '_itemsInCargo'): 3.0,
-                (0x10, '_maxDeliveryItems'): 3.0,
-            },
-        )
-        with use_language('en'):
-            txts_en, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Items',), None, None)
-            self.assertEqual(txts_en, ('Deliver Items', 'Items Remaining in Cargo 3'))
-            self.assertFalse(any('Items Delivering' in t for t in txts_en))
-        with use_language('ko'):
-            txts_ko, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Items',), None, None)
-            self.assertEqual(txts_ko, ('Deliver Items', '화물칸 잔여 3'))
-            self.assertFalse(any('납품 수량' in t for t in txts_ko))
 
     def test_delivery_button_fails_closed_when_only_max_delivery_readable(self) -> None:
         mdb = _node(0x10, 'mainButton')
@@ -270,29 +229,6 @@ class MissionDepotReadingTests(unittest.TestCase):
                 self.assertEqual(_read_numeric_stepper_texts(graph, stepper_node, graph._objs[0x20], None), ('Volume', '66 / 744'))
                 graph.menu._texts[0x21] = '61.0/744.0'
 
-    def test_fallback_title_skips_spaced_ratio_and_bare_slash(self) -> None:
-        mdb = _node(0x10, 'mainButton')
-        graph = _FakeGraph(
-            objs={
-                0x10: {'address': 0x10, 'owner_slot': 1, 'name': 'mainButton'},
-                0x20: {'address': 0x20, 'owner_slot': 1, 'display': 0x20, 'name': '_stepper'},
-            },
-            refs={(0x10, '_stepper'): {'address': 0x20, 'owner_slot': 1, 'display': 0x20, 'name': '_stepper'}},
-            values={
-                (0x10, '_pickUp'): False,
-                (0x10, '_itemsInCargo'): 3.0,
-                (0x10, '_maxDeliveryItems'): 3.0,
-                (0x20, '_currValue'): 2.0,
-                (0x20, '_maxValue'): 3.0,
-            },
-        )
-        for lang, expected_title in (('en', 'Deliver Items'), ('ko', 'Deliver Items')):
-            with self.subTest(lang=lang), use_language(lang):
-                txts, _ = _mission_context(
-                    graph, mdb, 'MissionDepotButton', (), ('2 / 3', '/', 'Deliver Items'), None, None,
-                )
-                self.assertEqual(txts[0], expected_title)
-
     def test_format_depot_button_batches_slot_reads_including_uint32_fallback(self) -> None:
         mem: dict[int, bytes] = {}
         node_addr = 0x5000
@@ -373,8 +309,8 @@ class MissionDepotReadingTests(unittest.TestCase):
         mdb = _node(0x10, 'mainButton')
         with use_language('en'):
             txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', (), ('Deliver Cargo',), None, cache)
-            self.assertEqual(txts, ('Deliver Cargo', 'Items Delivering 2 / 4', 'Items Remaining in Cargo 5'))
-        self.assertGreaterEqual(graph.io.read_many_calls, 3)
+            self.assertEqual(txts, ('Items Remaining in Cargo 5',))
+        self.assertGreaterEqual(graph.io.read_many_calls, 2)
 
     def test_confirm_button_deduplicates_stale_ratio_and_cancel_skips_stepper(self) -> None:
         mdb = _node(0x10, 'mainButton')

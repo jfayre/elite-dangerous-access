@@ -19,7 +19,7 @@ from native.scaleform.memory import (
 )
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus
-from native.scaleform.screens._batch import _read_string_fields_fast, parts_by_name, text_below, texts_by_name
+from native.scaleform.screens._batch import parts_by_name, text_below, texts_by_name
 from native.scaleform.screens.widgets import _read_numeric_stepper_texts
 
 
@@ -94,18 +94,25 @@ def _depot_bars(graph: DiscoveryPacket, ancestors: tuple[tuple[dict, str | None]
     return bars
 
 
-def _free_space(space: float | None) -> str:
-    amount = _fmt_depot_int(space)
-    return f"{_pick('남은 화물칸', 'Available Cargo Space')} {amount}" if amount is not None else ''
+def _on_board(pick_up: bool, nums: dict[str, float | None]) -> str:
+    """The free cargo space for a pick-up, and what is still in the ship for a delivery, in the words of the next step."""
+    amount = _fmt_depot_int(nums['_cargoSpace' if pick_up else '_itemsInCargo'])
+    if amount is None:
+        return ''
+    return f"{_pick('남은 화물칸', 'Available Cargo Space') if pick_up else _pick('화물칸 잔여', 'Items Remaining in Cargo')} {amount}"
+
+
+def _read_depot(graph: DiscoveryPacket, obj: dict | None, cache: UISessionCache | None) -> tuple[bool | None, str]:
+    """Whether goods are picked up here, and what is on board."""
+    nums, extras = _read_depot_nums_batch(graph, obj, ('_itemsInCargo', '_cargoSpace'), cache, extra_specs=(('_pickUp', 'boolean'),))
+    pick_up = extras['_pickUp']
+    return (pick_up, _on_board(pick_up, nums)) if isinstance(pick_up, bool) else (None, '')
 
 
 def depot_lines(focus: Focus) -> tuple[str, ...]:
     """The page for Left Alt and the arrows, while the focus is on its button."""
     lines = [', '.join(filter(None, bar)) for bar in _depot_bars(focus.graph, focus.ancestors, focus.cache)]
-    nums, extras = _read_depot_nums_batch(focus.graph, focus.obj, ('_cargoSpace',), focus.cache, extra_specs=(('_pickUp', 'boolean'),))
-    if extras['_pickUp'] is True:
-        lines.append(_free_space(nums['_cargoSpace']))
-    return tuple(filter(None, lines))
+    return tuple(filter(None, (*lines, _read_depot(focus.graph, focus.obj, focus.cache)[1])))
 
 
 def _format_mission_depot_button(
@@ -117,72 +124,18 @@ def _format_mission_depot_button(
     description: str | None,
     cache: UISessionCache | None,
 ) -> tuple[tuple[str, ...], str | None]:
-    """The name of the button with the counts that belong to it.
-
-    A pick-up says the units that the page shows and the free cargo space. The amount is chosen on the next step, so it is not said here.
-    """
-    if mdb_obj is None:
+    """The name of the button with the units that the page shows and what is on board. The amount is chosen on the next step, so it is not said here."""
+    pick_up, on_board = _read_depot(graph, mdb_obj, cache)
+    if pick_up is None:
         return texts, description
-    nums, extras = _read_depot_nums_batch(
-        graph,
-        mdb_obj,
-        ('_itemsInCargo', '_maxDeliveryItems', '_cargoSpace'),
-        cache,
-        extra_specs=(('_pickUp', 'boolean'),),
-    )
-    pick_up = extras['_pickUp']
-    if not isinstance(pick_up, bool):
+    # The other texts of the button are the placeholders of the next step, such as 'Items Delivering' and '23'.
+    title = text_below(graph, parts_by_name(graph, mdb_node, ('baseButtonLabel',), depth=4).get('baseButtonLabel'))
+    units = (units for _place, units, _limit in _depot_bars(graph, ancestors, cache))
+    out = tuple(filter(None, (title, *units, on_board)))
+    if not out:
         return texts, description
-
-    str_vals = _read_string_fields_fast(
-        graph, mdb_obj, ('_baseTitle', '_baseButtonLabel', '_baseDescription'), cache,
-    )
-    base_title = _clean_text_token(str_vals.get('_baseTitle'))
-    base_btn_lbl = _clean_text_token(str_vals.get('_baseButtonLabel'))
-    base_desc = _clean_text_token(str_vals.get('_baseDescription'))
-
-    if pick_up:
-        # The other texts of the button are the placeholders of the next step, such as 'Items Delivering' and '23'.
-        title = text_below(graph, parts_by_name(graph, mdb_node, ('baseButtonLabel',), depth=4).get('baseButtonLabel'))
-        units = (units for _place, units, _limit in _depot_bars(graph, ancestors, cache))
-        out = tuple(filter(None, (title, *units, _free_space(nums['_cargoSpace']))))
-        return (out, _merge_desc(description, [base_desc]) if base_desc else description) if out else (texts, description)
-
-    items_in_cargo = nums['_itemsInCargo']
-    max_delivery = nums['_maxDeliveryItems']
-
-    st_obj, _st_node = _read_ref_or_child_node(graph, mdb_obj, mdb_node, '_stepper', cache, max_depth=2)
-    step_nums, _ = _read_depot_nums_batch(graph, st_obj, ('_currValue', '_maxValue'), cache)
-    step_curr = step_nums['_currValue']
-    step_max = step_nums['_maxValue']
-
-    if all(v is None for v in (items_in_cargo, max_delivery, step_curr, step_max)):
-        return texts, description
-
-    curr_s = _fmt_depot_int(step_curr)
-    step_max_s = _fmt_depot_int(step_max) if (step_max is not None and step_max > 0) else None
-    counts: list[str] = []
-    max_d_s = _fmt_depot_int(max_delivery) if (max_delivery is not None and max_delivery > 0) else step_max_s
-    if curr_s is not None:
-        amt = f'{curr_s} / {max_d_s}' if max_d_s is not None else curr_s
-        counts.append(f"{_pick('납품 수량', 'Items Delivering')} {amt}")
-    cargo_s = _fmt_depot_int(items_in_cargo)
-    if cargo_s is not None:
-        counts.append(f"{_pick('화물칸 잔여', 'Items Remaining in Cargo')} {cargo_s}")
-
-    if not counts:
-        return texts, description
-
-    title = base_title or base_btn_lbl
-    if not title:
-        for t0 in texts:
-            if t0 and any(ch.isalpha() for ch in t0):
-                title = t0
-                break
-    out: list[str] = ([title] if title else []) + counts
-    if base_desc:
-        description = _merge_desc(description, [base_desc])
-    return tuple(out), description
+    base_desc = _clean_text_token(_read_string_field_fast(graph, mdb_obj, '_baseDescription', cache))
+    return out, _merge_desc(description, [base_desc]) if base_desc else description
 
 
 def _peek_mission_depot_context(
