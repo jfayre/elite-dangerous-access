@@ -4488,6 +4488,44 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             with self.assertRaises(PacketAnchorChanged):
                 _read_target_sights(fake_graph, {'as3': 0x310, 'own_visible': True}, None)
 
+    def test_navigation_markers_are_read_only_when_asked_for(self):
+        from unittest.mock import Mock, patch
+        from native.scaleform.hud.combat import _read_target_sights
+
+        def node(addr, name, kind='container', visible=True):
+            return {'address': addr, 'owner_slot': addr, 'kind': kind, 'name': name, 'own_visible': visible}
+
+        # The layout of 2026-12-28. The part for a place behind a planet stays filled with sample texts while it is hidden.
+        large = node(0x500, '_largeIndicators')
+        children = {
+            0x500: [node(0x501, ''), node(0x502, ''), node(0x503, '', visible=False), node(0x504, '')],
+            0x501: [node(0x510, 'content'), node(0x520, 'contentObscured', visible=False)],
+            0x510: [node(0x511, '', 'text'), node(0x512, 'labelContainer')],
+            0x512: [node(0x513, 'label', 'text'), node(0x514, 'distance', 'text'), node(0x515, 'eta', 'text')],
+            0x520: [node(0x521, 'label', 'text'), node(0x522, 'distance', 'text')],
+            0x502: [node(0x530, 'surgeText', 'text'), node(0x531, 'distanceText', 'text')],
+            0x503: [node(0x540, 'label', 'text'), node(0x541, 'distance', 'text')],
+            0x504: [node(0x550, 'label', 'text')],
+        }
+        texts = {
+            0x511: 'Searching...', 0x513: 'Stefansson Laboratory', 0x514: '790Ls', 0x515: '', 0x521: 'label', 0x522: '99,990 c',
+            0x530: 'Aldrich Station', 0x531: '9.25km', 0x540: 'Old place', 0x541: '5.0Ls', 0x550: 'No distance yet',
+        }
+        classes = {0x501: 'NavMarker', 0x502: 'components::TargetData', 0x503: 'NavMarker', 0x504: 'NavMarker'}
+        graph = Mock()
+        graph.nodes = {0x500: large}
+        graph.menu.children.side_effect = lambda n: children.get(n['address'], ())
+        graph.menu.text.side_effect = lambda n: texts[n['address']]
+        graph.from_display.side_effect = lambda addr, _slot: {'as3': addr, 'own_visible': True}
+        refs = {'_largeIndicators': {'as3': 0x500, 'display': 0x500, 'owner_slot': 0x500, 'own_visible': True}}
+        root = {'as3': 0x310, 'own_visible': True}
+        with patch('native.scaleform.memory._cached_class_name', side_effect=lambda _g, obj, _c: classes.get(obj['as3'], '')), \
+             patch('native.scaleform.hud.combat._read_reference_fast', side_effect=lambda _g, _obj, fld, _c, **_kw: refs.get(fld)):
+            self.assertEqual(_read_target_sights(graph, root, None, with_markers=True).markers, (('Stefansson Laboratory', '790Ls'),))
+            graph.menu.text.reset_mock()
+            self.assertEqual(_read_target_sights(graph, root, None).markers, ())
+            graph.menu.text.assert_not_called()
+
     def test_combat_hud_skips_uninitialised_utility_pool_and_formats_radar_compass(self):
         from unittest.mock import Mock, patch
         from elite_access.i18n import use_language

@@ -135,6 +135,13 @@ def current_destination(worker: Any) -> tuple[Destination | None, bool]:
     return destination, (nav_target is not None or readable) and (destination is not None or not _is_locked(nav_target))
 
 
+def _marker_distance(hud: Any, name: str) -> str | None:
+    """The distance on the marker with this name in front of the ship. None when two places share the name."""
+    names = {name.casefold(), (clean_beacon_destination_name(name) or name).casefold()}
+    found = {distance for label, distance in getattr(hud, 'markers', ()) if label.casefold() in names}
+    return found.pop() if len(found) == 1 else None
+
+
 def format_destination_readout(
     destination: Destination | None, hud: Any, *, known: bool = True, supercruise: bool = False, receding: bool = False,
 ) -> str:
@@ -154,6 +161,8 @@ def format_destination_readout(
             name = _text(getattr(hud, 'target_name', None))
     elif name and _text(getattr(hud, 'target_name', None)).casefold() == name.casefold():
         distance = hud.target_distance
+    if not distance and name:
+        distance = _marker_distance(hud, name)
     if not distance and destination is not None and destination.distance_ly is not None:
         distance = f'{destination.distance_ly:.2f}Ly'
 
