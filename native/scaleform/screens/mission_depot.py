@@ -94,13 +94,17 @@ def _depot_bars(graph: DiscoveryPacket, ancestors: tuple[tuple[dict, str | None]
     return bars
 
 
+def _free_space(space: float | None) -> str:
+    amount = _fmt_depot_int(space)
+    return f"{_pick('남은 화물칸', 'Available Cargo Space')} {amount}" if amount is not None else ''
+
+
 def depot_lines(focus: Focus) -> tuple[str, ...]:
     """The page for Left Alt and the arrows, while the focus is on its button."""
     lines = [', '.join(filter(None, bar)) for bar in _depot_bars(focus.graph, focus.ancestors, focus.cache)]
     nums, extras = _read_depot_nums_batch(focus.graph, focus.obj, ('_cargoSpace',), focus.cache, extra_specs=(('_pickUp', 'boolean'),))
-    space = _fmt_depot_int(nums['_cargoSpace'])
-    if extras['_pickUp'] is True and space is not None:
-        lines.append(f"{_pick('남은 화물칸', 'Available Cargo Space')} {space}")
+    if extras['_pickUp'] is True:
+        lines.append(_free_space(nums['_cargoSpace']))
     return tuple(filter(None, lines))
 
 
@@ -115,14 +119,14 @@ def _format_mission_depot_button(
 ) -> tuple[tuple[str, ...], str | None]:
     """The name of the button with the counts that belong to it.
 
-    A pick-up says the units that the page shows. The amount is chosen on the next step, so it is not said here.
+    A pick-up says the units that the page shows and the free cargo space. The amount is chosen on the next step, so it is not said here.
     """
     if mdb_obj is None:
         return texts, description
     nums, extras = _read_depot_nums_batch(
         graph,
         mdb_obj,
-        ('_itemsInCargo', '_maxDeliveryItems'),
+        ('_itemsInCargo', '_maxDeliveryItems', '_cargoSpace'),
         cache,
         extra_specs=(('_pickUp', 'boolean'),),
     )
@@ -140,7 +144,8 @@ def _format_mission_depot_button(
     if pick_up:
         # The other texts of the button are the placeholders of the next step, such as 'Items Delivering' and '23'.
         title = text_below(graph, parts_by_name(graph, mdb_node, ('baseButtonLabel',), depth=4).get('baseButtonLabel'))
-        out = tuple(filter(None, (title, *(units for _place, units, _limit in _depot_bars(graph, ancestors, cache)))))
+        units = (units for _place, units, _limit in _depot_bars(graph, ancestors, cache))
+        out = tuple(filter(None, (title, *units, _free_space(nums['_cargoSpace']))))
         return (out, _merge_desc(description, [base_desc]) if base_desc else description) if out else (texts, description)
 
     items_in_cargo = nums['_itemsInCargo']

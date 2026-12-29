@@ -125,13 +125,13 @@ class MissionDepotReadingTests(unittest.TestCase):
             graph, mdb, ancestors = self._pickup_page(left)
             with self.subTest(left=left), use_language('en'):
                 txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', ancestors, ('Items Delivering', 'Collect Items', '23'), None, None)
-                self.assertEqual(txts, ('Collect Items', f'Units in source depot {left}', 'Total units delivered 0/3'))
+                self.assertEqual(txts, ('Collect Items', f'Units in source depot {left}', 'Total units delivered 0/3', 'Available Cargo Space 2'))
 
     def test_pickup_button_never_takes_the_placeholder_of_the_next_step_as_its_name(self) -> None:
         graph, mdb, ancestors = self._pickup_page(name=None)
         with use_language('en'):
             txts, _ = _mission_context(graph, mdb, 'MissionDepotButton', ancestors, ('Items Delivering', '23', '7/', '27'), None, None)
-        self.assertEqual(txts, ('Units in source depot 0/3', 'Total units delivered 0/3'))
+        self.assertEqual(txts, ('Units in source depot 0/3', 'Total units delivered 0/3', 'Available Cargo Space 2'))
 
     def test_the_arrows_read_both_places_and_the_free_cargo_space(self) -> None:
         graph, mdb, ancestors = self._pickup_page()

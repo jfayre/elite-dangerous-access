@@ -191,7 +191,7 @@ In the list of the Mission Board, each mission says its name, destination, and r
 
 On the mission's page, `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the whole mission one line at a time. You hear the tasks, the threat level, the time left, the place, the cargo, and the reward. This works from every button on the page, including **Accept Mission**. Missions without a reward, such as "Conflict Training Area", have no details panel to move to, so these keys are the only way to read them.
 
-You load the goods of a delivery mission on the page **Mission Depot**. **Collect Items** says "Units in source depot 3/3" while all three units are still there, and "0/3" once you have loaded them. "Total units delivered" goes up when you hand them in at the destination. `Space` on the button leads to the amount, and the arrows on the button also read both places and your free cargo space.
+You load the goods of a delivery mission on the page **Mission Depot**. **Collect Items** says "Units in source depot 3/3" while all three units are still there, and "0/3" once you have loaded them. "Total units delivered" goes up when you hand them in at the destination, and "Available Cargo Space" is how many more tons fit in your ship. `Space` on the button leads to the amount, and the arrows on the button also read both places.
 
 ## Buying and selling goods
 
