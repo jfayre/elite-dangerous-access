@@ -19,59 +19,69 @@ def at(along, side=0.0, turned=0.0):
     """Somebody this far towards the gate and to the right, turned to the right by so many degrees."""
     turn = math.radians(turned)
     ahead = tuple(math.sin(turn) * a + math.cos(turn) * z for a, z in zip(ACROSS, (0.0, 0.0, 1.0)))
-    return FootPose(9, tuple(side * a + along * z for a, z in zip(ACROSS, (0.0, 0.0, 1.0))), UP, ahead)
+    high = max(0.0, min(2.0, (along - 48.0) * 0.8)) if along > 50 or side < -3 else 0.0  # the platform with the lifts, and its steps
+    return FootPose(9, tuple(side * a + along * z + high * u for a, z, u in zip(ACROSS, (0.0, 0.0, 1.0), UP)), UP, ahead)
 
 
 class WayTests(unittest.TestCase):
-    def test_the_gate_is_straight_ahead_at_the_start(self):
-        leg = legs(at(0), HANGAR, {})[GATE]
+    def along(self, leg):
+        """The points of a way as meters along the hangar and to the right."""
+        return [(round(p[2], 1), round(sum(a * b for a, b in zip(p, ACROSS)), 1)) for p in leg.points]
+
+    def test_from_the_ship_through_the_gate_and_up_the_steps_to_the_lift(self):
+        leg = legs(at(0), HANGAR, {LIFT: LEFT_LIFT.entity})[LIFT]
+        self.assertEqual(self.along(leg), [(31.5, 0.0), (47.0, -4.1), (51.4, -4.1), (61.0, -2.0)])
         self.assertAlmostEqual(leg.azimuth_deg, 0.0, 3)
-        self.assertAlmostEqual(leg.left_m, 29.5, 3)
-
-    def test_who_turns_right_has_the_gate_on_the_left(self):
-        self.assertAlmostEqual(legs(at(0, turned=40), HANGAR, {})[GATE].azimuth_deg, -40.0, 3)
-
-    def test_the_lift_is_reached_through_the_middle_of_the_gate(self):
-        leg = legs(at(10, side=10), HANGAR, {})[LIFT]
-        first, second = leg.points[:2]
-        self.assertTrue(20 < first[2] < 29.5 < second[2])
-        self.assertAlmostEqual(math.hypot(*first[:2]), 0.0, 3)
-        self.assertLess(leg.azimuth_deg, -20)
-        self.assertAlmostEqual(leg.left_m, math.hypot(10, 17.5) + 4 + math.dist((0, 0, 31.5), leg.points[2]), 3)
+        self.assertAlmostEqual(leg.left_m, 31.5 + math.hypot(15.5, 4.1) + 4.4 + math.hypot(9.6, 2.1), 0)
 
     def test_the_same_way_back(self):
-        leg = legs(at(55, side=-6, turned=180), HANGAR, {})[SHIP]
-        self.assertTrue(leg.points[0][2] > 29.5 > leg.points[1][2] > leg.points[2][2])
+        leg = legs(at(59, side=-2.5, turned=180), HANGAR, {})[SHIP]
+        self.assertEqual(self.along(leg), [(51.4, -4.1), (47.0, -4.1), (31.5, 0.0), (27.5, 0.0), (0.0, 0.0)])
 
-    def test_on_the_same_side_of_the_gate_the_way_is_straight(self):
-        self.assertEqual(len(legs(at(20, side=8), HANGAR, {})[SHIP].points), 1)
+    def test_who_stands_before_the_middle_of_the_platform_is_led_to_the_steps(self):
+        """The owner got stuck there on 28 December 2026."""
+        leg = legs(at(49.0, side=-1.5), HANGAR, {})[LIFT]
+        self.assertEqual(self.along(leg)[0], (47.0, -4.1))
+        self.assertLess(leg.azimuth_deg, -90)
+
+    def test_on_the_steps_it_leads_on_and_not_back(self):
+        for along in (47.5, 49.0, 49.4, 50.5):
+            self.assertLess(abs(legs(at(along, side=-4.4), HANGAR, {})[LIFT].azimuth_deg), 25, along)
+            self.assertLess(abs(legs(at(along, side=-4.4, turned=180), HANGAR, {})[SHIP].azimuth_deg), 25, along)
 
     def test_right_in_the_gate_it_leads_on_and_not_back(self):
         for along in (28.0, 29.4, 29.6, 31.0):
-            leg = legs(at(along), HANGAR, {})[LIFT]
-            self.assertLess(abs(leg.azimuth_deg), 20, along)
+            self.assertLess(abs(legs(at(along), HANGAR, {})[LIFT].azimuth_deg), 20, along)
+
+    def test_beside_the_gate_the_way_leads_in_front_of_it_first(self):
+        leg = legs(at(20, side=10), HANGAR, {})[LIFT]
+        self.assertEqual(self.along(leg)[:2], [(27.5, 0.0), (31.5, 0.0)])
+
+    def test_who_turns_right_has_the_way_on_the_left(self):
+        self.assertAlmostEqual(legs(at(0, turned=40), HANGAR, {})[LIFT].azimuth_deg, -40.0, 3)
+
+    def test_on_the_same_side_of_the_gate_the_way_is_straight(self):
+        self.assertEqual(len(legs(at(20, side=8), HANGAR, {})[SHIP].points), 1)
 
     def test_without_a_lobby_nobody_knows_which_way_the_gate_faces(self):
         self.assertEqual(len(legs(at(0), (BOARDING, GATE_AT, LEFT_LIFT), {})[LIFT].points), 1)
 
     def test_a_lift_stays_chosen_until_another_is_clearly_nearer(self):
-        before = {}
-        chosen = []
+        before, chosen = {}, []
         for side in (0.1, -0.1, 0.1, -0.1):
-            legs(at(50, side=side), HANGAR, before)
+            legs(at(58, side=side), HANGAR, before)
             chosen.append(before[LIFT])
         self.assertEqual(len(set(chosen)), 1)
-        legs(at(59, side=6), HANGAR, before)
-        self.assertEqual(before[LIFT], RIGHT_LIFT.entity)
-        legs(at(59, side=-6), HANGAR, before)
-        self.assertEqual(before[LIFT], LEFT_LIFT.entity)
+        for side, lift in ((6, RIGHT_LIFT), (-6, LEFT_LIFT)):
+            legs(at(59, side=side), HANGAR, before)
+            self.assertEqual(before[LIFT], lift.entity)
 
     def test_height_does_not_count(self):
-        high = Thing(GATE, 2, tuple(p + 3 * u for p, u in zip(GATE_AT.place, UP)))
-        self.assertAlmostEqual(legs(at(0), (high,), {})[GATE].left_m, 29.5, 3)
+        high = Thing(LIFT, 4, tuple(p + 3 * u for p, u in zip((0.0, 0.0, 29.5), UP)))
+        self.assertAlmostEqual(legs(at(0), (high,), {})[LIFT].left_m, 29.5, 3)
 
-    def test_the_lobby_is_not_offered(self):
-        self.assertEqual(set(legs(at(0), HANGAR, {})), {SHIP, GATE, LIFT})
+    def test_the_gate_and_the_lobby_are_only_passed(self):
+        self.assertEqual(set(legs(at(0), HANGAR, {})), {SHIP, LIFT})
 
 
 class DistanceTests(unittest.TestCase):

@@ -10,14 +10,14 @@ import threading
 import time
 from typing import Any
 
-from ..foot.walk import SHIP, DistanceCalls, FootPose, Leg, legs
+from ..foot.walk import LIFT, SHIP, DistanceCalls, FootPose, Leg, legs
 from ..i18n import pick, t
 from ..srv.steer_sound import DriveCue
 from ..ui import UIProvider
 from .object_tracking import FOOT, FRESH_S
 
 READ_EVERY_S = 0.1  # our own choice. A mouse turns quicker than an SRV
-REACHED_M = 2.0  # agreed with the owner
+REACHED_M = {SHIP: 2.0, LIFT: 2.5}  # our own choice for the lift: the owner stood at its door, 2.2 meters from its middle
 LEFT_AGAIN_M, BOARDING_M = 4.0, 15.0  # our own choices. This near to the ship, a prompt is the one to board
 STANDING_MS = 0.4  # our own choice. Walking is about 4 meters a second
 HERE_M = 0.5  # our own choice: nearer than this a direction says nothing
@@ -130,7 +130,7 @@ class OnFootMixin:
                     self._foot_arrived = False
                     self._point_foot_beacon()
                 return
-            if leg.left_m <= REACHED_M or can_board:
+            if leg.left_m <= REACHED_M[leg.kind] or can_board:
                 self._foot_arrived = True
                 self._point_foot_beacon()
                 line = t('{name} 도착', 'Reached {name}', name=tracked.name), 'foot:reached'
