@@ -24,6 +24,7 @@ from native.radar_bridge import (
     RadarSnapshot,
     read_radar_snapshot,
 )
+from native.foot_reader import FootReader
 from native.landing_reader import LandingReader
 from native.srv_reader import SrvReader
 from native.status_bridge import LiveStatusSnapshot, NativeStatusBridge
@@ -66,7 +67,7 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         self._latest: ShipStateSnapshot | None = None
         self._zero_frame_drops: int = 0
         self._etds_subsystems: dict[str, int] = {}
-        self.srv, self.landing = SrvReader(), LandingReader()
+        self.srv, self.landing, self.foot = SrvReader(), LandingReader(), FootReader()
 
     def invalidate(self) -> None:
         self.status_bridge.invalidate()
@@ -86,6 +87,7 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         self._etds_subsystems.clear()
         self.srv.invalidate()
         self.landing.invalidate()
+        self.foot.invalidate()
 
     def _ensure_identity(self, session, game: dict[str, Any] | None) -> tuple[bool, str | None, int | None]:
         """Validate build_id/module_base and auto-invalidate all caches on process/build change."""
@@ -284,8 +286,10 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         return snap
 
     def read_ground(self, source: str, session, game: dict[str, Any]) -> tuple[Any, tuple]:
-        """Where the SRV or the ship is and some grids of the ground that are new since the last call."""
+        """Where the SRV, the ship or the player on foot is, and some grids of the ground that are new since the last call. There are none on foot."""
         ok, build_id, _mb = self._ensure_identity(session, game)
+        if source == 'foot':
+            return (self.foot.read(session, build_id) if ok else None), ()
         if source == 'ship':
             reading = self.landing.read(session, build_id, self._player_ship_entity) if ok else None
             return reading, self.landing.next_grids(session, build_id, reading.pose if reading is not None else None)
@@ -293,7 +297,8 @@ class ShipStateHub(ShipTelemetryReaderMixin, CockpitTelemetryMixin):
         return pose, self.srv.next_grids(session, build_id, pose)
 
     def read_ground_again(self, source: str) -> None:
-        (self.landing if source == 'ship' else self.srv).read_again()
+        if source != 'foot':
+            (self.landing if source == 'ship' else self.srv).read_again()
 
     def read_ship_computer(
         self,
