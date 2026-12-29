@@ -371,8 +371,8 @@ class AssistsMixin:
             return
         if (
             not self._is_in_game_cockpit()
-            or self._read_valid_state('context.vehicle') not in DRIVES_OR_FLIES
-            or self._read_valid_state('vehicle.docked') is not False
+            or not (self._read_valid_state('context.vehicle') == 'on_foot' or (  # the player in a hangar is docked too
+                self._read_valid_state('context.vehicle') in DRIVES_OR_FLIES and self._read_valid_state('vehicle.docked') is False))
         ):
             return
         self._beacon_default_done = True

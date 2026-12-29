@@ -1,14 +1,16 @@
 """Speaks the prompt in the middle of the cockpit display in the game's own words (agreed with the owner, 2026-12-25).
 
 The game shows there what the drive, the docking computer or Supercruise Assist is doing or waiting for, such as "Throttle up to
-engage" or "Waiting in queue". Any prompt is spoken, also one nobody has seen yet, unless another part of the mod already says it.
+engage" or "Waiting in queue". On foot it shows what a key does here, such as "Press [E] to Board Ship". Any prompt is spoken, also one nobody has seen yet, unless another part of the mod already says it.
 """
 from __future__ import annotations
 
+import re
 import time
+from typing import Any
 
 from ..destination import supercruise_assist_state
-from ..ship_computer_monitor import clean_ship_computer_text
+from ..ship_computer_monitor import clean_objective_text, clean_ship_computer_text
 
 # These times are our own choices.
 SETTLE_S = 1.0  # a prompt that is gone sooner is not worth saying
@@ -25,6 +27,12 @@ SAID_ELSEWHERE = (
 )
 
 
+def foot_prompt(found: Any) -> str | None:
+    """The prompt on foot with its key, but without the brackets around that."""
+    text = clean_objective_text(getattr(found, 'foot_prompt', None))
+    return re.sub(r'\[([^\[\]]+)\]', r'\1', text) if text else None
+
+
 class DrivePromptMixin:
     """Belongs to the worker. Only its own thread calls this."""
 
@@ -37,7 +45,7 @@ class DrivePromptMixin:
         if found is None:  # behind another window nothing is read, so nobody knows whether the prompt is still there
             self._prompt_next = None
             return
-        prompt = clean_ship_computer_text(getattr(found, 'drive_prompt', None))
+        prompt = clean_ship_computer_text(getattr(found, 'drive_prompt', None)) or foot_prompt(found)
         said = getattr(self, '_prompt_said', None)
         if prompt is not None and prompt == said:
             self._prompt_next = self._prompt_gone = None

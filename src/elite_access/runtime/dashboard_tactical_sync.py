@@ -11,6 +11,11 @@ from ..ui import UIProvider
 from .constants import DRIVES_OR_FLIES
 
 
+def beacon_context(vehicle: str | None, *, docked: bool, in_front: bool, in_game: bool) -> dict[str, bool]:
+    """What the beacon has to know about the pilot. The game calls a player who walks through a hangar docked, and the beacon leads there too."""
+    return {'docked': docked and vehicle != 'on_foot', 'foreground': bool(in_front and in_game)}
+
+
 class DashboardTacticalSyncMixin:
     """Mixin synchronizing escape-align, orbital/horizon, boost-guard, docking, collision, and radar monitors."""
 
@@ -278,7 +283,7 @@ class DashboardTacticalSyncMixin:
         if callable(sync_fss):
             sync_fss(gui_focus=gui_focus, in_game=in_game_now, dash_open=dash_open, foreground=beacons_fg)
 
-        for name in ('_sync_srv_monitoring', '_sync_landing_monitoring'):
+        for name in ('_sync_srv_monitoring', '_sync_landing_monitoring', '_sync_foot_monitoring'):
             sync = getattr(self, name, None)
             if callable(sync):
                 sync(vehicle_ctx=vehicle_ctx if in_game_now else None, open_screen=gui_focus not in (None, 0) or dash_open)
@@ -556,10 +561,9 @@ class DashboardTacticalSyncMixin:
         ):
             if self.spatial_beacon is not None:
                 self.spatial_beacon.update_context(
-                    docked=docked_now,
                     gui_focus=gui_focus,
                     dashboard_open=dash_open,
-                    foreground=beacons_fg,
+                    **beacon_context(vehicle_ctx, docked=docked_now, in_front=is_fg, in_game=in_game_now),
                 )
                 self.state['spatial_beacon'] = self.spatial_beacon.status()
             if getattr(self, 'combat_audio', None) is not None:

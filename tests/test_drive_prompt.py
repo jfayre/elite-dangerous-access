@@ -10,10 +10,11 @@ from elite_access.runtime.drive_prompt import DrivePromptMixin
 class _Ship(DrivePromptMixin):
     def __init__(self):
         self.now, self.spoken, self.shown, self.readable, self.waiting = 100.0, [], None, True, False
+        self.on_foot = None
         self.engine = SimpleNamespace(make_message=lambda text, *_a, **_k: text)
         self.controller = SimpleNamespace(verbosity='normal')
         self.provider = SimpleNamespace(latest_ship_computer_snapshot=lambda max_age_s: (
-            SimpleNamespace(drive_prompt=self.shown) if self.readable else None))
+            SimpleNamespace(drive_prompt=self.shown, foot_prompt=self.on_foot) if self.readable else None))
 
     def _is_in_game_cockpit(self):
         return True
@@ -52,6 +53,15 @@ class DrivePromptTests(unittest.TestCase):
         self.assertEqual(ship.see('Waiting in queue', 5), [])
         ship.see(None, 5)
         self.assertEqual(ship.see('Waiting in queue', 5), ['Waiting in queue'])
+
+    def test_on_foot_the_key_is_said_without_brackets(self):
+        ship = _Ship()
+        ship.on_foot = 'Sidewinder, Press [E] to Board Ship'
+        self.assertEqual(ship.see(None, 10), ['Sidewinder, Press E to Board Ship'])
+        ship.on_foot = None
+        self.assertEqual(ship.see(None, 5), [])
+        ship.on_foot = 'Sidewinder, Press [E] to Board Ship'
+        self.assertEqual(ship.see(None, 5), ['Sidewinder, Press E to Board Ship'])
 
     def test_what_the_mod_already_says_is_left_out(self):
         ship = _Ship()

@@ -437,19 +437,6 @@ class DashboardHelpersMixin:
             return pick(pair[0], pair[1])
         return pick('안전 보호 구간', 'safety guard zone')
 
-    def _check_odyssey_on_foot_warning(self, vehicle_ctx: str) -> None:
-        """Speak an immediate one-shot warning whenever the player is on foot in Odyssey."""
-        if vehicle_ctx == 'on_foot':
-            if not self._on_foot_warning_spoken:
-                self._on_foot_warning_spoken = True
-                self.record('system', 'odyssey_on_foot_detected', {'vehicle_context': vehicle_ctx})
-                self.notice(pick(
-                    '현재 Odyssey 도보 상태입니다. 우주선 플레이를 원하시면 게임을 종료하고 Frontier 런처 VERSIONS에서 Elite Dangerous: Horizons를 선택해 실행하세요.',
-                    'You are currently on foot in Odyssey. For ship gameplay, exit the game and select Elite Dangerous: Horizons in the Frontier launcher VERSIONS menu.',
-                ))
-        elif vehicle_ctx in ('ship', 'srv', 'fighter'):
-            self._on_foot_warning_spoken = False
-
     def _build_dashboard_sync_key(
         self,
         *,

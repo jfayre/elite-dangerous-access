@@ -1123,7 +1123,6 @@ class CombatTacticalAndDynamicKeyTests(unittest.TestCase):
             def _build_dashboard_sync_key(self, **_kw): return ('k',)
             def _read_valid_state(self, _sid): return False
             def _resolve_toggle_binding(self, _ctx): return (0xBF, False)
-            def _check_odyssey_on_foot_warning(self, _ctx): pass
             def _refresh_flight_flags_cache(self): return {}
             def _radar_combat_flags(self): return (False, False, False, False)
             def _is_game_foreground(self): return True

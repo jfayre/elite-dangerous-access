@@ -56,6 +56,7 @@ from .poll_loop import PollLoopMixin
 from .radar_compass import RadarCompassMixin
 from .session_bootstrap import SessionBootstrapMixin
 from .object_tracking import ObjectTrackingMixin
+from .on_foot import OnFootMixin
 from .speech_delivery import SpeechDeliveryMixin
 from .srv_drive import SrvDriveMixin
 
@@ -81,6 +82,7 @@ class ProductWorker(
     AssistLineMixin,
     DrivePromptMixin,
     FssSyncMixin,
+    OnFootMixin,
     ObjectTrackingMixin,
     GalaxyWalkMixin,
     SrvDriveMixin,
@@ -317,7 +319,6 @@ class ProductWorker(
         self._last_dashboard_sync_key = None
         self._toggle_binding_cache: dict = {}
         self._launcher_horizons_checked: set[tuple[int, ...]] = set()
-        self._on_foot_warning_spoken: bool = False
         self._owner_thread_id = threading.get_ident()
         self._owner_live_lock = threading.Lock()
         self._owner_live_snapshot = None
