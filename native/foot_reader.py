@@ -26,12 +26,12 @@ from native.landing_reader import KNOWN_LANDING_PLACES_BY_BUILD
 from native.sensor_transforms import _finite_vec3, _read_batch_chunked
 from native.settlement import KNOWN_SETTLEMENT_PLACES_BY_BUILD, symbols_of
 
-_LANDING, _TOWN = KNOWN_LANDING_PLACES_BY_BUILD[BUILD], KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD]
 KNOWN_FOOT_PLACES_BY_BUILD: dict[str, dict[str, Any]] = {
     BUILD: {
         'own': (0x6021350, 0x160), 'eyes': (0x60349C0, 0x9A0), 'side': 0x200, 'lifts': (0x603EDA0, 0x150),
-        'axes': _LANDING['axes'], 'roof': _LANDING['roof'], 'feet': _LANDING['ship'],
-        'places': _TOWN['places'], 'place_at': _TOWN['place_at'], 'symbols': _TOWN['symbols'],
+        # The tool for game updates only follows tables that are named here with the version.
+        **{new: KNOWN_LANDING_PLACES_BY_BUILD[BUILD][old] for new, old in (('axes', 'axes'), ('roof', 'roof'), ('feet', 'ship'))},
+        **{key: KNOWN_SETTLEMENT_PLACES_BY_BUILD[BUILD][key] for key in ('places', 'place_at', 'symbols')},
     },
 }
 # These are our own choices.

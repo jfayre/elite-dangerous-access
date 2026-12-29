@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from unittest import mock
 
 from native.landing_reader import BUILD, KNOWN_LANDING_PLACES_BY_BUILD, LandingReader
 from native.ship_state import ShipStateHub
@@ -111,6 +112,15 @@ class LandingReaderTests(unittest.TestCase):
         found = reader.read(memory, BUILD, SHIP).rocks
         self.assertEqual(sorted((r.middle, r.radius) for r in found), [((4.0, 6.0, 5.0), 4.0), ((21.0, 1.0, 1.0), 1.0)])
         self.assertIsNone(reader.read(memory, BUILD, SHIP).rocks)  # not with every reading
+
+    def test_the_buildings_come_from_the_version_that_runs(self):
+        asked = []
+        with (mock.patch.dict(KNOWN_LANDING_PLACES_BY_BUILD, {'a later one': RECIPE}),
+              mock.patch('native.landing_reader.read_part_entities', side_effect=lambda _session, build: asked.append(build))):
+            memory = ShipMemory()
+            memory.solids(SHIP)
+            self.assertIsNotNone(self.read(memory, build='a later one'))
+        self.assertEqual(asked, ['a later one'])
 
     def test_the_hub_reads_the_ship_with_its_grids(self):
         memory, hub = ShipMemory(), ShipStateHub()

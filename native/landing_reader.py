@@ -55,14 +55,14 @@ class LandingReader(GridReader):
         now = time.monotonic()
         if reading is not None and now - self._rocks_at >= ROCKS_EVERY_S:
             self._rocks_at = now
-            reading = replace(reading, rocks=self._rocks(session, known, reading.pose.entity))
+            reading = replace(reading, rocks=self._rocks(session, build_id, known, reading.pose.entity))
         return reading
 
     @staticmethod
-    def _rocks(session: Any, known: dict[str, Any], own: int) -> tuple[Rock, ...] | None:
+    def _rocks(session: Any, build_id: str | None, known: dict[str, Any], own: int) -> tuple[Rock, ...] | None:
         """All solid things but the ship itself and the ground, with the buildings of a settlement. None when not all could be read."""
         solids = read_solids(session, known, {own})
-        buildings = read_part_entities(session, BUILD) if solids is not None else None
+        buildings = read_part_entities(session, build_id) if solids is not None else None
         if buildings is None:
             return None
         found = {(s.low, s.high, s.axes) for s in without_ground(solids, own, LARGEST_THING_M, buildings) if all(b >= a for a, b in zip(s.low, s.high))}
