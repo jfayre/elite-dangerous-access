@@ -86,12 +86,11 @@ class OnFootTests(unittest.TestCase):
 
     def test_the_ship_is_first_also_when_it_is_far_away(self):
         self.player.stand(28)
-        self.assertEqual([self.player.press('object_next') for _ in range(3)],
-                         ['Your ship, 28 m, behind, 1 of 3', 'Hangar gate, 2 m, ahead, 2 of 3', 'Lift, 33 m, ahead, 3 of 3'])
+        self.assertEqual([self.player.press('object_next') for _ in range(2)], ['Your ship, 28 m, behind, 1 of 2', 'Lift, 34 m, ahead, 2 of 2'])
 
     def test_right_at_the_ship_there_is_no_direction(self):
         self.player.stand(0)
-        self.assertEqual(self.player.press('object_next'), 'Your ship, 0 m, 1 of 3')
+        self.assertEqual(self.player.press('object_next'), 'Your ship, 0 m, 1 of 2')
 
     def test_home_puts_the_beacon_on_it(self):
         self.player.stand(0, turned=30)
@@ -108,10 +107,11 @@ class OnFootTests(unittest.TestCase):
     def test_the_distance_on_the_way_and_the_arrival(self):
         self.player.stand(0)
         self.pick('Lift')
-        said = [line for i in range(153) for line in self.player.stand(0.4 * i)]
+        said = [line for i in range(118) for line in self.player.stand(0.4 * i)]
+        said += [line for i in range(32) for line in self.player.stand(47 + 0.4 * i, side=-4.1 + 0.065 * i)]
         self.assertEqual(said, ['50 meters', '40 meters', '30 meters', '20 meters', '10 meters', '5 meters', 'Reached lift'])
         self.assertIsNone(self.player.cue)
-        self.player.stand(54)
+        self.player.stand(56, side=-3)
         self.assertIsNotNone(self.player.cue)
 
     def test_the_ship_is_reached_when_the_game_offers_to_board(self):

@@ -413,11 +413,11 @@ With Odyssey you can leave the ship at a station and walk to the lifts and back.
 
 You turn with the mouse and walk with `W`, `A`, `S` and `D`. These keys of the mod work on foot:
 
-1. `Page Down` and `Page Up`: Go through "Your ship", "Hangar gate" and "Lift". Your ship always comes first.
+1. `Page Down` and `Page Up`: Go to "Your ship" and "Lift". Your ship always comes first.
 2. `Home`: Put the beacon on it. Press it again on the same thing to stop.
 3. `End`: How far you still have to walk, and roughly where to.
 
-The beacon sounds as it does in an SRV. The ticks come from the side to turn to, and a soft choir plays when you face the right way. Looking up or down changes nothing. The way leads through the middle of the hangar gate. You hear the distance at 50, 40, 30, 20, 10 and 5 meters, and then "Reached lift". At your ship, "Reached your ship" comes when the game offers to board. Press `E`, and choose **Board** on the screen that opens.
+The beacon sounds as it does in an SRV. The ticks come from the side to turn to, and a soft choir plays when you face the right way. Looking up or down changes nothing. The way leads through the wide gate of the hangar into the lobby. The lifts stand there on a platform, and the way goes up its steps. You hear the distance at 50, 40, 30, 20, 10 and 5 meters, and then "Reached lift". At your ship, "Reached your ship" comes when the game offers to board. Press `E`, and choose **Board** on the screen that opens.
 
 The mod does not know the walls and the things that stand in a hangar. If the distance stops going down while you walk, step to the side and go on. In the concourse, which is where the lifts go, the mod does not know the way yet.
 
