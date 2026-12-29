@@ -22,7 +22,9 @@ SLAB_SHARE, SLAB_LEAST_M, SLAB_MOST_M = 0.01, 50_000.0, 1_000_000.0  # how far t
 OUTSIDE, INSIDE = 1.05, 0.97   # the edges, a little wider than they are
 GOAL_SLAB_M = 25_000.0         # the same for the last part of the way to a destination in the ring
 INSIDE_M = 15_000.0            # a ship this close to the middle is inside the ring already
-SLANT_DEG, SLANT_LEADING_DEG = 2.0, 3.5  # least slant towards a destination in the ring, and the one that ends the guidance
+# Least slant towards a destination in the ring, and the one that ends the guidance. On 2026-12-28 Supercruise Assist came in to
+# Aldrich Station at 1.3 to 1.0 degrees and arrived. With 0.8 more simulated ships were lost than with 2.0, with 1.0 none.
+SLANT_DEG, SLANT_LEADING_DEG = 1.0, 2.0
 LEADING = 1.25                 # all distances are this much larger until the way is called clear
 LEAVE_DEG = 30.0               # how steeply to leave the planet when the ship is too close to it
 DISTANCE_DOUBT = 0.01          # the compass is off by some tenths of a degree (measured 2026-12-26), so the end of the way is not certain

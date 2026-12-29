@@ -379,10 +379,16 @@ class PlanetGuidanceRuntimeTests(unittest.TestCase):
                 with self.subTest(station=station, late=late):
                     self.assertEqual(self._to_aldrich(station=station, late=late).said, [])
 
+    def test_the_flat_way_that_supercruise_assist_flew_stays_silent(self):
+        """On the second approach of 2026-12-28 the assist came in at 1.3 to 1.0 degrees and arrived."""
+        for station in (True, False):
+            with self.subTest(station=station):
+                self.assertEqual(self._to_aldrich(station=station, slant=1.15).said, [])
+
     def test_too_flat_a_way_to_a_station_in_a_ring_is_said(self):
         for station in (True, False):
             with self.subTest(station=station):
-                self.assertIn('Otegine AB 2 A Ring is in the way, beacon guiding you around it', self._to_aldrich(station=station, slant=1.0).said)
+                self.assertIn('Otegine AB 2 A Ring is in the way, beacon guiding you around it', self._to_aldrich(station=station, slant=0.6).said)
 
     def test_a_planet_that_hides_a_station_with_a_known_place_is_led_around(self):
         rt, _calls = self._near_otegine(near='nothing')
@@ -519,10 +525,17 @@ class PlanetGuidanceRuntimeTests(unittest.TestCase):
         self._moments(rt, 6, clock)
         rt.said.clear()
         rt._latest_ship_state_snapshot = lambda: None
+        noted = []
+        rt.record = lambda source, kind, payload, **_more: noted.append((kind, payload))
         self._moments(rt, 14, clock)  # the guide bridges the first seconds with its last reading, then the beacon is quiet
         self.assertTrue(rt._beacon_blind)
+        self._moments(rt, 6, clock)
+        self.assertEqual(rt.said, ['No scanner reading, beacon paused'])
+        (kind, why), = noted  # the log says which reading was missing
+        self.assertEqual((kind, why['planet_facts'], why['compass'], why['distance']), ('beacon_paused', False, 'compass', True))
+        self.assertLess(why['picture_age_s'], 1.0)
         self.assertFalse(any('detour' in s or 'around' in s for s in rt.said), rt.said)
-        self._moments(rt, 20, clock)
+        self._moments(rt, 14, clock)
         self.assertFalse(rt._beacon_blind)
 
     def test_a_star_on_the_scanner_stays_a_star_while_a_planet_is_the_nearest_body(self):

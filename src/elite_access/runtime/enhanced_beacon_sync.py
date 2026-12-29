@@ -740,7 +740,21 @@ class EnhancedBeaconSyncMixin:
         quiet = replace(compass, active=False, source='no_scanner') if is_dataclass(compass) else None
         return GuidedBeaconSolution(guided_snapshot=quiet)
 
-    def _note_blind_beacon(self, blind: bool, audible: bool, now: float) -> None:
+    def _what_is_missing(self, facts: Any, compass: Any, now: float) -> dict[str, Any]:
+        """For the session log. On 2026-12-28 the beacon paused although the game's scanner was on, and nothing told why."""
+        picture = getattr(self, '_last_scanner_picture', None)
+        bodies = self._bodies_seen(getattr(picture[0], 'surroundings', None)) if picture is not None else ()
+        guide, body = getattr(self, 'planet_guide', None), self._near_body()
+        hud = getattr(getattr(self, 'provider', None), 'latest_hud_snapshot', None)
+        hud = (hud(max_age_s=2.5, topic='summary') or hud(max_age_s=2.5, topic='distance')) if callable(hud) else None
+        return {
+            'picture_age_s': round(now - picture[1], 1) if picture is not None else None,
+            'bodies': [b.number for b in bodies], 'body': getattr(guide, 'body', None), 'stage': getattr(self, '_planet_stage', None),
+            'planet_facts': facts is not None, 'distance': bool(getattr(hud, 'cruise_distance', None)), 'near_body': body is not None,
+            'compass': getattr(compass, 'source', 'compass') if getattr(compass, 'active', False) else None,
+        }
+
+    def _note_blind_beacon(self, blind: bool, audible: bool, now: float, facts: Any = None, compass: Any = None) -> None:
         """Say once why the beacon went quiet."""
         if not blind:
             self._beacon_blind_since, self._beacon_blind_said = None, False
@@ -752,6 +766,7 @@ class EnhancedBeaconSyncMixin:
             speech = getattr(self, '_enhanced_speech_queue', None)
             if now - self._beacon_blind_since >= SAY_BLIND_S and speech is not None:
                 self._beacon_blind_said = True
+                self._blind_note = self._what_is_missing(facts, compass, now)
                 speech.put((pick('스캐너 정보 없음, 비콘 멈춤', 'No scanner reading, beacon paused'), 70, 'beacon:no_scanner'))
 
     def _evaluate_enhanced_beacon(
@@ -1049,7 +1064,8 @@ class EnhancedBeaconSyncMixin:
                     ca.update_context(suspended=(post_jump_active or interdicted_now or star_blocks or sca_now))
                     ca.update_compass(effective_cmp)
 
-            self._note_blind_beacon(blind, cockpit_clear and beacon_live and not by_computer and enqueue_speech, now_m)
+            self._note_blind_beacon(blind, cockpit_clear and beacon_live and not by_computer and enqueue_speech, now_m,
+                                    ctx.get('planet'), raw_cmp)
 
             # 4. Real-time turning countdown + detour/path-clear transitions (delivered on main thread)
             cd_path_clear = False if preserve_escape_vec else solution.path_just_cleared
@@ -1092,6 +1108,9 @@ class EnhancedBeaconSyncMixin:
         q = getattr(self, '_enhanced_speech_queue', None)
         if engine is None or q is None or q.empty():
             return
+        note, self._blind_note = getattr(self, '_blind_note', None), None
+        if note is not None:
+            self.record('system', 'beacon_paused', note)
         sb = getattr(self, 'spatial_beacon', None)
         dash_gate = getattr(self, 'dashboard_gate', None)
         gui_val = self._read_valid_state('navigation.gui_focus')
