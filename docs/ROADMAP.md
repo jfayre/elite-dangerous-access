@@ -40,9 +40,9 @@ Everything below is available now in the Live ship game (**Elite Dangerous: Hori
 
 ## 3. Currently In Development
 
-1. **On foot in Odyssey:**
-   - The way between the ship and the lifts of a hangar, and the game's prompts, are included.
-   - Next are the concourse with its shops and people, then planets, then settlements.
+1. **Odyssey On-Foot Gameplay (Separate Active Branch):**
+   - Being built separately and not yet included in the main release.
+   - Planned features: walking around station hangars and concourses with 3D spatial guidance, obstacle and path cues, elevator/terminal/NPC markers, suit status and vitals, and smooth switching between your ship and on-foot play.
 2. **Expanded Space Combat & Subsystem Targeting:**
    - Refining manual audio combat for larger multi-ship live-galaxy fights, adding a clear speech/audio flow for targeting subsystems (power plant, drives, FSD), and sharpening shield-cell, heatsink, and chaff alerts.
 3. **Full Manual Docking (Exterior Mail-Slot Entry):**

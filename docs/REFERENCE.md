@@ -24,14 +24,13 @@ This page describes every key and feature of the mod in full. If you are new to 
 18. [Around a planet](#around-a-planet)
 19. [Landing on open ground](#landing-on-open-ground)
 20. [Driving an SRV](#driving-an-srv)
-21. [On foot in a hangar](#on-foot-in-a-hangar)
-22. [Docking](#docking)
-23. [Obstacles](#obstacles)
-24. [Interdictions](#interdictions)
-25. [Fire groups](#fire-groups)
-26. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-27. [Combat](#combat)
-28. [Full Spectrum Scanner](#full-spectrum-scanner)
+21. [Docking](#docking)
+22. [Obstacles](#obstacles)
+23. [Interdictions](#interdictions)
+24. [Fire groups](#fire-groups)
+25. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+26. [Combat](#combat)
+27. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -406,20 +405,6 @@ Distance and direction are only spoken when you press a key.
 - `Left Alt + S`: Speed and throttle.
 - `Left Alt + C`: The beacon on or off.
 - `Left Alt + Q`: The beacon on your target or on your destination.
-
-## On foot in a hangar
-
-With Odyssey you can leave the ship at a station and walk to the lifts and back. This is the first part of the support for walking. It covers the hangar only and works on game version 4.5.0.2. In the station menu, choose **Disembark**. The mod says "On foot" and then what the game offers you, such as "Sidewinder, Press E to Board Ship".
-
-You turn with the mouse and walk with `W`, `A`, `S` and `D`. These keys of the mod work on foot:
-
-1. `Page Down` and `Page Up`: Go to "Your ship" and "Lift". Your ship always comes first.
-2. `Home`: Put the beacon on it. Press it again on the same thing to stop.
-3. `End`: How far you still have to walk, and roughly where to.
-
-The beacon sounds as it does in an SRV. The ticks come from the side to turn to, and a soft choir plays when you face the right way. When you look more than 20 degrees down, you hear the two quick rising notes that mean "up" in the ship, and when you look too far up, the lower ping. Push the mouse away from you to look up. Once you look roughly straight ahead, the ticks for the side or the choir come back. The way leads through the wide gate of the hangar into the lobby. The lifts stand there on a platform, and the way goes up its steps. You hear the distance at 50, 40, 30, 20, 10 and 5 meters, and then "Reached lift". If the button of the lift is not in reach of your look yet, the beacon then sounds as in the ship and leads your look to it, up and down included, until its chime plays. When the game offers the button, you hear "Express Lift, Interact, E". At your ship, "Reached your ship" comes when the game offers to board. Press `E`, and choose **Board** on the screen that opens.
-
-The mod does not know the walls and the things that stand in a hangar. If the distance stops going down while you walk, step to the side and go on. In the concourse, which is where the lifts go, the mod does not know the way yet.
 
 ## Docking
 
