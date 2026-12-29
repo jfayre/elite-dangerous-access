@@ -80,6 +80,11 @@ def ship_shop(focus: Focus, reading: Reading) -> None:
         row = _read_dynamic_object_strings(focus.graph, focus.obj, '_data', ('shipAvailable',), focus.cache, scalars=True)
         if row.get('shipAvailable') is False:
             reading.texts = (*reading.texts, _pick('구매 불가', 'unavailable'))
+    elif focus.name in ('toggleButton', 'exitOptionsButton'):
+        reading.description = None  # the costs belong to the purchase button, and the arrows still read them here
+        if focus.short_cls == 'SwitchButton' and reading.texts:
+            # Its name is the choice that is set and changes with it, unlike the switch in Outfitting, which is on or off.
+            reading.texts = (*reading.texts, _pick('스위치', 'switch'))
 
 
 def _lines(focus: Focus, reading: Reading) -> tuple[str, ...]:

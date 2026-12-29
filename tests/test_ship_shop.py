@@ -81,6 +81,17 @@ class ShipShopTests(unittest.TestCase):
         self.assertEqual(shop.lines(('Back',), 'Button'), ('Nothing more to read here',))
         self.assertEqual(shop.lines(('Purchase ship',), 'Button', 'Total: 44,800 Cr'), ('Total: 44,800 Cr',))
 
+    def test_the_costs_of_a_purchase_are_said_on_the_purchase_button_only(self):
+        # The name of the switch is the choice that is set, so 'off' behind 'Store current ship' would say the opposite.
+        costs = 'Cobra Mk III, Total: 342,939 Cr'
+        for name, cls, text, spoken, description in (
+                ('toggleButton', 'elite.components::SwitchButton', 'Exchange current ship', ('Exchange current ship', 'switch'), None),
+                ('exitOptionsButton', 'core.components::Button', 'Back', ('Back',), None),
+                ('button', 'core.components::Button', 'Exchange ship Cost: 342,939 Cr', ('Exchange ship Cost: 342,939 Cr',), costs)):
+            with self.subTest(name):
+                reading = read(ship_shop, _Shipyard(), {'name': name}, cls, (), (text,), description=costs)
+                self.assertEqual((reading.texts, reading.description, reading.lines), (spoken, description, (costs,)))
+
 
 if __name__ == '__main__':
     unittest.main()

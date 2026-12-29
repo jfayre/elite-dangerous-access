@@ -146,6 +146,8 @@ In the Codex, the first page of **Commander** has the ranks again and an overvie
 
 In the Shipyard they read what the screen shows about the ship you are on. You hear the size of landing pad it needs, its stats and its description, one line at a time. "More than your ship" compares a value with the ship you fly now. You do not have to open the details page of the game for this. A ship that you can't buy at this station has "unavailable" after its price, and the first line says why, such as "The vendor does not currently stock this ship."
 
+When you buy a ship, a switch decides what happens to the ship you fly now. Its name is the choice that is set, "Store current ship" or "Exchange current ship", and `Space` changes it. If you exchange the ship, it is traded in and lowers the price. The purchase button says the costs.
+
 In the Codex, **Commander** and then **Stats** has 14 groups, such as **Balance** and **Combat**. The same keys read the numbers of the group you are on. **Session Log** is a list of what you did. `Space` opens an entry, and the mod says "open" on it. The same keys then read its details, which are also one step to the right. They stay on that entry until you open another one.
 
 The **Knowledge Base** and the **Pilot's Handbook** are lists of topics, and each topic opens a list of articles. On a topic the same keys say what it is about, and on an article they read its text one sentence at a time. `Right Arrow` goes to the text and reads all of it in one go. One step further is **Play**, which starts the game's own audio for the article.
