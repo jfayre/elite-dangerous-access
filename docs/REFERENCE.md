@@ -24,13 +24,14 @@ This page describes every key and feature of the mod in full. If you are new to 
 18. [Around a planet](#around-a-planet)
 19. [Landing on open ground](#landing-on-open-ground)
 20. [Driving an SRV](#driving-an-srv)
-21. [Docking](#docking)
-22. [Obstacles](#obstacles)
-23. [Interdictions](#interdictions)
-24. [Fire groups](#fire-groups)
-25. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-26. [Combat](#combat)
-27. [Full Spectrum Scanner](#full-spectrum-scanner)
+21. [On foot in a hangar](#on-foot-in-a-hangar)
+22. [Docking](#docking)
+23. [Obstacles](#obstacles)
+24. [Interdictions](#interdictions)
+25. [Fire groups](#fire-groups)
+26. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+27. [Combat](#combat)
+28. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
