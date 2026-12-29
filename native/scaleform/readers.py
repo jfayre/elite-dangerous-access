@@ -18,6 +18,7 @@ from native.scaleform.screens.avatar_commander import (
     _AVATAR_EDITOR_ROOTS, _COMMANDER_CREATION_ROOTS, avatar_editor, commander_creation,
 )
 from native.scaleform.screens.cockpit_panels import help_popup, internal_panel, landing_popup
+from native.scaleform.screens.boarding import boarding
 from native.scaleform.screens.codex_discoveries import discoveries
 from native.scaleform.screens.codex_reading import codex_open, codex_page
 from native.scaleform.screens.contact_pages import contact_page
@@ -82,6 +83,7 @@ SCREENS: dict[str | None, tuple[Reader, ...]] = {
     'CommanderLogApp': (engineers,),
     'DeathInsuranceMenu2App': (death_insurance,),
     'HelpPopupApp': (help_popup,),
+    'HumanoidBoardingPanelApp': (boarding,),
     'LandingPopupApp': (landing_popup,),
     'LiveryApp': (livery,),
     'MapUIApp': (map_screen, map_card),

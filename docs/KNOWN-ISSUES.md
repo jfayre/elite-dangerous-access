@@ -10,9 +10,9 @@ This page lists what is not supported yet, what happens right after an Elite Dan
 
 ## 1. Gameplay Limitations
 
-1. **Odyssey On-Foot Gameplay Is Not Included Yet:**
-   - On-foot navigation and suit HUD support are still in development separately.
-   - **What to do:** If your account owns Odyssey, open the **Elite Launcher** tab inside the accessibility launcher, choose **Live `Elite Dangerous: Horizons`** (not `Legacy Horizons`) from the **Game Version** list, and press Play. If you ever launch into Odyssey on foot by mistake, the mod warns you immediately—exit to desktop and select **Elite Dangerous: Horizons** in the **Elite Launcher** tab (or under **VERSIONS** in Frontier Launcher).
+1. **On foot in Odyssey, only the hangar is supported:**
+   - The mod leads you from your ship to the lifts and back, and speaks the game's prompts. It does not know the way in the concourse, in settlements or on planets.
+   - **What to do:** Stay in the hangar for now. The [reference](REFERENCE.md#on-foot-in-a-hangar) has the keys.
 2. **In-Game Training / Pilot Assessment Limitations:**
    - Elite Dangerous's built-in tutorial does not emit normal live flight and mission events, and its scripted rings and practice canisters do not appear as normal Contacts.
    - **What to do:** Skip Pilot Assessment / Training Simulations and start directly in **Solo Play** in the starter system `Matet`, following the [Player Tutorial](../tutorial.md).

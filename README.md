@@ -42,7 +42,7 @@ Your settings stay as they are, and the game can stay open.
 - `StartMod.bat` starts the mod without a window, so it is not in the `Alt+Tab` list. Open the same file again to restart it.
 - `Ctrl+Alt+F12` turns the mod off. The game stays open.
 
-If you own Odyssey, choose **Elite Dangerous: Horizons** as the game version, because the mod can't guide you on foot. Do not choose Legacy Horizons.
+If you own Odyssey, you can choose it or **Elite Dangerous: Horizons** as the game version. On foot the mod guides you only between your ship and the lifts of a hangar so far. Do not choose Legacy Horizons.
 
 ## First keys to know
 
@@ -74,7 +74,7 @@ The menus and most of the guidance need game version 4.5.0.2. With this version 
 
 ## Not supported yet
 
-- Walking on foot in Odyssey.
+- Walking on foot in Odyssey, except from your ship to the lifts of a hangar and back.
 - Mapping planets with the Detailed Surface Scanner.
 - Asteroid mining. The object list finds rocks, fragments and limpets, but nothing guides you through the work.
 - Flying through the entrance of a closed station by hand. Keep a docking computer for those stations.

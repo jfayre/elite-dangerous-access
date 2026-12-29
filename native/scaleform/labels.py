@@ -132,6 +132,8 @@ def _humanize_app_name(cls: str | None) -> str:
     short = _short_class_name(cls) if cls else ''
     if not short:
         return _pick('화면', 'Screen')
+    if short == 'HumanoidBoardingPanelApp':
+        return _pick('함선 탑승', 'Board Ship')
     stem = re.sub(r'(?:Screen\d*|App)$', '', short)
     stem = re.sub(r'(?:Screen\d*|App)$', '', stem)
     stem = re.sub(r'\d+$', '', stem).strip('_')

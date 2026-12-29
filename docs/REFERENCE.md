@@ -406,6 +406,20 @@ Distance and direction are only spoken when you press a key.
 - `Left Alt + C`: The beacon on or off.
 - `Left Alt + Q`: The beacon on your target or on your destination.
 
+## On foot in a hangar
+
+With Odyssey you can leave the ship at a station and walk to the lifts and back. This is the first part of the support for walking. It covers the hangar only and works on game version 4.5.0.2. In the station menu, choose **Disembark**. The mod says "On foot" and then what the game offers you, such as "Sidewinder, Press E to Board Ship".
+
+You turn with the mouse and walk with `W`, `A`, `S` and `D`. These keys of the mod work on foot:
+
+1. `Page Down` and `Page Up`: Go through "Your ship", "Hangar gate" and "Lift". Your ship always comes first.
+2. `Home`: Put the beacon on it. Press it again on the same thing to stop.
+3. `End`: How far you still have to walk, and roughly where to.
+
+The beacon sounds as it does in an SRV. The ticks come from the side to turn to, and a soft choir plays when you face the right way. Looking up or down changes nothing. The way leads through the middle of the hangar gate. You hear the distance at 50, 40, 30, 20, 10 and 5 meters, and then "Reached lift". At your ship, "Reached your ship" comes when the game offers to board. Press `E`, and choose **Board** on the screen that opens.
+
+The mod does not know the walls and the things that stand in a hangar. If the distance stops going down while you walk, step to the side and go on. In the concourse, which is where the lifts go, the mod does not know the way yet.
+
 ## Docking
 
 Request docking within 7.5 km, on the Contacts tab of the External Panel. With an Advanced Docking Computer, set the throttle to zero with `X`, and the ship lands by itself.
