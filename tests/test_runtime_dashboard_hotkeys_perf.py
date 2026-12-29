@@ -250,7 +250,6 @@ class RuntimeDashboardHotkeysPerfTests(unittest.TestCase):
                 worker._read_valid_state = lambda sid: engine._catalog.read_valid_value(sid)
                 worker._is_in_game_cockpit = lambda: True
                 worker._resolve_toggle_binding = lambda _ctx: (0xBF, False)
-                worker._check_odyssey_on_foot_warning = lambda _ctx: None
                 worker._refresh_flight_flags_cache = lambda: {}
                 worker._radar_combat_flags = lambda: (False, False, False, False)
                 assists_calls = []

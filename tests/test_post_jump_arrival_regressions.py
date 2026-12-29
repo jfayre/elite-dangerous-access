@@ -104,7 +104,6 @@ def _make_sync_worker(*, state_map: dict[str, object], pja, in_game: bool = True
     w._is_game_foreground = lambda: True
     w._is_in_game_cockpit = lambda: w._in_game_flag
     w._resolve_toggle_binding = lambda _ctx: (0xBF, False)
-    w._check_odyssey_on_foot_warning = lambda _ctx: None
     w._read_valid_state = lambda sid: state_map.get(sid)
     w._resolve_boost_guard_target = lambda: (None, False)
     w._sync_dashboard_assists_and_monitors = lambda **_kw: None

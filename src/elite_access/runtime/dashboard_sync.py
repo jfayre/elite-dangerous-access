@@ -222,7 +222,6 @@ class DashboardSyncMixin:
         gui_val = self._read_valid_state('navigation.gui_focus')
         gui_focus = gui_val if type(gui_val) is int else None
         toggle_vk, require_alt = self._resolve_toggle_binding(vehicle_ctx)
-        self._check_odyssey_on_foot_warning(vehicle_ctx or '')
         # Never intercept '/' or Left Alt HUD hotkeys while outside cockpit gameplay,
         # in Comms (GuiFocus=3), Galaxy Map search (GuiFocus=6), or Scaleform text input.
         gate_obj = self.dashboard_gate
@@ -685,11 +684,11 @@ class DashboardSyncMixin:
         want_sc_monitor = (
             in_game
             and isinstance(self.provider, UIProvider)
-            and effective_vehicle in DRIVES_OR_FLIES  # the game's prompts in an SRV come from there too
+            and effective_vehicle in (*DRIVES_OR_FLIES, 'on_foot')  # the game's prompts in an SRV and on foot come from there too
             and gui_focus in (None, 0, FSS_GUI_FOCUS)  # the scanner reports a failed zoom only there
             and not dash_open
         )
-        desired_sc_interval = 0.4 if gui_focus == FSS_GUI_FOCUS else (1.5 if docked_now else 0.9)
+        desired_sc_interval = 0.4 if gui_focus == FSS_GUI_FOCUS or effective_vehicle == 'on_foot' else (1.5 if docked_now else 0.9)
         if isinstance(self.provider, UIProvider) and (
             want_sc_monitor != self._sc_monitor_active
             or (want_sc_monitor and desired_sc_interval != self._sc_monitor_interval_s)

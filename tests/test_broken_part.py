@@ -24,8 +24,8 @@ class BrokenPartTests(unittest.TestCase):
         self.assertEqual((kind, what['part']), ('part_failed', '_poll_srv_drive'))
         self.assertIn('test_broken_part.py', what['where'])
 
-    def test_only_these_two_may_break(self):
-        self.assertEqual(MAY_BREAK, ('_poll_srv_drive', '_poll_landing'))
+    def test_only_these_may_break(self):
+        self.assertEqual(MAY_BREAK, ('_poll_srv_drive', '_poll_landing', '_poll_on_foot'))
 
 
 if __name__ == '__main__':

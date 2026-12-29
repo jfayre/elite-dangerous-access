@@ -40,14 +40,12 @@ from native.scaleform.resources import (
     _sort_resources_for_classes,
     _validate_group_non_target_holders,
 )
+from native.scaleform.screens._batch import parts_by_name, texts_by_name
 from native.ui_scheduler_discovery import read_ui_scheduler_components
 
 
-_SHIP_COMPUTER_APP_CLASSES = frozenset({
-    'CockpitInfoPanelApp',
-    'HeadlockedTextApp',
-    'TutorialApp',
-})
+_OVERLAY_CLASSES = frozenset({'HeadlockedTextApp', 'TutorialApp', 'HumanoidHUDApp'})  # the last one is there only on foot
+_SHIP_COMPUTER_APP_CLASSES = _OVERLAY_CLASSES | {'CockpitInfoPanelApp'}
 
 
 _DUP_BRACKET_RE = re.compile(r'(\[[^\[\]]+\])(?:\s+\1)+', re.IGNORECASE)
@@ -274,6 +272,16 @@ def _read_headlocked_text_app(
         raise
     except Exception:
         return None
+
+
+def _read_foot_prompt(graph: DiscoveryPacket, root: dict, root_addr: int) -> str | None:
+    """What the display on foot offers now, such as "Sidewinder, Press [E] to Board Ship"."""
+    node = _display_node_with_name(graph, root_addr, path=[])
+    if node is None or node.get('own_visible') is False or root.get('own_visible') is False:
+        return None
+    stack = parts_by_name(graph, node, ('notificationsStack',), depth=6).get('notificationsStack')
+    lines = texts_by_name(graph, stack)
+    return ', '.join(lines[name] for name in ('titleField', 'messageField') if lines.get(name)) or None
 
 
 def _check_bool_int_flags(
@@ -531,6 +539,7 @@ def read_ship_computer_hud(
     headlocked_text: str | None = None
     tutorial_checklist: tuple[str, ...] = ()
     tutorial_control_info: str | None = None
+    foot_prompt: str | None = None
     packet_end = None
     failed = False
 
@@ -671,7 +680,11 @@ def read_ship_computer_hud(
                                     new_log_entries.append(txt)
 
     def _apply_overlay_root(cls_n: str, graph_o: DiscoveryPacket, root_o: dict, root_addr_o: int) -> None:
-        nonlocal headlocked_text, tutorial_checklist, tutorial_control_info, found_overlay
+        nonlocal headlocked_text, tutorial_checklist, tutorial_control_info, found_overlay, foot_prompt
+        if cls_n == 'HumanoidHUDApp':
+            foot_prompt = _read_foot_prompt(graph_o, root_o, root_addr_o)
+            found_overlay = True  # also without a prompt, so that one that is gone is known to be gone
+            return
         if cls_n == 'HeadlockedTextApp':
             hl = _read_headlocked_text_app(graph_o, root_o, root_addr_o, cache)
             if hl:
@@ -738,7 +751,7 @@ def read_ship_computer_hud(
             if fast_hit is not None:
                 for tgt in fast_hit['targets']:
                     cls_t, graph_t, root_t, r_addr_t = tgt['cls'], tgt['graph'], tgt['root'], tgt['root_addr']
-                    if cls_t in ('HeadlockedTextApp', 'TutorialApp'):
+                    if cls_t in _OVERLAY_CLASSES:
                         _apply_overlay_root(cls_t, graph_t, root_t, r_addr_t)
                     elif cls_t == 'CockpitInfoPanelApp' and not found_info:
                         found_info = True
@@ -769,7 +782,7 @@ def read_ship_computer_hud(
                     idx0 = cache.info_component_index
                     order = [idx0] + [i for i in order if i != idx0]
                 target_classes = (
-                    frozenset(('HeadlockedTextApp', 'TutorialApp'))
+                    _OVERLAY_CLASSES
                     if found_info
                     else _SHIP_COMPUTER_APP_CLASSES
                 )
@@ -822,7 +835,7 @@ def read_ship_computer_hud(
                             scan_clean = False
                             continue
 
-                        if cls in ('HeadlockedTextApp', 'TutorialApp'):
+                        if cls in _OVERLAY_CLASSES:
                             fast_targets.append({
                                 'comp_idx': comp_idx, 'res': res, 'node_addr': number(row['node']),
                                 'mgr': mgr, 'expected_root': root_addr, 'expected_holder': holder_addr,
@@ -852,7 +865,7 @@ def read_ship_computer_hud(
                     if hud_key == 'ship_computer_all':
                         missing_opt = not _SHIP_COMPUTER_APP_CLASSES.issubset(seen_cls)
                     elif hud_key == 'ship_computer_overlays':
-                        missing_opt = not {'HeadlockedTextApp', 'TutorialApp'}.issubset(seen_cls)
+                        missing_opt = not _OVERLAY_CLASSES.issubset(seen_cls)
                     else:
                         missing_opt = False
                     entry = capture_hud_fast_entry(
@@ -898,6 +911,7 @@ def read_ship_computer_hud(
         headlocked_text=headlocked_text,
         tutorial_checklist=tutorial_checklist,
         tutorial_control_info=tutorial_control_info,
+        foot_prompt=foot_prompt,
         validated=True,
         elapsed_ms=packet_end.get('elapsed_ms', 0),
         request_count=io.count,

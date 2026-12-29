@@ -51,9 +51,6 @@ class _Cockpit(DashboardSyncMixin, _Sync):
     def _resolve_toggle_binding(self, _vehicle):
         return 0xBF, False
 
-    def _check_odyssey_on_foot_warning(self, _vehicle):
-        pass
-
     def _refresh_flight_flags_cache(self):
         return {}
 
@@ -281,10 +278,10 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(worker.spoken, ['Beacon on waypoint'])
 
     def test_the_beacon_is_on_after_a_restart_in_the_srv(self):
-        for vehicle in ('srv', 'on_foot'):
+        for vehicle in ('srv', 'on_foot', 'fighter'):
             worker = _Restarted(self.clock, vehicle=vehicle)
             worker._switch_beacon_on_by_default()
-            self.assertEqual(worker._manual_beacon_enabled, vehicle == 'srv')
+            self.assertEqual(worker._manual_beacon_enabled, vehicle != 'fighter')
 
     def test_target_is_named_without_the_beacon_too(self):
         worker = _Worker(self.clock)
@@ -327,7 +324,8 @@ class WorkerTests(unittest.TestCase):
             self.assertTrue(sync.provider.on['ship_computer'])
         sync.vehicle = 'on_foot'
         sync._sync_dashboard_context()
-        self.assertFalse(sync.provider.on['hud'] or sync.provider.on['ship_computer'])
+        self.assertFalse(sync.provider.on['hud'])
+        self.assertTrue(sync.provider.on['ship_computer'])  # the prompts on foot come from there too
 
 
 if __name__ == '__main__':

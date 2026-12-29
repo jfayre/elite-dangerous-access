@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from ..i18n import pick, t
-from ..object_list import BODIES, PARTS, ObjectList, direction, distance_text, label, scanned_pilot
+from ..object_list import BODIES, INDOORS, PARTS, ObjectList, direction, distance_text, label, scanned_pilot
 from .constants import DRIVES_OR_FLIES, ship_is_landed
 
 FRESH_S = 2.5
@@ -20,6 +20,7 @@ OWN_SIZE_M = 60.0  # our own choice: a hit this near to a ship, a chunk or a can
 ROCK_REACH = 2.0  # our own choice: the box around a rock reaches this much farther than our estimate of its surface
 NEAR_M = 100.0  # our own choice
 GROUND = 'ground'  # the key of flat ground that the pilot is led to. It is not in the list, and landing.py knows where it is
+FOOT = 'foot'  # the first part of the key of a thing that the player walks to, see on_foot.py
 UNREAD = ('unread',)  # what the game has targeted was not known when the tracking began
 LOST_S = 4.0  # our own choice: an object that is missing for this long is gone
 
@@ -46,7 +47,7 @@ def tracked_name(o: Any) -> str:
     if o.kind in BODIES and o.name:
         return o.name
     name = label(o)
-    own_words = o.own or (o.kind in PARTS and not o.name) or o.kind == 'rock' or o.kind in BODIES or (o.kind in ('ship', 'station', 'unknown') and not o.model and not o.name)
+    own_words = o.own or o.kind in INDOORS or (o.kind in PARTS and not o.name) or o.kind == 'rock' or o.kind in BODIES or (o.kind in ('ship', 'station', 'unknown') and not o.model and not o.name)
     return name[:1].lower() + name[1:] if own_words else name
 
 
@@ -100,17 +101,19 @@ class ObjectTrackingMixin:
             self._game_was_in_front = in_front
             self.record('system', 'game_window', {'in_front': in_front})
         value = self._read_valid_state
+        on_foot = value('context.vehicle') == 'on_foot'  # the game calls the player docked in a hangar
         # After a switch to another window the last reading is old for a moment. The keys stay ours all the same.
         gate.configure(object_keys_active=bool(
-            self._is_in_game_cockpit() and value('context.vehicle') in DRIVES_OR_FLIES and value('navigation.gui_focus') in (None, 0)
-            and value('vehicle.docked') is not True and not ship_is_landed(value)
+            self._is_in_game_cockpit() and value('navigation.gui_focus') in (None, 0)
+            and (on_foot or (value('context.vehicle') in DRIVES_OR_FLIES and value('vehicle.docked') is not True and not ship_is_landed(value)))
             and (self._objects_around() is not None or getattr(self, '_last_surroundings', None) is not None)))
 
     def _handle_object_hotkey(self, topic: str) -> None:
         objects, now = self._objects_around(), time.monotonic()
         tracked = getattr(self, '_tracked_object', None)
         if objects is None and not (topic in ('object_where', 'object_track') and tracked is not None and tracked.key[0] == GROUND):
-            text = pick('스캐너 정보 없음', 'No scanner reading')
+            text = (pick('정보 없음', 'No reading') if self._read_valid_state('context.vehicle') == 'on_foot'
+                    else pick('스캐너 정보 없음', 'No scanner reading'))
         else:
             objects = self._as_the_pilot_knows_them(objects or ())
             around = getattr(self, '_object_list', None)
@@ -119,6 +122,7 @@ class ObjectTrackingMixin:
             supercruise = self._read_valid_state('flight.supercruise')
             if type(supercruise) is bool:
                 around.in_supercruise(supercruise)
+            around.own_first = self._read_valid_state('context.vehicle') == 'on_foot'
             action, by = OBJECT_TOPICS[topic]
             text = (self._where_is_it(objects) if topic == 'object_where'
                     else self._toggle_tracking(around.current(objects), objects) if action is None
@@ -181,7 +185,7 @@ class ObjectTrackingMixin:
         """Stop, and add what the beacon is on from now on."""
         self._tracked_object = self._tracked_seen = None
         self._point_beacon_afresh()
-        return self._path_clear_with_beacon(text)
+        return text if self._read_valid_state('context.vehicle') == 'on_foot' else self._path_clear_with_beacon(text)
 
     def _point_beacon_afresh(self) -> None:
         self._latest_raw_compass_snap = self._resolve_live_compass_snapshot(getattr(self, '_last_compass_snap', None))
@@ -196,7 +200,10 @@ class ObjectTrackingMixin:
         why = None
         supercruise = self._read_valid_state('flight.supercruise')
         changed = type(supercruise) is bool and supercruise != tracked.supercruise  # the game sets up its objects again there
-        if changed or any(flags.get(k) for k in ('fsd_charging', 'fsd_jump', 'docked', 'landed')) or not self._is_in_game_cockpit():
+        vehicle, on_foot = self._read_valid_state('context.vehicle'), tracked.key[0] == FOOT
+        changed = changed or (vehicle is not None and on_foot != (vehicle == 'on_foot'))  # stepped out or went aboard
+        gone = not on_foot and any(flags.get(k) for k in ('fsd_charging', 'fsd_jump', 'docked', 'landed'))
+        if changed or gone or not self._is_in_game_cockpit():
             why, text = 'leaving', pick('추적 중지', 'Tracking stopped')
         else:
             objects = self._objects_around()
@@ -254,6 +261,8 @@ class ObjectTrackingMixin:
         self._scanner_unread_said = True
         self._beacon_line_monitor().reset()  # so that its own line says when the beacon is back
         text = (self._why_ground_unread() if tracked.key[0] == GROUND
+                else t('위치를 알 수 없음, 추적 중인 {name}의 비콘 멈춤', 'Your position is not known, beacon for the tracked {name} paused', name=tracked.name)
+                if tracked.key[0] == FOOT
                 else t('스캐너 정보 없음, 추적 중인 {name}의 비콘 멈춤', 'No scanner reading, beacon for the tracked {name} paused', name=tracked.name))
         self.deliver([self.engine.make_message(text, 60, 'beacon:tracking', scope='status')])
         self.record('system', 'tracking_paused', {'name': tracked.name, 'text': text})

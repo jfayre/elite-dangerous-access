@@ -83,7 +83,7 @@ def read_parts(session: Any, build_id: str | None, before: tuple[Part, ...] = ()
     if read is None:
         return None
     places, symbol_rows, name_rows = read
-    symbols, keys = _symbols(session, symbol_rows), read_each(session, name_rows, lambda row: text_key(session, row, 0x270))
+    symbols, keys = symbols_of(session, symbol_rows), read_each(session, name_rows, lambda row: text_key(session, row, 0x270))
     parts = []
     for entity, middle in places.items():
         kind = kind_of(symbols.get(entity, ''), keys.get(entity))
@@ -99,7 +99,8 @@ def _wrecks(session: Any, known: dict[str, Any], wanted: Any) -> set[int]:
     return {r[0] for r, one in zip(states, raw) if any(one)}
 
 
-def _symbols(session: Any, rows: list) -> dict[int, str]:
+def symbols_of(session: Any, rows: list) -> dict[int, str]:
+    """The symbols of these things, from their rows in the list of symbols."""
     def symbol(row: Any) -> str:
         thing = follow(session, row, 0x70)
         return letters(session, thing + 8, pointer(session.read(thing + 8, 8, row[1] + 0x70, thing, 0x10))) if thing else ''
@@ -115,7 +116,7 @@ def read_special(session: Any, build_id: str | None, wanted: set[int]) -> tuple[
     if found is None:
         return None
     rows, wrecks = found
-    symbols = _symbols(session, rows)
+    symbols = symbols_of(session, rows)
     if len(symbols) < len(rows) / 2:
         return None
     return {e: kind for e, symbol in symbols.items() for start, kind in _SPECIAL if symbol.casefold().startswith(start)}, wrecks

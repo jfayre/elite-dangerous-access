@@ -431,7 +431,6 @@ class SeamlessBeaconAndDefenceFallbackTests(unittest.TestCase):
                 if sid == 'context.vehicle': return 'ship'
                 return False
             def _resolve_toggle_binding(self, _ctx): return (0xBF, False)
-            def _check_odyssey_on_foot_warning(self, _ctx): pass
             def _refresh_flight_flags_cache(self): return {}
             def _resolve_live_compass_snapshot(self, s, **_kw): return s
             def _radar_combat_flags(self): return (True, True, False, False)

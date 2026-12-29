@@ -43,7 +43,7 @@ class ListAndBeaconTests(unittest.TestCase):
     def test_object_keys_work_in_the_srv(self):
         self.assertTrue(_Driver(SHIP).keys())
         self.assertFalse(_Driver(SHIP, vehicle='ship').keys())
-        self.assertFalse(_Driver(SHIP, vehicle='on_foot').keys())
+        self.assertTrue(_Driver(SHIP, vehicle='on_foot').keys())
 
     def track(self, driver):
         driver._toggle_tracking(SHIP, (SHIP,))
