@@ -89,7 +89,7 @@ class SnapshotsMixin:
         """Enable lightweight periodic CockpitInfoPanelApp ship computer monitoring."""
         with self._lock:
             self._sc_monitor_enabled = bool(enabled)
-            self._sc_monitor_interval_s = max(0.4, float(interval_s))
+            self._sc_monitor_interval_s = max(0.2, float(interval_s))
             if callback is not None or not enabled:
                 self._sc_monitor_callback = callback if enabled else None
             self._wake.set()

@@ -15,6 +15,7 @@ from ..ship_computer_monitor import clean_objective_text, clean_ship_computer_te
 # These times are our own choices.
 SETTLE_S = 1.0  # a prompt that is gone sooner is not worth saying
 GONE_S = 3.0  # after this long without it, the same prompt counts as new
+LABEL_SETTLE_S, LABEL_GONE_S = 0.2, 1.0  # the label beside a thing comes and goes with the look, and the game clicks each time
 FRESH_S = 2.5
 
 # What says these today. They are listed in research/docs/game-messages.md, to be joined later.
@@ -27,10 +28,14 @@ SAID_ELSEWHERE = (
 )
 
 
-def foot_prompt(found: Any) -> str | None:
-    """The prompt on foot, or the label beside a thing, with the key but without the brackets around it."""
-    text = clean_objective_text(getattr(found, 'foot_prompt', None)) or clean_objective_text(getattr(found, 'foot_label', None))
+def _without_brackets(text: str | None) -> str | None:
     return re.sub(r'\[([^\[\]]+)\]', r'\1', text) if text else None
+
+
+def foot_prompt(found: Any) -> tuple[str | None, bool]:
+    """The prompt on foot, or the label beside a thing, with the key but without the brackets around it, and whether it is a label."""
+    prompt, label = (_without_brackets(clean_objective_text(getattr(found, name, None))) for name in ('foot_prompt', 'foot_label'))
+    return prompt or label, prompt is None and label is not None
 
 
 class DrivePromptMixin:
@@ -45,7 +50,9 @@ class DrivePromptMixin:
         if found is None:  # behind another window nothing is read, so nobody knows whether the prompt is still there
             self._prompt_next = None
             return
-        prompt = clean_ship_computer_text(getattr(found, 'drive_prompt', None)) or foot_prompt(found)
+        prompt, is_label = clean_ship_computer_text(getattr(found, 'drive_prompt', None)), False
+        if prompt is None:
+            prompt, is_label = foot_prompt(found)
         said = getattr(self, '_prompt_said', None)
         if prompt is not None and prompt == said:
             self._prompt_next = self._prompt_gone = None
@@ -53,15 +60,15 @@ class DrivePromptMixin:
         if said is not None:
             gone = getattr(self, '_prompt_gone', None)
             self._prompt_gone = now if gone is None else gone
-            if now - self._prompt_gone >= GONE_S:
+            if now - self._prompt_gone >= (LABEL_GONE_S if getattr(self, '_prompt_was_label', False) else GONE_S):
                 self._prompt_said = self._prompt_gone = None
         if prompt is None or prompt.casefold().startswith(SAID_ELSEWHERE) or supercruise_assist_state(self) == 'waiting':
             self._prompt_next = None  # while the assist waits, its own line gives the prompt as the reason
             return
         if getattr(self, '_prompt_next', None) != prompt:
             self._prompt_next, self._prompt_since = prompt, now
-        if now - self._prompt_since < SETTLE_S:
+        if now - self._prompt_since < (LABEL_SETTLE_S if is_label else SETTLE_S):
             return
-        self._prompt_said, self._prompt_next, self._prompt_gone = prompt, None, None
+        self._prompt_said, self._prompt_next, self._prompt_gone, self._prompt_was_label = prompt, None, None, is_label
         if getattr(getattr(self, 'controller', None), 'verbosity', 'normal') != 'quiet':
             self.deliver([self.engine.make_message(prompt, 60, 'sc:drive_prompt', scope='status')])

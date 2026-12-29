@@ -688,7 +688,7 @@ class DashboardSyncMixin:
             and gui_focus in (None, 0, FSS_GUI_FOCUS)  # the scanner reports a failed zoom only there
             and not dash_open
         )
-        desired_sc_interval = 0.4 if gui_focus == FSS_GUI_FOCUS or effective_vehicle == 'on_foot' else (1.5 if docked_now else 0.9)
+        desired_sc_interval = 0.2 if effective_vehicle == 'on_foot' else 0.4 if gui_focus == FSS_GUI_FOCUS else (1.5 if docked_now else 0.9)
         if isinstance(self.provider, UIProvider) and (
             want_sc_monitor != self._sc_monitor_active
             or (want_sc_monitor and desired_sc_interval != self._sc_monitor_interval_s)
