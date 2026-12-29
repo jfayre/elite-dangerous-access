@@ -93,6 +93,16 @@ KINDS = {'around': AROUND, 'gate': GATE, 'away': AWAY}
 
 
 @dataclass(frozen=True)
+class Station:
+    """A station in space at the place that the game has for it. Ports on the ground, sites and signals are not known this way."""
+
+    number: int
+    name: str | None
+    distance_m: float
+    direction: Vec
+
+
+@dataclass(frozen=True)
 class PlanetFacts:
     radius_m: float
     height_m: float
@@ -105,6 +115,7 @@ class PlanetFacts:
     body: int | None = None  # the number of the star or planet, when the direction to it is known from the model
     rings: tuple[Ring, ...] = ()
     is_goal: bool = False  # the planet itself is the destination, so only its rings can be in the way
+    station: int | None = None  # the number of the destination, when it is a station whose place is known
 
 
 @dataclass(frozen=True)
@@ -119,6 +130,7 @@ class Body:
     star: bool = False
     rings: tuple[Ring, ...] = ()
     is_goal: bool = False
+    stations: tuple[Station, ...] = ()
 
     @property
     def matters(self) -> bool:

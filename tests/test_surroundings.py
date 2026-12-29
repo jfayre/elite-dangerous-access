@@ -1,6 +1,7 @@
 """Reading rocks and the kinds of contacts, on made-up memory laid out as on 4.5.0.2."""
 from __future__ import annotations
 
+import math
 import struct
 import unittest
 
@@ -591,6 +592,20 @@ class Bodies(unittest.TestCase):
         self.assertEqual((ring.number >> 55, ring.name, ring.inner_m, ring.outer_m), (3, 'Matet 1 A Ring', 6_183_000.0, 8_241_000.0))
         for way, place in ((ring.axis_ruf, (1.0, 0.0, 0.0)), (ring.normal_ruf, (0.0, 0.8, 0.6))):
             self.assertEqual([round(x, 6) for x in way], [round(sum(a * b for a, b in zip(place, axis)), 6) for axis in AXES])
+
+    def test_a_planet_has_the_stations_around_it_with_their_place(self):
+        stations = {o.name: o.stations for o in self.look()}
+        station, = stations.pop('Matet 2')
+        self.assertEqual(set(stations.values()), {()})
+        self.assertEqual((station.number >> 55, station.name), (5, 'Coelho Station'))
+        self.assertAlmostEqual(station.distance_m / 299_792_458.0, math.hypot(2.0, 0.01), 6)
+        self.assertGreater(station.unit_ruf[0], 0.99)
+
+    def test_a_station_in_a_ring_belongs_to_the_planet(self):
+        self.memory.put(self.ROWS, '<IIQ', 1, 2, 0xD40000)
+        self.memory.put(self.ROWS + 2 * 16, '<IIQ', 4, 1, 0xD42000)
+        self.memory.put(self.ROWS + 3 * 16, '<IIQ', 5, 1, 0xD43000)
+        self.assertEqual([(o.name, [s.name for s in o.stations]) for o in self.look() if o.stations], [('Matet 1', ['Coelho Station'])])
 
     def test_a_ring_that_makes_no_sense_is_left_out(self):
         self.memory.put(0xD43000 + 0x470, '<d', 5.0)

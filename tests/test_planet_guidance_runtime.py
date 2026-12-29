@@ -17,7 +17,7 @@ from elite_access.ui import UIProvider
 from native.radar_bridge import RadarSnapshot
 from native.scaleform.models import CompassSnapshot
 from native.ship_state import NearBodyView
-from native.surroundings import RingAround, SpaceObject
+from native.surroundings import RingAround, SpaceObject, StationAround
 from test_planet_guide import DROMI, Flight, _sub, _unit
 from test_star_detour_and_audio_regressions import _make_worker, _sphere
 
@@ -341,6 +341,72 @@ class PlanetGuidanceRuntimeTests(unittest.TestCase):
         self._moments(rt, 30, clock)
         self.assertEqual(rt._latest_enhanced_solution.detour_kind, 'planet_around')
         self.assertEqual(rt.said, ['Dromi 1 A Ring is in the way, beacon guiding you around it'])
+
+    def _to_aldrich(self, *, station: bool, late: float = 0.6, slant: float = 3.1, start: float = 900e6):
+        """The approach of 2026-12-28 to Aldrich Station, which lies inside a ring. The way was free, but the distance was read up to
+        0.8 seconds before or after the planet, while the ship came closer by a seventh of the way each second. ``late`` is that gap."""
+        rt, calls = self._near_otegine(near='nothing')
+        pass_by, down_to = math.asin(1.53 * 15_223_745.0 / 39_740_000.0), math.radians(slant)
+        out = (-math.cos(pass_by) * math.cos(down_to), math.sin(down_to), math.sin(pass_by) * math.cos(down_to))  # from the station to the ship
+        ahead = tuple(-x for x in out)
+        right = _unit((ahead[2], 0.0, -ahead[0]))
+        up = tuple(ahead[(i + 1) % 3] * right[(i + 2) % 3] - ahead[(i + 2) % 3] * right[(i + 1) % 3] for i in range(3))
+        seen = lambda v: tuple(sum(a * b for a, b in zip(v, axis)) for axis in (right, up, ahead))
+        away = lambda t: start * math.exp(-t / 7.0)
+        base = time.monotonic()
+        with use_language('en'):
+            for k in range(1, 40):
+                t = 0.5 * k
+                ship = tuple(s + away(t) * o for s, o in zip((39_740_000.0, 0.0, 0.0), out))
+                centre, late_m = math.hypot(*ship), away(t - late)
+                ring = RingAround(20 << 55 | 7, 'Otegine AB 2 A Ring', 19_936_997.0, 47_103_993.0, seen((0.0, 1.0, 0.0)), seen((1.0, 0.0, 0.0)))
+                rt.scanner = RadarSnapshot(visible=True, spheres=(), surroundings=(SpaceObject(
+                    ('body', 19 << 55 | 7), 'planet', centre, seen(tuple(-x / centre for x in ship)), name='Otegine AB 2', radius_m=15_223_745.0, rings=(ring,),
+                    stations=(StationAround(27 << 55 | 7, 'Aldrich Station', away(t), (0.0, 0.0, 1.0)),) if station else ()),))
+                rt.hud.cruise_distance = f'{late_m / 299_792_458.0:.2f}Ls' if late_m > 29.9e6 else f'{late_m / 1e6:.2f}Mm'
+                ship_now = SimpleNamespace(near_body=None, captured_mono=base + t - late, nav_target=SimpleNamespace(
+                    best_distance_m=late_m, target_name='Aldrich Station'))
+                rt._latest_ship_state_snapshot = lambda ship_now=ship_now: ship_now
+                with unittest.mock.patch('time.monotonic', lambda t=t: base + t):
+                    rt._latest_radar_snap, rt._latest_radar_snap_mono = rt.scanner, base + t
+                    rt._evaluate_enhanced_beacon()
+                    rt._drain_enhanced_speech()
+        return rt
+
+    def test_a_free_way_to_a_station_in_a_ring_stays_silent_at_high_speed(self):
+        for station in (True, False):  # the game's own place of the station, or only the distance on the display, as for a signal source
+            for late in (-0.8, -0.4, 0.4, 0.8):
+                with self.subTest(station=station, late=late):
+                    self.assertEqual(self._to_aldrich(station=station, late=late).said, [])
+
+    def test_too_flat_a_way_to_a_station_in_a_ring_is_said(self):
+        for station in (True, False):
+            with self.subTest(station=station):
+                self.assertIn('Otegine AB 2 A Ring is in the way, beacon guiding you around it', self._to_aldrich(station=station, slant=1.0).said)
+
+    def test_a_planet_that_hides_a_station_with_a_known_place_is_led_around(self):
+        rt, _calls = self._near_otegine(near='nothing')
+        planet = rt.scanner.surroundings[1]
+        for number, name in ((27, 'Aldrich Station'), (27, None), (3, 'Aldrich Station')):  # known by its number or by its name
+            with self.subTest(number=number, name=name):
+                rt, _calls = self._near_otegine(near='nothing')
+                rt.scanner = replace(rt.scanner, surroundings=(replace(planet, stations=(
+                    StationAround(number << 55 | 7, name, 239_900_000.0, (0.0, 0.0, 1.0)),)),))
+                self._moments(rt, 8, [time.monotonic()])
+                self.assertEqual(rt._latest_enhanced_solution.detour_kind, 'planet_around')
+                self.assertEqual(rt.said, ['Aldrich Station is on the far side of the planet, beacon guiding you around'])
+
+    def test_a_station_that_does_not_fit_the_display_or_the_compass_is_not_used(self):
+        """It may have the same name in another system. The compass points ahead, through the planet."""
+        for shown, distance, direction in (('900Ls', 150_000_000.0, (0.0, 0.0, 1.0)), ('0.80Ls', 239_900_000.0, _unit((0.5, 0.0, 1.0)))):
+            with self.subTest(shown=shown):
+                rt, _calls = self._near_otegine(near='nothing')
+                planet = rt.scanner.surroundings[1]
+                rt.scanner = replace(rt.scanner, surroundings=(replace(planet, stations=(
+                    StationAround(27 << 55 | 7, 'Aldrich Station', distance, direction),)),))
+                rt.hud.cruise_distance = shown
+                self._moments(rt, 8, [time.monotonic()])
+                self.assertEqual(rt._latest_enhanced_solution.detour_kind, 'planet_around')
 
     def test_planets_beside_the_way_do_not_turn_the_ship(self):
         rt, _calls = self._near_otegine()

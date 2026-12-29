@@ -16,7 +16,7 @@ from ..enhanced_beacon import (
     apply_planet_step,
     ship_angular_speed_deg_s,
 )
-from ..enhanced_beacon.planet_guide import AROUND, AWAY, GATE, IN_THE_WAY_RADII, STAR_ROOM, Body, body_in_the_way
+from ..enhanced_beacon.planet_guide import AROUND, AWAY, GATE, IN_THE_WAY_RADII, STAR_ROOM, Body, Station, body_in_the_way
 from ..enhanced_beacon.ring_guide import Ring
 from ..flight_monitor import parse_distance_km
 from ..i18n import pick
@@ -34,6 +34,8 @@ NO_GROUND_RADIUS_M = 20_000_000.0  # no planet of this size has a ground to land
 # measured how far. The older detour, which guesses from the scanner, still leads there. The limit is our own choice.
 SMALLEST_STAR_M = 20_000_000.0
 BODIES_HELD_S = 3.0  # one missed reading of the bodies must not hand the way to another one
+DISTANCE_GAP_S = 2.0  # our own choice: readings farther apart than this say nothing about how the distance changes
+STATION_FITS = math.cos(math.radians(10.0))  # our own choice: how far a station may be from where the compass points, as the ship may be turning
 STAR_BESIDE = math.cos(math.radians(10.0))  # our own choice: a planet this close to a star's direction may be mistaken for it
 PLANET_LOST_S = 8.0  # how long the beacon waits for a new reading, for example after the pilot was in another window
 ENTRY_QUIET_S = 3.5  # at most this long after the ship entered supercruise, until the first reading of what is beside it
@@ -436,9 +438,39 @@ class EnhancedBeaconSyncMixin:
         return tuple(
             Body(o.key[1] >> BODY_NUMBER_SHIFT, o.name, o.radius_m, o.distance_m, (o.unit_ruf[0], o.unit_ruf[2], o.unit_ruf[1]), o.kind == 'star',
                  tuple(Ring(r.number >> BODY_NUMBER_SHIFT, r.name, r.inner_m, r.outer_m, (r.normal_ruf[0], r.normal_ruf[2], r.normal_ruf[1]),
-                            (r.axis_ruf[0], r.axis_ruf[2], r.axis_ruf[1])) for r in getattr(o, 'rings', ())))
+                            (r.axis_ruf[0], r.axis_ruf[2], r.axis_ruf[1])) for r in getattr(o, 'rings', ())),
+                 stations=tuple(Station(s.number >> BODY_NUMBER_SHIFT, s.name, s.distance_m, (s.unit_ruf[0], s.unit_ruf[2], s.unit_ruf[1]))
+                                for s in getattr(o, 'stations', ())))
             for o in objects or ()
             if o.key[0] == 'body' and getattr(o, 'radius_m', None) is not None and o.unit_ruf is not None)
+
+    def _distance_when(self, shown_m: float, target: Any, read_at: Any, when: float) -> float:
+        """The distance to the destination at the moment the planets were read. Only for the owner's thread.
+
+        The two readings are up to 0.8 seconds apart. On 2026-12-28 the ship came closer by 40 megameters a second, and the mod
+        put a station so far from its place that the ring around it seemed to be in the way."""
+        if not isinstance(read_at, (int, float)):
+            return shown_m
+        seen = getattr(self, '_distances_read', ())
+        if not seen or seen[-1][0] is not target:
+            seen = self._distances_read = (*seen[-1:], (target, float(read_at), shown_m))
+        if len(seen) < 2 or getattr(seen[0][0], 'target_name', None) != getattr(target, 'target_name', None):
+            return shown_m
+        (_old, before, was_m), (_new, at, is_m) = seen
+        if not 0.05 <= at - before <= DISTANCE_GAP_S or abs(when - at) > DISTANCE_GAP_S:
+            return shown_m
+        moved = (is_m - was_m) / (at - before) * (when - at)
+        return shown_m + max(-0.5 * shown_m, min(0.5 * shown_m, moved))
+
+    @staticmethod
+    def _station_of(bodies: tuple[Body, ...], name: str | None, number: Any, shown_m: float, compass: Any) -> Station | None:
+        """The destination among the stations of this system. It has to fit the distance on the display and the game's compass,
+        because a station in another system can have the same name or number."""
+        def same(s: Station) -> bool:
+            return bool(name and s.name) and s.name.strip().casefold() == name.casefold()
+        near = [s for b in bodies for s in b.stations if 0.5 * shown_m <= s.distance_m <= 2.0 * shown_m
+                and sum(p * q for p, q in zip(s.direction, compass.vector)) >= STATION_FITS]
+        return next((s for s in near if same(s)), None) or next((s for s in near if s.number == number and not (name and s.name)), None)
 
     def _bodies_now(self, objects: Any, now: float, store: str) -> tuple[Body, ...]:
         """The bodies, or those of a moment ago when this reading has none. Each thread has a ``store`` of its own."""
@@ -475,7 +507,12 @@ class EnhancedBeaconSyncMixin:
         targeted = getattr(getattr(self, '_latest_ship_state_snapshot', lambda: None)(), 'nav_target', None)
         exact_m = getattr(targeted, 'best_distance_m', None)  # the display rounds to 1.5 megameters from far away
         if isinstance(exact_m, (int, float)) and abs(exact_m - shown_m) <= max(0.03 * shown_m, 3.1e6 if shown_m > 2.9e7 else 0.0):
-            shown_m = float(exact_m)
+            shown_m = self._distance_when(float(exact_m), targeted, getattr(self._latest_ship_state_snapshot(), 'captured_mono', None),
+                                          float(getattr(self, '_latest_radar_snap_mono', 0.0) or 0.0))
+        towards = tuple(compass.vector)
+        station = self._station_of(bodies, name, dest, shown_m, compass)
+        if station is not None:  # read together with the planets, so nothing has moved in between
+            shown_m, towards = station.distance_m, station.direction
 
         def is_goal(b: Body) -> bool:
             """By name, or by number and distance, because an unscanned planet can be shown under another name. A port has the number too."""
@@ -488,7 +525,7 @@ class EnhancedBeaconSyncMixin:
             for b in bodies if (b.rings or not is_goal(b)) and (not b.star or self._star_is_ours(b, scooping)))
         self._bodies_checked = True
         last = getattr(getattr(self, 'planet_guide', None), 'body', None)
-        found = body_in_the_way(bodies, tuple(compass.vector), shown_m, last)
+        found = body_in_the_way(bodies, towards, shown_m, last)
         height = self._read_valid_state('position.altitude')
         landable = next((b for b in bodies if same(b.name, body_name)), None) if (
             getattr(self, '_status_planet_radius_m', None) is not None and isinstance(height, (int, float))) else None
@@ -502,15 +539,19 @@ class EnhancedBeaconSyncMixin:
             if same_one is None:
                 return facts
             facts = replace(facts, body=same_one.number, planet=self._shown_name(same_one))
+            if station is not None and same_one.distance_m > same_one.radius_m:
+                facts = replace(facts, radius_m=same_one.radius_m, height_m=same_one.distance_m - same_one.radius_m, distance_m=shown_m,
+                                on_ground=False, station=station.number)
             return facts if not same_one.rings else replace(
                 facts, rings=self._shown_rings(same_one), distance_m=shown_m,
                 on_ground=False if dest is not None and dest != same_one.number else facts.on_ground)
         return PlanetFacts(
             found.radius_m, found.distance_m - found.radius_m, shown_m, name,
             # A port on the ground has the number of its planet, and a station has one of its own.
-            False if found.star or found.radius_m >= NO_GROUND_RADIUS_M or (dest is not None and dest != found.number) else None,
+            False if station is not None or found.star or found.radius_m >= NO_GROUND_RADIUS_M or (dest is not None and dest != found.number) else None,
             planet=self._shown_name(found), star=found.star,
-            only_passing=not found.star, body=found.number, rings=self._shown_rings(found), is_goal=found.is_goal)
+            only_passing=not found.star, body=found.number, rings=self._shown_rings(found), is_goal=found.is_goal,
+            station=station.number if station is not None else None)
 
     def _shown_name(self, body: Body) -> str:
         """Its name, or only its kind where the pilot can't know the name yet."""
@@ -635,7 +676,8 @@ class EnhancedBeaconSyncMixin:
         body = self._ball_of_the_planet(radar)
         # The model of the star system has the exact direction, also when the scanner's largest ball is another body.
         number = getattr(facts, 'body', None)
-        seen = next((b for b in self._bodies_seen(getattr(radar, 'surroundings', None)) if b.number == number), None)
+        bodies = self._bodies_seen(getattr(radar, 'surroundings', None))
+        seen = next((b for b in bodies if b.number == number), None)
         exact = seen.direction if seen is not None else None
         if seen is not None and facts.rings:  # the ship has turned since the facts were read
             turned = {r.number: r for r in seen.rings}
@@ -654,9 +696,14 @@ class EnhancedBeaconSyncMixin:
             and compass is not None and getattr(compass, 'active', False)
             and getattr(compass, 'source', 'compass') == 'compass'
         )
+        station = next((s for b in bodies for s in b.stations if s.number == facts.station and sum(
+            p * q for p, q in zip(s.direction, compass.vector)) >= STATION_FITS), None) if (
+            usable and seen is not None and facts.station is not None and seen.distance_m > facts.radius_m) else None
+        if station is not None:  # both from this very reading
+            facts = replace(facts, height_m=seen.distance_m - facts.radius_m, distance_m=station.distance_m)
         down = None if not usable else exact if exact is not None else (body.x, body.z, body.y)  # the scanner has up and forward the other way round
         guided_before, star = self._planet_stage is not None, bool(getattr(facts, 'star', False))
-        step = guide.update(facts, down, tuple(compass.vector) if usable else None, now=now)
+        step = guide.update(facts, down, None if not usable else station.direction if station is not None else tuple(compass.vector), now=now)
         if step is not None and not guided_before and not (star and step.stage == 'direct'):  # then the star stays with the older detour
             self.enhanced_router.release_planet(star)
         return step
