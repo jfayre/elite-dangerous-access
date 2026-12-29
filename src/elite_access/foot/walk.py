@@ -1,0 +1,109 @@
+"""The way to a thing for somebody on foot in a hangar, and the distances that are said on it.
+
+It knows nothing about the game. Only left, right and the way along the floor count, never the height. The hangar is one solid thing in
+the game's memory, so the walls inside it are not known. The way is straight, and it goes through the middle of the gate. The distances
+are agreed with the owner (28 December 2026), and all other numbers are our own choices.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Iterable
+
+from ..vectors import Vec3, cross, dot
+
+SHIP, LIFT, GATE, LOBBY = 'ship', 'lift', 'gate', 'lobby'
+STEPS_M = (50, 40, 30, 20, 10, 5)
+AGAIN_M = 5.0  # who has gone back this far beyond a step hears it again
+CLEARLY_NEARER_M = 3.0
+GATE_ROOM_M = 2.0  # the way leads to a point this far before the middle of the gate, and to one as far behind it
+IN_LINE_M = 1.0  # who is this near to the line through the gate goes straight on
+
+
+@dataclass(frozen=True)
+class FootPose:
+    """Where the feet of the player are, straight up, and which way the head points, without its height."""
+
+    entity: int
+    position: Vec3
+    up: Vec3
+    ahead: Vec3
+
+
+@dataclass(frozen=True)
+class Thing:
+    kind: str
+    entity: int
+    place: Vec3
+
+
+@dataclass(frozen=True)
+class Leg:
+    kind: str
+    points: tuple[Vec3, ...]  # the next one first. All are as high as the player
+    left_m: float  # along the points
+    azimuth_deg: float  # to the next point, right above 0
+
+
+def _level(way: Vec3, up: Vec3) -> Vec3:
+    rise = dot(way, up)
+    return tuple(w - rise * u for w, u in zip(way, up))
+
+
+def _minus(a: Vec3, b: Vec3) -> Vec3:
+    return tuple(p - q for p, q in zip(a, b))
+
+
+def _way(pose: FootPose, goal: Vec3, gate: Vec3 | None, through: Vec3 | None) -> tuple[Vec3, ...]:
+    if gate is None or through is None:
+        return (goal,)
+    here, there = dot(_minus(pose.position, gate), through), dot(_minus(goal, gate), through)
+    if here * there >= 0.0:
+        return (goal,)
+    on = math.copysign(GATE_ROOM_M, there)
+    before, behind = (tuple(g + by * t for g, t in zip(gate, through)) for by in (-on, on))
+    beside = math.hypot(*_minus(_minus(pose.position, gate), tuple(here * t for t in through)))
+    return (behind, goal) if beside <= IN_LINE_M else (before, behind, goal)
+
+
+def _leg(pose: FootPose, kind: str, goal: Vec3, gate: Vec3 | None, through: Vec3 | None) -> Leg:
+    points = _way(pose, goal, gate, through)
+    left = sum(math.dist(a, b) for a, b in zip((pose.position, *points), points))
+    way = _minus(points[0], pose.position)
+    return Leg(kind, points, left, math.degrees(math.atan2(dot(way, cross(pose.up, pose.ahead)), dot(way, pose.ahead))))
+
+
+def legs(pose: FootPose, things: Iterable[Thing], before: dict[str, int]) -> dict[str, Leg]:
+    """The way to the nearest thing of each kind. ``before`` holds which one it was the last time, so that two that are equally near do
+    not take turns, and is brought up to date."""
+    floor = [Thing(t.kind, t.entity, tuple(a + b for a, b in zip(pose.position, _level(_minus(t.place, pose.position), pose.up)))) for t in things]
+    gate, lobby = (next((t.place for t in floor if t.kind == kind), None) for kind in (GATE, LOBBY))
+    through = _minus(lobby, gate) if gate is not None and lobby is not None else (0.0, 0.0, 0.0)
+    length = math.hypot(*through)
+    through = tuple(c / length for c in through) if length > 0.5 else None
+    found: dict[str, tuple[Leg, int]] = {}
+    for thing in floor:
+        if thing.kind == LOBBY:
+            continue
+        leg = _leg(pose, thing.kind, thing.place, gate, through)
+        far, best = leg.left_m - CLEARLY_NEARER_M * (before.get(thing.kind) == thing.entity), found.get(thing.kind)
+        if best is None or far < best[0].left_m - CLEARLY_NEARER_M * (before.get(thing.kind) == best[1]):
+            found[thing.kind] = leg, thing.entity
+    before.clear()
+    before.update({kind: entity for kind, (_leg_, entity) in found.items()})
+    return {kind: leg for kind, (leg, _entity) in found.items()}
+
+
+class DistanceCalls:
+    """Says each distance once on the way."""
+
+    def __init__(self) -> None:
+        self._open: set[int] = set()
+
+    def start(self, left_m: float) -> None:
+        self._open = {s for s in STEPS_M if s < left_m}
+
+    def call(self, left_m: float) -> int | None:
+        passed = {s for s in self._open if left_m <= s}
+        self._open = (self._open - passed) | {s for s in STEPS_M if left_m > s + AGAIN_M}
+        return min(passed) if passed else None
