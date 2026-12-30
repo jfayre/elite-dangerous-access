@@ -2,7 +2,7 @@
 
 > **Language / 언어:** English (default) | [한국어 (ROADMAP-kr.md)](ROADMAP-kr.md)  
 > **Related Docs:** [README](../README.md) | [Known Issues](KNOWN-ISSUES.md) | [Player Tutorial](../tutorial.md)  
-> **Last Updated:** 2026-12-15 (KST)
+> **Last Updated:** 2026-12-30
 
 ---
 
@@ -56,14 +56,40 @@ Everything below is available now in the Live ship game (**Elite Dangerous: Hori
 
 ## 4. Planned Gameplay Activities
 
-1. **Surface Mapping (DSS):**
-   - Audio and speech guidance for Detailed Surface Scanner (`DSS`) probe aiming and mapping coverage.
-2. **Surface Recon Vehicle (SRV):**
-   - Wave Scanner sound and speech guidance, turret aiming, jumps, warnings of rocks and walls, and surface material scooping. Driving from place to place is in the mod already, see [Driving an SRV](REFERENCE.md#driving-an-srv).
-3. **Asteroid Mining & Refining:**
-   - Prospector and collector limpet status, asteroid mineral readouts, refinery bin management, and laser/core mining feedback.
-4. **More Full-Screen Interfaces:**
-   - GalNet news reader, Powerplay 2.0 screens, Fleet Carrier management polish, Squadrons refinements, and deeper Engineers workshop details.
+Blind pilots should be able to join the activities that sighted players do today. The order below follows Luriant's to-do list, a progression guide on Reddit that many players use, and what the mod can already do. It can change when a test shows that something needs more or less work.
+
+1. **Tests of What May Already Work:**
+   - Nobody has reported finishing these with this version of the mod. Each one needs a test in the live game first, and then fixes for whatever is missing.
+   - Collecting materials at High Grade Emissions and from scans of ships. The object list names materials, the beacon can track them, and the mod says what you collected. It does not say how many you have now, or how long a signal source will last.
+   - Refuelling at a star with a fuel scoop.
+   - Selling exploration data, which also raises your reputation for system permits.
+   - A Community Goal, from joining it to collecting the reward.
+   - A combat mission.
+2. **Station Screens for Better Ships:**
+   - Engineer workshops, material traders, technology brokers, and Community Goals. The list of engineers on the Internal Panel is readable already.
+   - Materials that you receive as a mission reward. When a mission is completed, the mod says only the credits.
+3. **Material Sites on Planets:**
+   - The beacons at the Jameson Crash Site for data, and Brain Trees for raw materials.
+   - Guidance to a latitude and longitude on a planet, first in the ship and then in the SRV, for places that the game does not offer as a destination.
+4. **Surface Mapping (DSS):**
+   - Audio and speech guidance for Detailed Surface Scanner (`DSS`) probe aiming and mapping coverage. Mapping a ring also shows where to mine.
+5. **Laser Mining:**
+   - What a prospector limpet finds in a rock, keeping the laser on the rock and within range, and how many limpets are left.
+   - The object list already has rocks, mined-out rocks, fragments with their contents, and limpets. The refinery bins and the restocking of limpets are readable.
+6. **Guardian Sites:**
+   - Finding your way around the ruins, the structures and drones to shoot, and the terminal, mainly to unlock the Guardian Frame Shift Drive Booster. This builds on the SRV guidance and on the guidance to coordinates.
+7. **Surface Recon Vehicle (SRV):**
+   - Wave Scanner sound and speech guidance, jumps, and surface material scooping. Driving from place to place, warnings of rocks and walls, and aiming the turret are in the mod already, see [Driving an SRV](REFERENCE.md#driving-an-srv).
+8. **Powerplay and GalNet:**
+   - Powerplay 2.0 screens and the GalNet news reader in the game.
+9. **Long Trips:**
+   - Boosting the Frame Shift Drive at neutron stars, for example on the way to Colonia.
+10. **Later Careers:**
+    - Passengers, evacuations, Squadrons, Fleet Carriers, and building up a star system. The first step is to check how well their screens read.
+11. **Core Mining and Thargoids:**
+    - Blasting rocks open for their core, and combat against Thargoid ships.
+
+Exobiology waits for on-foot gameplay. The Nomad finds plants from the air, but you have to get out to take the samples.
 
 ---
 
