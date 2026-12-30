@@ -117,7 +117,7 @@ The object list has everything a sighted pilot can notice around the ship. That 
 
 The beacon is always on the last thing you picked. Targeting something in the game ends the tracking, and so do charging the Frame Shift Drive, docking, and going into or out of supercruise. During an interdiction the beacon leads to the escape vector. When the tracked object is gone, you hear that it is lost and what the beacon is on now. When the scanner can't be read for a few seconds, the beacon goes quiet and you hear "No scanner reading". It comes back by itself. Tracking does not target anything in the game.
 
-The order stays the same while you step through the list, and is sorted again after 10 seconds without a key. The distance to a rock is an estimate of the distance to its surface. Rocks more than 10 km away are left out. In the cockpit these keys no longer change the range of the scanner display.
+The order stays the same while you step through the list, and is sorted again after 5 seconds without a key. The distance to a rock is an estimate of the distance to its surface. Rocks more than 10 km away are left out. In the cockpit these keys no longer change the range of the scanner display.
 
 ## Synthesis
 

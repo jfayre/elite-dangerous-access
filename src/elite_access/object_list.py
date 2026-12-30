@@ -14,7 +14,7 @@ from .star_avoidance import format_radar_distance
 RANGES_M: tuple[float | None, ...] = (1_000.0, 3_000.0, 10_000.0, None)  # None is everything
 LIGHT_SECOND_M = 299_792_458.0
 FAR_RANGES_M: tuple[float | None, ...] = (10 * LIGHT_SECOND_M, 100 * LIGHT_SECOND_M, 1_000 * LIGHT_SECOND_M, None)  # in supercruise
-SORT_AGAIN_S = 10.0  # without a key for this long, the nearest comes first again
+SORT_AGAIN_S = 5.0  # without a key for this long, the nearest comes first again, as the owner chose
 SIDE = 0.26  # an object counts as right, above or behind from about 15 degrees on
 ROCK_SIZES_M = (100.0, 250.0)  # from the middle to the surface
 
