@@ -228,13 +228,17 @@ Press `Space` on a tile for its modules. Each says its class and grade, name, pr
 
 `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the stats of the module one at a time, both on your ship and in the shop. "No stats shown yet" means that the game is still drawing them, so press the key again. In Outfitting these keys never move the focus. "Power draw" is what the module takes from the power plant.
 
+In the shop the game compares each module with the one in your slot. A stat that differs says how, such as "Optimised mass: 585.0 t, higher, better" or "Power draw: 0.45MW, higher, worse". A stat without these words stays the same.
+
+In the window with **Buy and equip**, `Left Alt + Down Arrow` reads what the purchase changes before you pay. After the name of the module you hear what changes on your ship, such as "Jump: Min 19.84, Current 27.24, Max 28.84Ly, higher, better", and then what changes on the module. The ship's part comes from the open page of Ship Specs, which is described below. The description, the cost and your balance follow.
+
 **Stored modules:** A module you replace usually goes into storage, and the button **Stored modules** below the slots lists what is there. "Stored here" means that it is at this station. "1 slot compatible, 0 slots available" means that your ship has one slot for it and that this slot is taken. Press `Space` on a module to fit or sell it.
 
 **Store Multiple**, below the groups of the stored modules, takes several modules out of the ship at once. `Space` on a group opens it. Every module inside says "selected" or "not selected". Nothing is stored until you press **Store**.
 
 **Ship Specs:** This panel about the whole ship has four pages, and `C` and `Z` turn them. The mod reads each page when you turn it, and `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read it again one fact at a time. General is already open when you enter Outfitting, and has speed, jump range and power. Capacity has mass, cargo and fuel, Offence has the weapons, and Defence has the shield and the armour.
 
-The keys read the open page on the groups, on the kinds of modules in the shop, on empty slots and on the buttons. On a module they read the stats of that module. To read a page while you are on a module, turn to it with `C` or `Z`. The keys then read the page until you move the focus. On a module in the shop, the page shows your ship as it would be with that module, so you can hear what the purchase changes.
+The keys read the open page on the groups, on the kinds of modules in the shop, on empty slots and on the buttons. On a module they read the stats of that module. To read a page while you are on a module, turn to it with `C` or `Z`. The keys then read the page until you move the focus. On a module in the shop, the page shows your ship as it would be with that module, so you can hear what the purchase changes. Values that would change say "higher" or "lower", and "better" or "worse".
 
 "Retracted" is the power in use with the weapons in, and "Deployed" with the weapons out. Keep both below the total power.
 

@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from native.scaleform._i18n import _is_korean, _pick, _plural_en, _t
+from native.scaleform.blocks import changed_lines, with_change
 from native.scaleform.dom import (
     _MODULE_CLASS_RE, _collect_named_texts, _find_ancestor, _find_visible_child, _read_ref_or_child_node, _read_ref_or_child_text, _safe_from_display,
 )
@@ -21,7 +22,10 @@ from native.scaleform.labels import POPUP_LABELS, _short_class_name
 from native.scaleform.memory import _read_field_fast, _read_fields_fast
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Ancestors, Focus, Reading
-from native.scaleform.screens._batch import _LIVE_ERRORS, _OLD_STATS_SECONDS, _batch_from_display, _children, _class_of, panel_details
+from native.scaleform.screens._batch import (
+    _LIVE_ERRORS, _OLD_STATS_SECONDS, _batch_from_display, _children, _class_of, panel_details, parts_by_name,
+)
+from native.scaleform.screens.outfitting import _peek_shop_item_details
 
 # Outfitting is read several times a second while it is open, so a longer gap means that it was left.
 _LEFT_SCREEN_SECONDS = 1.5
@@ -160,6 +164,24 @@ def stat_lines(name: tuple[str, ...], details: dict[str, Any] | None, cache: UIS
     return lines
 
 
+def _changes_behind(graph: Any, ancestors: Ancestors, name: str | None, cache: UISessionCache | None) -> tuple[str, ...]:
+    """What the module in the window for buying changes: first the open page of Ship Specs, then the module's own stats.
+
+    The game shows both only behind the window, where they stay as they were on the module's tile.
+    """
+    content = _find_ancestor(ancestors, classes=('Content',))
+    if content is None:
+        return ()
+    obj = _safe_from_display(graph, content[0])
+    specs, node = _read_ref_or_child_node(graph, obj, content[0], 'loadoutStats', cache)
+    lines = _specs_page(graph, specs, node, cache) if specs is not None else ()
+    _shop, shop = _read_ref_or_child_node(graph, obj, content[0], 'shopBrowserScreen', cache, max_depth=6)
+    if shop is not None:
+        lines += tuple(_peek_shop_item_details(
+            graph, ((shop, 'screens::ShopBrowserScreen'),), cache=cache, include_slot_info=False, expected_item_name=name)['stats'])
+    return changed_lines(lines)
+
+
 def popup_reading(graph: Any, ancestors: Ancestors, cache: UISessionCache | None) -> tuple[str | None, tuple[str, ...]]:
     """The name of the window for one module, with the module in it, and what the window shows about it.
 
@@ -181,7 +203,10 @@ def popup_reading(graph: Any, ancestors: Ancestors, cache: UISessionCache | None
     title = (text('title') if bought else None) or POPUP_LABELS[_short_class_name(found[1])]
     _obj, icons = _read_ref_or_child_node(graph, popup, node, 'moduleIconDetails', cache)
     marks = _collect_named_texts(graph, icons) if icons else []  # such as the mount of a weapon
-    lines = [module, *(_clean_text_token(mark) for _name, mark in marks), text('itemDescription')]
+    changes = panel_details(
+        cache, ('changes', node['address'], module), quick=lambda: {'lines': ()},
+        full=lambda: {'lines': _changes_behind(graph, ancestors, text('itemName'), cache)})['lines'] if bought else ()
+    lines = [module, *(_clean_text_token(mark) for _name, mark in marks), *changes, text('itemDescription')]
     for box, label, value in (('itemCost', 'descriptionLabel', 'costLabel'), ('balance', None, 'creditsLabel')):
         obj, part = _read_ref_or_child_node(graph, popup, node, box, cache)
         amount = _read_ref_or_child_text(graph, obj, part, value, cache) if obj or part else None
@@ -244,22 +269,37 @@ def _named_values(label: str, value: str) -> str:
     return f'{label}: {", ".join(values)}'
 
 
-def _specs_lines(texts: list[tuple[str, str]]) -> list[str]:
+def _stat_changes(graph: Any, stat: dict, obj: dict | None, cache: UISessionCache | None) -> dict[str, Any]:
+    """What the arrows of a stat say, by the names the game has for them. The box for the power has three of them."""
+    if obj is None:
+        return {}
+    if _class_of(graph, obj, cache) != 'PowerConsumptionStats':
+        return _read_fields_fast(graph, obj, (('_benefit', 'int32'),), cache)
+    found = _read_fields_fast(graph, obj, (('_powerAvailableBenefit', 'int32'),), cache)
+    readout = parts_by_name(graph, stat, ('readout',)).get('readout')
+    drawn = _safe_from_display(graph, readout) if readout is not None else None
+    if drawn is not None:
+        found |= _read_fields_fast(
+            graph, drawn, (('_powerDrawRetractedBenefit', 'int32'), ('_powerDrawDeployedBenefit', 'int32')), cache)
+    return found
+
+
+def _specs_lines(texts: list[tuple[str, str]], changes: dict[str, Any]) -> list[str]:
     fields = {name: text for name, text in texts}
     if 'retractedLabel' in fields:  # the box for the power, whose title and maximum have no names of their own
         rest = [text for name, text in texts if not name.startswith(('retracted', 'deployed'))]
-        lines = [' '.join(sorted(rest, key=lambda text: text[:1].isdigit()))]
+        lines = [with_change(' '.join(sorted(rest, key=lambda text: text[:1].isdigit())), changes.get('_powerAvailableBenefit'))]
         for state in ('retracted', 'deployed'):
             value = fields.get(f'{state}OverdrawnValueField') or fields.get(f'{state}ValueField')
             if value and fields.get(f'{state}Label'):
-                lines.append(f'{fields[f"{state}Label"]} {value}')
+                lines.append(with_change(f'{fields[f"{state}Label"]} {value}', changes.get(f'_powerDraw{state.title()}Benefit')))
         return [line for line in lines if line]
     lines, value = [], None
     for name, text in texts:
         if name == 'valueField':
             value = text
         elif name == 'labelField' and value is not None:
-            lines.append(_named_values(text, value))
+            lines.append(with_change(_named_values(text, value), changes.get('_benefit')))
             value = None
     return lines
 
@@ -289,9 +329,10 @@ def _specs_page(graph: Any, specs: dict, node: dict | None, cache: UISessionCach
         lines = []
         for side in ('statsLeft', 'statsRight'):
             _obj, column = _read_ref_or_child_node(graph, specs, node, side, cache)
-            for stat in _stat_nodes(graph, column) if column is not None else ():
+            stats = _stat_nodes(graph, column) if column is not None else []
+            for stat, obj in zip(stats, _batch_from_display(graph, stats) if stats else ()):
                 texts = [(name, _clean_text_token(text)) for name, text in _collect_named_texts(graph, stat, max_nodes=64)]
-                lines += _specs_lines([(name, text) for name, text in texts if text])
+                lines += _specs_lines([(name, text) for name, text in texts if text], _stat_changes(graph, stat, obj, cache))
     except _LIVE_ERRORS:
         raise
     except Exception:

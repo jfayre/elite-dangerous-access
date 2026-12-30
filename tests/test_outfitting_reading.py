@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from elite_access.i18n import use_language
 from elite_access.ui import UIProvider
 from elite_access.ui.transitions import TransitionsMixin
+from native.scaleform.blocks import changed_lines, page_lines
 from native.scaleform.focus_extract import _extract_focused_node_hit
 from native.scaleform.focus_format import format_ui_focus
 from native.scaleform.models import UIFocusSnapshot, UISessionCache
@@ -395,6 +396,56 @@ class PanelTests(unittest.TestCase):
         with use_language('en'):
             self.assertEqual(screen.hit(screen.tile('Cargo Racks'), screen.shop, screen.grid, index=0).reader_lines,
                              ('Nothing more to read here',))
+
+
+class ChangeTests(unittest.TestCase):
+    """The arrows beside the stats, which say what a module changes. Recorded in the shop on 2026-12-30."""
+
+    def _stat(self, screen, label, value, benefit):
+        return screen.part(None, [screen.text('valueField', value), screen.text('labelField', label)],
+                           'itemRenderers::StatLine', _benefit=benefit)
+
+    def test_each_arrow_says_its_direction_and_whether_that_is_good(self):
+        screen = _Outfitting()
+        rows = (('Optimised mass', '585.0 t', 1), ('Integrity', '46', -1), ('Power draw', '0.14MW', 2), ('Boot time', '10s', -2),
+                ('Mass', '10.00 t', 0), ('Supercruise Overcharge', 'Unavailable', -1), ('Thermal load', '18.0/s', None))
+        page = screen.part(None, [self._stat(screen, *row) for row in rows])
+        with use_language('en'):
+            lines = page_lines(screen, page)
+            self.assertEqual(lines, (
+                'Optimised mass: 585.0 t, higher, better', 'Integrity: 46, lower, worse', 'Power draw: 0.14MW, lower, better',
+                'Boot time: 10s, higher, worse', 'Mass: 10.00 t', 'Supercruise Overcharge: Unavailable, worse', 'Thermal load: 18.0/s'))
+            self.assertEqual(changed_lines(lines), (*lines[:4], lines[5]))
+
+    def test_the_window_for_buying_says_what_changes_on_the_ship_and_on_the_module(self):
+        screen = _Outfitting()
+        general = [self._stat(screen, 'Speed (top | boost)', '329 | 465m/s', 0),
+                   self._stat(screen, 'Jump Min/Current/Max', '19.84 | 27.24 | 28.84Ly', 1)]
+        screen.column(screen.left, general)
+        readout = screen.part('readout', [screen.text(name, text) for name, text in (
+            ('retractedLabel', 'Retracted'), ('deployedLabel', 'Deployed'), ('deployedValueField', '14.16MW'),
+            ('retractedValueField', '11.54MW'))], 'components::PowerConsumption', _powerDrawRetractedBenefit=-2, _powerDrawDeployedBenefit=0)
+        total = screen.part(None, [screen.label('Total Power'), screen.label('15.60MW')])
+        box = screen.part(None, [screen.part('statsBox', [readout, total])], 'components::PowerConsumptionStats', _powerAvailableBenefit=1)
+        screen.column(screen.right, [box])
+        pane = screen.part('itemStatsScrollPane', [screen.part(None, [
+            self._stat(screen, 'Mass', '10.00 t', 0), self._stat(screen, 'Optimised mass', '585.0 t', 1)])], 'c::ScrollPane')
+        name = screen.label('Frame Shift Drive (SCO)')
+        info = screen.part('infoBox', [name, pane], 'components::ShopItemDetailsPanel', itemName=name, itemStatsScrollPane=pane)
+        shop = screen.part('shopBrowserScreen', [info], 'screens::ShopBrowserScreen', infoBox=info)
+        screen.objects[screen.content['address']]['values']['shopBrowserScreen'] = shop
+        labels = {field: screen.label(text) for field, text in (
+            ('title', 'Buy module'), ('moduleClass', '4A'), ('itemName', 'Frame Shift Drive (SCO)'), ('itemDescription', 'A ship drive.'))}
+        window = screen.part(None, list(labels.values()), 'popups::ShopItemPopup', **labels)
+        buy = screen.part('buyButton', [screen.text('labelField', 'Buy and equip')], 'c::ButtonWithDescription', _isFocused=True)
+        with use_language('en'):
+            self.assertEqual(screen.hit(buy, window).reader_lines, (
+                '4A Frame Shift Drive (SCO)', 'Jump: Min 19.84, Current 27.24, Max 28.84Ly, higher, better',
+                'Total Power 15.60MW, higher, better', 'Retracted 11.54MW, higher, worse', 'Optimised mass: 585.0 t, higher, better',
+                'A ship drive.'))
+            # The stats of another module behind the window are never given to this one.
+            screen.texts[screen.kids[name['address']][0]['address']] = 'Thrusters'
+            self.assertNotIn('Optimised', ' '.join(screen.hit(buy, window).reader_lines))
 
 
 class SpecsTests(unittest.TestCase):

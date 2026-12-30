@@ -45,6 +45,10 @@ _MAX_PARTS = 1500  # Home has about 170
 
 _TRENDS = {'up': ('상승', 'rising'), 'positive': ('상승', 'rising'), 'down': ('하락', 'falling'), 'negative': ('하락', 'falling')}
 
+# The arrow beside a stat, compared with the module in the slot now. The sign says better or worse, and 2 that less of it is better.
+_HIGHER, _LOWER, _BETTER, _WORSE = ('높음', 'higher'), ('낮음', 'lower'), ('좋아짐', 'better'), ('나빠짐', 'worse')
+_CHANGES = {1: (_HIGHER, _BETTER), -1: (_LOWER, _WORSE), 2: (_LOWER, _BETTER), -2: (_HIGHER, _WORSE)}
+
 _FACTION_MARKS = (('chosenFactionIcon', '선택한 세력', 'chosen faction'), ('opponentFactionIcon', '상대 세력', 'opponent faction'))
 
 
@@ -106,6 +110,25 @@ def row_line(graph: Any, node: dict, *_more: Any) -> str:
     parts = _shown(graph, node)
     values += _trend(graph, parts.get('arrow') or _shown(graph, parts.get('bar')).get('arrow'))
     return ': '.join(part for part in (label, ', '.join(values)) if part)
+
+
+def with_change(line: str, benefit: Any) -> str:
+    """'Optimised mass: 585.0 t, higher, better'. A stat without a number, such as 'Available', is only better or worse."""
+    words = _CHANGES.get(benefit) if type(benefit) is int else None
+    if not line or not words:
+        return line
+    has_number = any(sign.isdigit() for sign in line)
+    return ', '.join((line, *(_pick(*word) for word in (words if has_number else words[1:]))))
+
+
+def changed_lines(lines: Any) -> tuple[str, ...]:
+    """The lines to which ``with_change`` added something."""
+    endings = tuple(f', {_pick(*word)}' for word in (_BETTER, _WORSE))
+    return tuple(line for line in lines if line.endswith(endings))
+
+
+def _stat_line(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> str:
+    return with_change(row_line(graph, node), _read_fields_fast(graph, obj, (('_benefit', 'int32'),), cache).get('_benefit'))
 
 
 def _rank(graph: Any, node: dict, obj: dict, cache: UISessionCache | None) -> str:
@@ -193,7 +216,7 @@ def module_row(focus: Focus, reading: Reading) -> None:
         ('usageField', 'usageValueField'), ('outputField', 'outputValueField')) if label in drawn and value in drawn)
 
 
-KINDS = {**dict.fromkeys(ROWS, row_line), 'RankIndicator': _rank, 'SystemFaction': _faction,
+KINDS = {**dict.fromkeys(ROWS, row_line), 'StatLine': _stat_line, 'MultiStatLine': _stat_line, 'RankIndicator': _rank, 'SystemFaction': _faction,
          'CargoListFooter': _footer, 'RefineryFooter': _footer}
 
 
