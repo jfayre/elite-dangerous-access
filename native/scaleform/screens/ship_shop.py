@@ -12,7 +12,7 @@ from typing import Any
 
 from elite_access.line_reader import split_lines
 from native.scaleform._i18n import _pick, _t
-from native.scaleform.blocks import page_lines
+from native.scaleform.blocks import as_toggle, page_lines
 from native.scaleform.dom import _find_ancestor, _read_ref_or_child_node
 from native.scaleform.memory import _read_dynamic_object_strings, _read_fields_fast
 from native.scaleform.models import UISessionCache
@@ -82,9 +82,8 @@ def ship_shop(focus: Focus, reading: Reading) -> None:
             reading.texts = (*reading.texts, _pick('구매 불가', 'unavailable'))
     elif focus.name in ('toggleButton', 'exitOptionsButton'):
         reading.description = None  # the costs belong to the purchase button, and the arrows still read them here
-        if focus.short_cls == 'SwitchButton' and reading.texts:
-            # Its name is the choice that is set and changes with it, unlike the switch in Outfitting, which is on or off.
-            reading.texts = (*reading.texts, _pick('스위치', 'switch'))
+        if focus.short_cls == 'SwitchButton':
+            reading.texts = as_toggle(reading.texts)
 
 
 def _lines(focus: Focus, reading: Reading) -> tuple[str, ...]:

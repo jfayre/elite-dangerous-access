@@ -9,6 +9,7 @@ from typing import Any
 
 from native.menu_discovery import DiscoveryPacket
 from native.scaleform._i18n import _pick, _t
+from native.scaleform.blocks import as_toggle
 from native.scaleform.dom import _MODULE_CLASS_RE
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.memory import _read_field_fast, _read_fields_fast, _read_string_field_fast
@@ -24,7 +25,7 @@ from native.scaleform.screens.outfitting_helpers import (
 )
 from native.scaleform.screens.outfitting_reading import (
     group_state, lines_or_note, popup_reading, ship_specs, shop_section, slot_texts, stat_lines,
-    store_button, store_row, stored_only, swap_texts, switch_state, with_mount, without_icons,
+    store_button, store_row, stored_only, swap_texts, with_mount, without_icons,
 )
 
 
@@ -335,7 +336,7 @@ def outfitting_wording(focus: Focus, reading: Reading) -> None:
     elif short_cls == 'StoreMultipleButton':
         reading.texts = store_button(reading.texts)
     elif short_cls == 'SwitchButton':
-        reading.texts = switch_state(graph, obj, reading.texts, cache)
+        reading.texts = as_toggle(reading.texts)
     ship_specs(focus, reading)
     reading.lines = tuple(map(without_icons, lines_or_note(short_cls, reading.lines)))
     reading.texts = tuple(map(without_icons, reading.texts))

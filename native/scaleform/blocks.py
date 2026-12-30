@@ -121,6 +121,14 @@ def with_change(line: str, benefit: Any) -> str:
     return ', '.join((line, *(_pick(*word) for word in (words if has_number else words[1:]))))
 
 
+def as_toggle(texts: tuple[str, ...]) -> tuple[str, ...]:
+    """'Store current module, toggle'. The name of a SwitchButton is the choice that is set and changes with it.
+
+    So 'off' behind 'Store current module' would say the opposite.
+    """
+    return (*texts, _pick('전환 버튼', 'toggle')) if texts else texts
+
+
 def changed_lines(lines: Any) -> tuple[str, ...]:
     """The lines to which ``with_change`` added something."""
     endings = tuple(f', {_pick(*word)}' for word in (_BETTER, _WORSE))

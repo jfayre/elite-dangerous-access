@@ -240,12 +240,6 @@ def store_button(texts: tuple[str, ...]) -> tuple[str, ...]:
     return texts[1], texts[0], _t('보관함 {1} 중 {0}', 'storage {} of {}', held[1], held[2])
 
 
-def switch_state(graph: Any, obj: dict, texts: tuple[str, ...], cache: UISessionCache | None) -> tuple[str, ...]:
-    """The name of a switch with 'on' or 'off' behind it, which the game only draws."""
-    is_on = _read_field_fast(graph, obj, '_switchedOn', 'boolean', cache)
-    return (*texts, _pick('켜짐', 'on') if is_on else _pick('꺼짐', 'off')) if texts and type(is_on) is bool else texts
-
-
 # Ship Specs
 
 

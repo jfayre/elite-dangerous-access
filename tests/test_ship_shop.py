@@ -85,7 +85,7 @@ class ShipShopTests(unittest.TestCase):
         # The name of the switch is the choice that is set, so 'off' behind 'Store current ship' would say the opposite.
         costs = 'Cobra Mk III, Total: 342,939 Cr'
         for name, cls, text, spoken, description in (
-                ('toggleButton', 'elite.components::SwitchButton', 'Exchange current ship', ('Exchange current ship', 'switch'), None),
+                ('toggleButton', 'elite.components::SwitchButton', 'Exchange current ship', ('Exchange current ship', 'toggle'), None),
                 ('exitOptionsButton', 'core.components::Button', 'Back', ('Back',), None),
                 ('button', 'core.components::Button', 'Exchange ship Cost: 342,939 Cr', ('Exchange ship Cost: 342,939 Cr',), costs)):
             with self.subTest(name):

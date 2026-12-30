@@ -227,9 +227,9 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(screen.hit(buy, window).popup_label, 'Buy module, 1G Pulse Laser (Loaned)')
 
     def test_the_switch_and_the_fate_of_the_old_module(self):
-        """The mod said 'will be stored, 0 Cr' and nothing about the switch. The price was in a hidden box."""
+        """The mod said 'Store current module, off', although the name of the switch is the choice that is set."""
         with use_language('en'):
-            for stored in (True, False):
+            for stored, name in ((True, 'Store current module'), (False, 'Sell current module')):
                 screen, window = self._window('ShopItemPopup', title='Buy module')
                 kept = screen.part(None, [screen.text('textField', 'Replaced module will be stored')], 'c::Label', visible=stored)
                 price = screen.label('1,200 Cr')
@@ -239,10 +239,10 @@ class WindowTests(unittest.TestCase):
                                    sellEquippedBox=sold, sellPriceLabel=price)
                 self_values = screen.objects[window['address']]['values']
                 self_values['selectedSlotInfo'] = info
-                switch = screen.part('storeReplacedModulesSwitch', [screen.text('labelField', 'Store current module')],
-                                     'core.components::SwitchButton', _isFocused=True, _switchedOn=stored)
+                switch = screen.part('storeReplacedModulesSwitch', [screen.text('labelField', name)],
+                                     'core.components::SwitchButton', _isFocused=True, _switchedOn=not stored)
                 hit = screen.hit(switch, window)
-                self.assertEqual(hit.texts, ('Store current module', 'on' if stored else 'off'))
+                self.assertEqual(hit.texts, (name, 'toggle'))
                 self.assertEqual(hit.description, 'Replaced module will be stored' if stored
                                  else 'Replaced module will be sold for 1,200 Cr')
 

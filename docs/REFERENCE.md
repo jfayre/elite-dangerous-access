@@ -146,7 +146,7 @@ In the Codex, the first page of **Commander** has the ranks again and an overvie
 
 In the Shipyard they read what the screen shows about the ship you are on. You hear the size of landing pad it needs, its stats and its description, one line at a time. "More than your ship" compares a value with the ship you fly now. You do not have to open the details page of the game for this. A ship that you can't buy at this station has "unavailable" after its price, and the first line says why, such as "The vendor does not currently stock this ship."
 
-When you buy a ship, a switch decides what happens to the ship you fly now. Its name is the choice that is set, "Store current ship" or "Exchange current ship", and `Space` changes it. If you exchange the ship, it is traded in and lowers the price. The purchase button says the costs.
+When you buy a ship, a toggle decides what happens to the ship you fly now. Its name is the choice that is set, "Store current ship" or "Exchange current ship", and `Space` changes it. If you exchange the ship, it is traded in and lowers the price. The purchase button says the costs.
 
 In the Codex, **Commander** and then **Stats** has 14 groups, such as **Balance** and **Combat**. The same keys read the numbers of the group you are on. **Session Log** is a list of what you did. `Space` opens an entry, and the mod says "open" on it. The same keys then read its details, which are also one step to the right. They stay on that entry until you open another one.
 
@@ -224,7 +224,7 @@ Weapons also say how they are mounted. A gimballed gun turns a little towards th
 
 **The shop:** You hear "Shop", the open group and the class of the slot you are filling. The kinds of modules are tiles in rows of four. `Left Arrow` and `Right Arrow` move along a row, and `Up Arrow` and `Down Arrow` jump to another row, so use left and right to hear them all. `Left Arrow` in the first column leaves the tiles for the groups of the shop, and `Right Arrow` goes back. "3 available for credits" is the number of different modules of that kind the station sells for credits, including those that do not fit your slot. "Available for Merc Coin" counts those that cost Merc Coins, which are a separate currency.
 
-Press `Space` on a tile for its modules. Each says its class and grade, name, price, and whether it fits. `Space` on a module opens a window with **Buy and equip**, and nothing is bought until you press `Space` there. When the slot is not empty, the window also says which module is replaced, and whether it will be stored or sold. The switch **Store current module** in the bottom row says "on" or "off".
+Press `Space` on a tile for its modules. Each says its class and grade, name, price, and whether it fits. `Space` on a module opens a window with **Buy and equip**, and nothing is bought until you press `Space` there. When the slot is not empty, the window also says which module is replaced, and whether it will be stored or sold. The toggle in the bottom row decides that. Its name is the choice that is set, "Store current module" or "Sell current module", and `Space` changes it.
 
 `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the stats of the module one at a time, both on your ship and in the shop. "No stats shown yet" means that the game is still drawing them, so press the key again. In Outfitting these keys never move the focus. "Power draw" is what the module takes from the power plant.
 
