@@ -406,6 +406,7 @@ class RadarBridgeCache:
     build_id: str | None = None
     surroundings: Any = None  # native.surroundings.SurroundingsCache
     guns: Any = None  # native.gun_ranges.GunCache
+    fights: Any = None  # native.gun_ranges.FightCache
     told_rocks: set[bytes] = field(default_factory=set)  # the depleted rocks the pilot was told about. They stay when the rest is forgotten
     red_since: dict[int, tuple[float, float]] = field(default_factory=dict)  # by contact, the first and last time its mark looked red
 

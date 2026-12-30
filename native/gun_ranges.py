@@ -13,7 +13,7 @@ Every gun is a thing of its own with two components that matter here. All places
 - ``VesselDamageTracker`` of a ship that is hit: +0x130 is the time when a player last hit it, in seconds and, at +0x138, nanoseconds.
   +0xE8 leads to that player, with the same address as ``VesselOwnership`` +0x80 of the ship the player flies. Lasers and cannons both
   count. In a fight on 29 December 2026 it stood still from the moment the target was out of our reach, while police ships went on
-  hitting it. +0xD8 leads to the last attacker of any kind and +0x120 is the time of that hit. The mod doesn't use these two yet.
+  hitting it. +0xD8 leads to the last attacker of any kind, with the ship's entity at +0xC8 there, and +0x120 is the time of that hit.
 
 Turrets are left out of the first two answers, because the lock tone is only for guns that the pilot has to aim (decided by the fork's owner).
 
@@ -24,12 +24,12 @@ a straight line. The cockpit display changed from "Out of Range" to ready at 4,0
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import struct
 from typing import Any
 
-from native.component_lists import Row, entries, packet, pointer
+from native.component_lists import Row, entries, packet, pointer, read_each
 from native.surroundings import KNOWN_SURROUNDINGS_BY_BUILD
 
 KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
@@ -50,6 +50,8 @@ KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
         'tracker_type': 0x5291D20,
         'own_hit': 0x130,
         'hit_by': 0xE8,
+        'any_hit': 0x120,
+        'any_hit_by': 0xD8,
         'owner_type': 0x53E1CD8,
         'flown_by': 0x80,
     },
@@ -57,6 +59,8 @@ KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
 
 GUNS_EVERY_S = 2.0  # how often the lists are looked through for our guns
 RANGES_EVERY_S = 0.125  # how often the fire group, the locks and the numbers are read
+FIGHTS_EVERY_S = 1.0  # how often we look who hits whom
+FIGHT_S = 10.0  # our own choice of how long after a hit two ships still count as fighting
 KEEP_S = 1.0  # how long the last answer counts when a reading fails
 _MOST_GUNS = 16
 _LONGEST_M = 100_000.0
@@ -192,3 +196,40 @@ def read_own_hit(session: Any, *, build_id: str | None, target: int, sensor: int
     if found is None:
         cache.hit_places = None
     return found
+
+
+@dataclass
+class FightCache:
+    hits: dict[int, int] = field(default_factory=dict)  # when each ship was last hit, on the game's clock
+    recent: dict[int, dict[int, float]] = field(default_factory=dict)  # by ship that was hit: each attacker, and when we saw it hit
+    read_at: float = -1e9
+
+
+def read_fights(session: Any, *, build_id: str | None, ships: set[int], cache: FightCache, now: float) -> dict[int, tuple[int, ...]]:
+    """Which of these ships were hit a moment ago, and by whom, the latest first. All are entities, and 0 is an unknown attacker.
+
+    A ship counts from the first hit that we see happen, because the time of an earlier one says nothing about now."""
+    known = KNOWN_GUNS_BY_BUILD.get(build_id or '')
+    if known is None:
+        return {}
+    if not 0.0 <= now - cache.read_at < FIGHTS_EVERY_S:
+        cache.read_at = now
+
+        def last_hit(row: Row) -> tuple[int, int]:
+            by, at = known['any_hit_by'], known['any_hit']
+            raw = session.read(row[1] + by, at - by + 12, *row[3:])
+            seconds, nanoseconds = struct.unpack_from('<qI', raw, at - by)
+            handle = pointer(raw)
+            attacker = pointer(session.read(handle + 0xC8, 8, row[1] + by, handle, 0xD0)) if handle else 0
+            return seconds * 10**9 + nanoseconds, attacker
+
+        rows = packet(session, lambda: [r for r in entries(session, known['trackers']) if r[0] in ships])
+        found = read_each(session, rows, last_hit) if rows else {}
+        for ship, (hit, attacker) in found.items():
+            if hit > cache.hits.get(ship, hit):
+                cache.recent.setdefault(ship, {})[attacker] = now
+            cache.hits[ship] = hit
+        cache.hits = {s: h for s, h in cache.hits.items() if s in ships}
+    lately = {s: {a: at for a, at in by.items() if now - at < FIGHT_S} for s, by in cache.recent.items() if s in ships}
+    cache.recent = {s: by for s, by in lately.items() if by}
+    return {s: tuple(sorted(by, key=by.__getitem__, reverse=True)) for s, by in cache.recent.items()}

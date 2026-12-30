@@ -55,6 +55,7 @@ class Category:
 CATEGORIES: tuple[Category, ...] = (
     Category('all', lambda: pick('전체', 'Everything'), lambda o: True),
     Category('hostile', lambda: pick('적대 함선', 'Hostile ships'), is_hostile),
+    Category('combat', lambda: pick('교전 중인 함선', 'Ships in combat'), lambda o: o.fighting),
     Category('ships', lambda: pick('기타 함선', 'Other ships'), lambda o: o.kind == 'ship' and not is_hostile(o)),
     Category('stations', lambda: pick('정거장', 'Stations'), lambda o: o.kind == 'station'),
     Category('settlement', lambda: pick('정착지', 'Settlement'), lambda o: o.kind in PARTS),
@@ -152,9 +153,22 @@ def direction(unit_ruf: Sequence[float] | None) -> str | None:
     return ', '.join(p for p in (along, beside) if p) or None
 
 
-def describe(o: Any, *, tracked: bool = False) -> str:
+def fight_words(o: Any) -> str | None:
+    """Whom a ship fights, in a few words. An attack on the pilot comes first."""
+    if o.attacks is not None and o.attacks.own:
+        return pick('나를 공격 중', 'attacking you')
+    if o.hit_by is not None:
+        if o.hit_by.own:
+            return pick('내가 명중시킴', 'hit by you')
+        return pick('경찰에게 피격', 'hit by police') if o.hit_by.police else t('{name}에게 피격', 'hit by {name}', name=label(o.hit_by))
+    if o.attacks is not None:
+        return t('{name} 공격 중', 'attacking {name}', name=label(o.attacks))
+    return pick('피격 중', 'under fire') if o.fighting else None
+
+
+def describe(o: Any, *, tracked: bool = False, fight: bool = False) -> str:
     seen = o.affiliation != 'unresolved' and not o.own
-    parts = [label(o), pick('플레이어', 'player') if seen and o.human else None, o.pilot if seen else None, distance_text(o.distance_m), direction(o.unit_ruf)]
+    parts = [label(o), pick('플레이어', 'player') if seen and o.human else None, o.pilot if seen else None, fight_words(o) if fight else None, distance_text(o.distance_m), direction(o.unit_ruf)]
     if o.is_target:
         parts.append(pick('표적', 'your target'))
     if tracked:
@@ -196,6 +210,9 @@ class ObjectList:
         self._order = [o.key for o in shown]
         return shown
 
+    def _describe(self, found: Any, tracked: tuple | None) -> str:
+        return describe(found, tracked=found.key == tracked, fight=CATEGORIES[self.category].name == 'combat')
+
     def current(self, objects: Sequence[Any]) -> Any | None:
         return next((o for o in objects if o.key == self.chosen), None)
 
@@ -219,7 +236,7 @@ class ObjectList:
         if found is None:
             return self._nothing(objects)
         left = [k for k in self._order if k in there]
-        return t('{what}, {total}개 중 {at}번째', '{what}, {at} of {total}', what=describe(found, tracked=found.key == tracked),
+        return t('{what}, {total}개 중 {at}번째', '{what}, {at} of {total}', what=self._describe(found, tracked),
                  at=left.index(found.key) + 1, total=len(left))
 
     def change_category(self, objects: Sequence[Any], by: int, now: float, tracked: tuple | None = None) -> str:
@@ -248,7 +265,7 @@ class ObjectList:
         self.chosen = shown[0].key if shown else None
         if not shown:
             return f'{title}. {self._nothing(objects)}'
-        return f'{title}, {len(shown)}. {describe(shown[0], tracked=shown[0].key == tracked)}'
+        return f'{title}, {len(shown)}. {self._describe(shown[0], tracked)}'
 
     def _nothing(self, objects: Sequence[Any]) -> str:
         self.chosen = None

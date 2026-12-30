@@ -159,6 +159,9 @@ class SpaceObject:
     depleted: bool = False  # a rock with nothing left, which the game has told the pilot
     own: bool = False  # the pilot's own ship, while they drive the SRV
     place: Vec3 | None = None  # where it is while the pilot drives, in the coordinates of the SRV's position
+    fighting: bool = False  # it was hit by another ship a moment ago, or hit one
+    hit_by: SpaceObject | None = None  # who hit it, when that is known. ``own`` is the pilot's own ship
+    attacks: SpaceObject | None = None  # whom it hit
 
 
 @dataclass
@@ -718,8 +721,34 @@ def _place_of(contact: Any, own: Vec3, axes: tuple[Vec3, Vec3, Vec3] | None) -> 
     return tuple(at + contact.distance_m * sum(u * axis[i] for u, axis in zip(contact.unit_xyz, axes)) for i, at in enumerate(own))
 
 
+_US = SpaceObject((SHIP, 0), SHIP, 0.0, None, own=True)
+
+
+def with_fights(ships: dict[int, SpaceObject], fights: dict[int, tuple[int, ...]], own_ship: int) -> dict[int, SpaceObject]:
+    """Mark the ships that fight, by entity. Police ships that hit each other by accident don't count."""
+    known, hit_by, attacks, fighting = {**ships, own_ship: _US}, {}, {}, set()
+    for victim, attackers in fights.items():
+        target = known.get(victim)
+        if target is None:
+            continue
+        who = [a for a in attackers if not (target.police and (o := known.get(a)) is not None and o.police)]
+        if not who:
+            continue
+        fighting |= {victim, *who}
+        seen = [a for a in who if a in known]
+        # The police first, because that says the most about a ship, and our own hits last, because the pilot knows about them.
+        seen.sort(key=lambda a: (known[a].own, not known[a].police))
+        if seen:
+            hit_by[victim] = known[seen[0]]
+        for a in seen:
+            if a not in attacks or target.own:
+                attacks[a] = target
+    return {e: replace(o, fighting=True, hit_by=hit_by.get(e), attacks=attacks.get(e)) for e, o in ships.items() if e in fighting}
+
+
 def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache: SurroundingsCache, now: float,
-                      affiliations: dict[int, str] | None = None, body_marks: tuple = ()) -> tuple[SpaceObject, ...] | None:
+                      affiliations: dict[int, str] | None = None, body_marks: tuple = (),
+                      fights: dict[int, tuple[int, ...]] | None = None) -> tuple[SpaceObject, ...] | None:
     """Everything around the ship, nearest first. None on a build whose places are not known."""
     recipe = KNOWN_SURROUNDINGS_BY_BUILD.get(build_id or '')
     if recipe is None or sensors is None:
@@ -746,7 +775,7 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
         cache.parts = cache.parts if parts is None else parts
     parts_here = {p.entity: p for p in cache.parts}
     cache.parts_scanned = entities & parts_here.keys()
-    out = []
+    out, ships = [], {}
     for c in contacts:
         if c.flags & FLAG_SHIP == FLAG_SHIP:
             kind = SHIP
@@ -765,6 +794,11 @@ def read_surroundings(session: Any, sensors: Any, *, build_id: str | None, cache
             model=model, police=c.entity in cache.police, affiliation=(affiliations or {}).get(c.handle_obj), is_target=c.is_locked,
             name_key=name_key, own_name=own_name, pilot=cache.pilots.get(c.entity) if kind == SHIP else None,
             human=kind == SHIP and c.entity in cache.humans, own=own, place=_place_of(c, sensors.own_pos, axes) if cache.driving else None))
+        if kind == SHIP and not own:
+            ships[c.entity] = out[-1]
+    if fights:
+        marked = {o.key: o for o in with_fights(ships, fights, cache.own_ship).values()}
+        out = [marked.get(o.key, o) for o in out]
     if axes is not None and cache.driving:
         out += [o for o in (_seen_part(p, sensors.own_pos, axes) for p in cache.parts if p.entity not in entities) if o is not None]
     if axes is not None and body_marks:

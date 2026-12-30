@@ -39,6 +39,27 @@ class English(unittest.TestCase):
             return super().run(result)
 
 
+class Fights(English):
+    POLICE = thing('ship', 5, 2000.0, model='Vulture', police=True)
+    COBRA = thing('ship', 6, 2400.0, model='Cobra Mk III')
+    US = thing('ship', 0, 0.0, own=True)
+
+    def test_whom_a_ship_fights_is_said_in_that_category_only(self):
+        cobra = replace(self.COBRA, fighting=True, hit_by=self.POLICE, attacks=self.POLICE)
+        police = replace(self.POLICE, fighting=True, attacks=self.COBRA)
+        around, moves = (police, cobra, EAGLE), ObjectList()
+        said = [moves.change_category(around, 1, float(n)) for n in range(3)]
+        self.assertEqual(said, ['Ships in combat, 2. Police Vulture, attacking Cobra Mk III, 2.0 km, ahead',
+                                'Other ships, 3. Eagle, 1.4 km, ahead, right and above', 'Everything, 3. Eagle, 1.4 km, ahead, right and above'])
+        moves.change_category(around, 1, 20.0)
+        self.assertEqual(moves.step(around, 1, 21.0), 'Cobra Mk III, hit by police, 2.4 km, ahead, 2 of 2')
+
+    def test_the_other_words(self):
+        for more, said in (({'attacks': self.US, 'hit_by': self.POLICE}, 'attacking you'), ({'hit_by': self.US}, 'hit by you'),
+                           ({'hit_by': EAGLE}, 'hit by Eagle'), ({'hit_by': PIRATE}, 'hit by Hostile Viper Mk III'), ({}, 'under fire')):
+            self.assertEqual(describe(replace(self.COBRA, fighting=True, **more), fight=True), f'Cobra Mk III, {said}, 2.4 km, ahead')
+
+
 class Wording(English):
     def test_name_distance_and_rough_direction(self):
         self.assertEqual(describe(EAGLE), 'Eagle, 1.4 km, ahead, right and above')

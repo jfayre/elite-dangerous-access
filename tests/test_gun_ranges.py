@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from native.gun_ranges import FIXED, GIMBALLED, GUNS_EVERY_S, KEEP_S, KNOWN_GUNS_BY_BUILD, RANGES_EVERY_S, TURRETED, GunCache, guns_locked, read_gun_ranges, read_own_hit
+from native.gun_ranges import FIGHT_S, FIXED, GIMBALLED, GUNS_EVERY_S, KEEP_S, KNOWN_GUNS_BY_BUILD, RANGES_EVERY_S, TURRETED, FightCache, GunCache, guns_locked, read_fights, read_gun_ranges, read_own_hit
 from native.menu_watch_probe import PacketAnchorChanged
 from native.surroundings import KNOWN_SURROUNDINGS_BY_BUILD
 from test_surroundings import BASE, Memory
@@ -171,6 +171,43 @@ class OwnHitTests(unittest.TestCase):
         self.assertIsNone(self.look(10.0, target=0))
         self.assertIsNone(self.look(10.0, target=0x960000))
         self.assertIsNone(self.look(10.0, build='0' * 64))
+
+
+class FightReadingTests(unittest.TestCase):
+    A, B, TRACKERS, HANDLE = 0x910000, 0x920000, 0x500000, 0x960000
+
+    def setUp(self):
+        self.memory, self.cache = Memory(), FightCache()
+        self.memory.components(KNOWN['trackers'], self.TRACKERS, [self.A, self.B])
+        for i, ship in enumerate((self.A, self.B)):
+            self.memory.add(self.HANDLE + i * 0x1000, 0xD0)
+            self.memory.put(self.HANDLE + i * 0x1000 + 0xC8, '<Q', ship)
+
+    def hit(self, victim, attacker, seconds):
+        at = self.TRACKERS + 0x80 + victim * KNOWN['trackers'][1]
+        self.memory.put(at + KNOWN['any_hit'], '<qI', seconds, 0)
+        self.memory.put(at + KNOWN['any_hit_by'], '<Q', self.HANDLE + attacker * 0x1000 if attacker is not None else 0)
+
+    def look(self, now, build=BUILD):
+        return read_fights(self.memory, build_id=build, ships={self.A, self.B}, cache=self.cache, now=now)
+
+    def test_a_hit_counts_when_it_happens_and_for_a_while(self):
+        self.hit(0, 1, 500)
+        self.assertEqual(self.look(10.0), {})  # nobody knows how long ago that was
+        self.hit(0, 1, 501)
+        self.assertEqual(self.look(11.0), {self.A: (self.B,)})
+        self.assertEqual(self.look(11.0 + FIGHT_S - 0.5), {self.A: (self.B,)})
+        self.assertEqual(self.look(11.0 + FIGHT_S), {})
+
+    def test_all_attackers_of_the_last_moments_are_kept(self):
+        self.look(10.0)
+        self.hit(0, 1, 501)
+        self.look(11.0)
+        self.hit(0, None, 502)
+        self.assertEqual(self.look(12.0), {self.A: (0, self.B)})
+
+    def test_nothing_on_another_version(self):
+        self.assertEqual(self.look(10.0, build='0' * 64), {})
 
 
 if __name__ == '__main__':

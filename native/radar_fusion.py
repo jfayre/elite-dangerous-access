@@ -354,16 +354,23 @@ def maybe_enrich_with_sensors(
     fused = enrich_radar_snapshot_with_sensors(
         snap, sensor_snap, red_since=getattr(cache, 'red_since', None), now=time.monotonic())
     try:
-        from native.surroundings import SurroundingsCache, read_surroundings
+        from native.gun_ranges import FightCache, read_fights
+        from native.surroundings import FLAG_SHIP, SurroundingsCache, read_surroundings
 
         around = getattr(cache, 'surroundings', None)
         if not isinstance(around, SurroundingsCache):
             around = SurroundingsCache(told=getattr(cache, 'told_rocks', set()))
             if cache is not None:
                 cache.surroundings = around
+        ships = {c.entity for c in sensor_snap.contacts if c.entity and c.flags & FLAG_SHIP == FLAG_SHIP}
+        fights = {}
+        if ships and cache is not None:
+            if not isinstance(getattr(cache, 'fights', None), FightCache):
+                cache.fights = FightCache()
+            fights = read_fights(session, build_id=build_id, ships=ships | {around.own_ship}, cache=cache.fights, now=time.monotonic())
         objects = read_surroundings(
             session, sensor_snap, build_id=build_id, cache=around, now=time.monotonic(),
-            affiliations=contact_affiliations(fused, sensor_snap), body_marks=getattr(snap, 'body_marks', ()))
+            affiliations=contact_affiliations(fused, sensor_snap), body_marks=getattr(snap, 'body_marks', ()), fights=fights)
     except Exception:  # the object list is an extra, and the radar has to go on without it
         return fused
     return fused if objects is None else replace(fused, surroundings=objects)

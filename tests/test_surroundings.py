@@ -4,13 +4,16 @@ from __future__ import annotations
 import math
 import struct
 import unittest
+from unittest.mock import patch
 
 from native.menu_watch_probe import PacketAnchorChanged
-from native.radar_models import RadarBridgeCache
+from native.gun_ranges import KNOWN_GUNS_BY_BUILD
+from native.radar_fusion import maybe_enrich_with_sensors
+from native.radar_models import RadarBridgeCache, RadarSnapshot
 from native.sensor_bridge import SensorContact, SensorSnapshot
 from native.sensor_recipes import KNOWN_SENSOR_RECIPES_BY_BUILD
 from native.surroundings import (
-    DEPLETED_EVERY_S, FIELD_EVERY_S, KNOWN_SURROUNDINGS_BY_BUILD, ROCK_BOX_SHARE, ROCK_LIMIT_M, SurroundingsCache, chunk_contents, NAME_AGAIN_S, is_police, read_human_ships, read_surroundings, ship_model, with_names,
+    DEPLETED_EVERY_S, FIELD_EVERY_S, KNOWN_SURROUNDINGS_BY_BUILD, ROCK_BOX_SHARE, ROCK_LIMIT_M, SurroundingsCache, chunk_contents, NAME_AGAIN_S, is_police, read_human_ships, read_surroundings, ship_model, SpaceObject, with_fights, with_names,
 )
 
 BUILD, RECIPE = next(iter(KNOWN_SURROUNDINGS_BY_BUILD.items()))
@@ -677,6 +680,55 @@ class Names(unittest.TestCase):
     def test_what_a_chunk_is_made_of(self):
         self.assertEqual(chunk_contents('$indite_name;, $silver_name;'), 'Indite, Silver')
         self.assertIsNone(chunk_contents('\x01\x02'))
+
+
+class FightTests(unittest.TestCase):
+    US, COP, COP2, COBRA, TRADER = 1, 2, 3, 4, 5
+
+    def look(self, fights):
+        ships = {e: SpaceObject(('contact', e), 'ship', 1000.0 * e, None, police=e in (self.COP, self.COP2)) for e in (2, 3, 4, 5)}
+        found = with_fights(ships, fights, self.US)
+        number = lambda o: None if o is None else self.US if o.own else o.key[1]
+        return {e: (number(o.hit_by), number(o.attacks)) for e, o in found.items() if o.fighting}
+
+    def test_both_sides_count(self):
+        self.assertEqual(self.look({self.COBRA: (self.COP,)}), {self.COBRA: (self.COP, None), self.COP: (None, self.COBRA)})
+
+    def test_police_that_hit_each_other_do_not_fight(self):
+        self.assertEqual(self.look({self.COP: (self.COP2,)}), {})
+
+    def test_the_police_are_named_before_others_and_we_come_last(self):
+        self.assertEqual(self.look({self.COBRA: (self.US, self.TRADER, self.COP)})[self.COBRA], (self.COP, None))
+        self.assertEqual(self.look({self.COBRA: (self.US, self.TRADER)})[self.COBRA], (self.TRADER, None))
+        self.assertEqual(self.look({self.COBRA: (self.US,)}), {self.COBRA: (self.US, None)})
+
+    def test_an_attack_on_us_is_known(self):
+        self.assertEqual(self.look({self.COP: (self.COBRA,), self.US: (self.COBRA,)}), {self.COP: (self.COBRA, None), self.COBRA: (None, self.US)})
+
+    def test_an_attacker_that_is_gone_leaves_the_other_ship_in_the_fight(self):
+        self.assertEqual(self.look({self.COBRA: (77,), self.TRADER: (0,)}), {self.COBRA: (None, None), self.TRADER: (None, None)})
+
+
+class FightsOnTheRadar(unittest.TestCase):
+    def test_a_hit_seen_by_the_scanner_reaches_the_object_list(self):
+        memory, cache, handle = Memory(), RadarBridgeCache(), 0x970000
+        guns = KNOWN_GUNS_BY_BUILD[BUILD]
+        for i, key in enumerate(('paint', 'named', 'items', 'stations', 'owners', 'people', 'rings', 'mining')):
+            memory.components(RECIPE[key], 0x3000000 + i * 0x10000, [])
+        for i, place in enumerate(RECIPE['kinds'].values()):
+            memory.components(place, 0x3100000 + i * 0x10000, [])
+        memory.components(guns['trackers'], TABLE, [HAULER, WAKE])
+        memory.add(handle, 0xD0)
+        memory.put(handle + 0xC8, '<Q', WAKE)
+        memory.put(TABLE + 0x80 + guns['any_hit_by'], '<Q', handle)
+        seen = scanner(contact(7, 0x81, 900.0, HAULER), contact(8, 0x81, 1500.0, WAKE))
+        snap = RadarSnapshot(visible=True, spheres=(), small_spheres=(), blips=(), targeted_position=None, radar_sys_addr=1, radar_inst_addr=1, radar_obj_addr=1)
+        with patch('native.sensor_bridge.read_sensor_snapshot', return_value=seen), patch('native.radar_fusion.time.monotonic') as clock:
+            for now in (10.0, 11.5):
+                memory.put(TABLE + 0x80 + guns['any_hit'], '<qI', int(now * 10), 0)
+                clock.return_value = now
+                found = maybe_enrich_with_sensors(memory, snap, build_id=BUILD, cache=cache).surroundings
+        self.assertEqual([(o.key[1], o.fighting, o.hit_by and o.hit_by.key[1], o.attacks and o.attacks.key[1]) for o in found], [(7, True, 8, None), (8, True, None, 7)])
 
 
 if __name__ == '__main__':
