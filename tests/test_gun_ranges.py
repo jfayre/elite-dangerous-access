@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from native.gun_ranges import GUNS_EVERY_S, KEEP_S, KNOWN_GUNS_BY_BUILD, RANGES_EVERY_S, GunCache, read_gun_ranges
+from native.gun_ranges import FIXED, GIMBALLED, GUNS_EVERY_S, KEEP_S, KNOWN_GUNS_BY_BUILD, RANGES_EVERY_S, TURRETED, GunCache, guns_locked, read_gun_ranges
 from native.menu_watch_probe import PacketAnchorChanged
 from test_surroundings import BASE, Memory
 
@@ -33,6 +33,7 @@ class GunRangeTests(unittest.TestCase):
             self.memory.put(control + KNOWN['control_numbers'], '<Q', numbers)
             self.memory.put(numbers + KNOWN['range'], '<f', far)
             self.memory.put(numbers + KNOWN['full_damage'], '<f', full)
+            self.memory.put(numbers + KNOWN['mount_kind'], '<I', GIMBALLED)
 
     @staticmethod
     def mount(i):
@@ -51,9 +52,32 @@ class GunRangeTests(unittest.TestCase):
         self.assertEqual(self.look(10.0 + RANGES_EVERY_S / 2), ((3000.0, 500.0),))
         self.assertCountEqual(self.look(10.0 + RANGES_EVERY_S), ((3000.0, 500.0), (4000.0, 2000.0)))
 
+    def arm(self, *guns):
+        """Put both of our guns in the fire group, each with its mount and whether the game has it locked on."""
+        self.cache = GunCache()
+        for i, (kind, locked) in enumerate(guns):
+            self.memory.put(self.mount(i) + KNOWN['mount_active'], '<B', 1)
+            self.memory.put(NUMBERS + i * 0x100 + KNOWN['mount_kind'], '<I', kind)
+            self.memory.put(self.control(i) + KNOWN['control_locked'], '<B', locked)
+        ranges = self.look(10.0)
+        return ranges, guns_locked(self.cache)
+
+    def test_turrets_count_neither_for_the_lock_nor_for_the_range(self):
+        # 2026-12-29: two turreted lasers kept the tone on with the target 40 degrees off, while the Multi-Cannons pointed ahead.
+        cannon = ((4000.0, 2000.0),)
+        self.assertEqual(self.arm((TURRETED, 1), (GIMBALLED, 0)), (cannon, False))
+        self.assertEqual(self.arm((TURRETED, 1), (GIMBALLED, 1)), (cannon, True))
+        self.assertEqual(self.arm((TURRETED, 0), (GIMBALLED, 1)), (cannon, True))
+        self.assertEqual(self.arm((TURRETED, 1), (TURRETED, 1)), ((), False))
+
+    def test_fixed_guns_have_no_lock_of_their_own(self):
+        self.assertIsNone(self.arm((FIXED, 0), (FIXED, 0))[1])
+        self.assertEqual(self.arm((TURRETED, 1), (FIXED, 0)), (((4000.0, 2000.0),), None))
+
     def test_a_gun_without_numbers_makes_the_whole_answer_unknown(self):
         self.memory.put(self.control(0) + KNOWN['control_numbers'], '<Q', 0)
         self.assertIsNone(self.look(10.0))
+        self.assertIsNone(guns_locked(self.cache))
 
     def test_nonsense_is_no_range(self):
         for far, full in ((float('nan'), 500.0), (1e9, 500.0), (3000.0, -1.0)):

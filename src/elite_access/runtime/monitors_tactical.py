@@ -832,6 +832,7 @@ class TacticalMonitorsMixin:
             'distance': distance_text,
             'off_axis_deg': round(float(off), 1) if isinstance(off, (int, float)) else None,
             'gun_follows': bool(getattr(rad, 'gimbal_tracking', False)),
+            'gun_locked': getattr(rad, 'guns_locked', None),
             'gun_miss_m': round(float(miss), 1) if isinstance(miss, (int, float)) else None,
             'hit_strength': None if strength is None else round(strength, 2),
             'on_target_tone': bool(getattr(self, '_last_crosshair_locked', False)),

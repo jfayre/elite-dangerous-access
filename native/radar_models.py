@@ -297,7 +297,8 @@ class RadarSnapshot:
     gimbal_locked: bool = False
     gimbal_miss_m: float | None = None
     gimbal_seen: bool = False
-    gun_ranges: tuple[tuple[float, float], ...] | None = None  # of the active fire group: maximum range and full damage distance
+    gun_ranges: tuple[tuple[float, float], ...] | None = None  # of the active fire group without turrets: maximum range and full damage distance
+    guns_locked: bool | None = None  # the game has a gimballed gun locked on, see native/gun_ranges.py
     view_count: int = 0
     pair_count: int = 0
     raw_visible_byte: int | None = None

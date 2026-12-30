@@ -403,6 +403,8 @@ def resolve_firing_cone_deg(
                         mk = _item_mount_kind(item)
                         if mk is not None:
                             matched_mounts.append(mk)
+        # A turret aims itself, so the other guns decide.
+        matched_mounts = [m for m in matched_mounts if m != 'turret'] or matched_mounts
         if matched_mounts:
             if any(m in ('gimbal', 'turret') for m in matched_mounts):
                 mk = 'turret' if all(m == 'turret' for m in matched_mounts) else 'gimbal'
@@ -415,6 +417,7 @@ def resolve_firing_cone_deg(
                 native_locked=False,
             )
         all_mounts = [mk for item in hp_items if (mk := _item_mount_kind(item)) is not None]
+        all_mounts = [m for m in all_mounts if m != 'turret'] or all_mounts
         if all_mounts:
             if all(m == 'fixed' for m in all_mounts):
                 return FiringConeDecision(

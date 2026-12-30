@@ -370,6 +370,15 @@ class CombatHandoverTests(unittest.TestCase):
         gun.gimbal_seen = gun.gimbal_tracking = gun.gimbal_locked = False
         self.assertIsNone(look(1.0)[1])
         gun.gimbal_seen = gun.gimbal_tracking = True
+        # The game's own lock of each gun beats the marks on the display, which turrets have too.
+        gun.guns_locked = False
+        self.assertIsNone(look(25.0)[1])
+        self.assertIsNone(look(1.0)[1])
+        gun.gun_ranges = ()  # only turrets in the fire group
+        self.assertIsNone(look(1.0)[1])
+        gun.guns_locked, gun.gimbal_seen, gun.gun_ranges = True, False, ((4000.0, 2000.0),)
+        self.assertTrue(look(25.0)[1].locked)
+        gun.guns_locked, gun.gimbal_seen = None, True
         gun.gun_ranges = None
         runtime._cached_flight_flags['combat_in_range'] = True
         self.assertAlmostEqual(look(25.0)[1].pan, 1.0)  # 25 degrees to the right

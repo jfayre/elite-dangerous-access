@@ -327,6 +327,14 @@ class AutoMountAndRangeTests(unittest.TestCase):
                 self.assertEqual(fly(90.0) + fly(10.0, target_distance_text='2.60km'), [])
                 self.assertEqual(fly(90.0) + fly(10.0, hardpoints=False) + fly(None), [])
 
+    def test_a_turret_beside_a_fixed_gun_does_not_widen_the_cone(self):
+        names = SimpleNamespace(hardpoints=(SimpleNamespace(name='Pulse Laser', status_code=3, tracking=False),
+                                            SimpleNamespace(name='Multi-Cannon', status_code=3, tracking=False)))
+        for mount, kind in (('fixed', 'fixed'), ('gimbal', 'gimbal'), ('turret', 'turret')):
+            mods = {'Modules': [{'Slot': 'SmallHardpoint1', 'Item': 'hpt_pulselaser_turret_small'},
+                                {'Slot': 'MediumHardpoint1', 'Item': f'hpt_multicannon_{mount}_medium'}]}
+            self.assertEqual(resolve_firing_cone_deg(names, modules_info=mods).mount_kind, kind)
+
     def test_shots_are_logged_with_distance_and_aim(self):
         records = []
         monitor = SimpleNamespace(record=lambda _src, kind, data: records.append((kind, data)), _last_crosshair_locked=True,
@@ -338,7 +346,7 @@ class AutoMountAndRangeTests(unittest.TestCase):
         self.assertEqual([(k, d['fired']) for k, d in records], [('combat_shots', 7), ('combat_shots', 2)])
         self.assertEqual(records[0][1], {
             'fired': 7, 'left': 1780, 'distance': '820m', 'off_axis_deg': 4.3,
-            'gun_follows': True, 'gun_miss_m': 3.1, 'hit_strength': None, 'on_target_tone': True})
+            'gun_follows': True, 'gun_locked': None, 'gun_miss_m': 3.1, 'hit_strength': None, 'on_target_tone': True})
 
     def test_select_hostile_emitters_excludes_locked_target(self):
         rad = SimpleNamespace(

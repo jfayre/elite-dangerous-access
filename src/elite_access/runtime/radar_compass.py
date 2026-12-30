@@ -404,10 +404,14 @@ class RadarCompassMixin:
         return (has_hostile, has_armed, target_is_ship, target_is_hostile)
 
     def _gun_follows_target(self) -> bool | None:
-        """Whether the game shows a gimballed gun locked on right now, or None when that is unreadable."""
+        """Whether the game has a gimballed gun locked on right now, or None when that is unreadable. Turrets don't count."""
         rad = getattr(self, '_latest_radar_snap', None)
         age = time.monotonic() - float(getattr(self, '_latest_radar_snap_mono', 0.0) or 0.0)
-        if rad is None or age > 1.0 or not getattr(rad, 'gimbal_seen', False):
+        if rad is None or age > 1.0:
+            return None
+        if getattr(rad, 'guns_locked', None) is not None:
+            return rad.guns_locked
+        if not getattr(rad, 'gimbal_seen', False):
             return None
         return bool(getattr(rad, 'gimbal_tracking', False))
 
