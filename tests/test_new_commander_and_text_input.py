@@ -231,6 +231,17 @@ class NewCommanderRootRegistrationTests(unittest.TestCase):
         self.assertIsNotNone(chosen_dlg)
         self.assertEqual(chosen_dlg[1], 'DialogBoxApp')
 
+        # While docked the game draws its questions in a screen of their own, over the station menu (seen on 2026-12-30).
+        chosen_docked = _run_select(
+            rows2,
+            {
+                res1: {'cls': 'Elite4CockpitServicesPanelApp', 'open': True},
+                res2: {'cls': 'StationDialogBoxApp', 'open': True},
+            },
+            gui_focus=5,
+        )
+        self.assertEqual(chosen_docked[1:3], ('StationDialogBoxApp', 'dialog'))
+
         # 3. NewCommanderScreen2App in secondary_rows (target_mask_set=False) is STILL discovered!
         rows3 = [{'resource': hex(res1), 'node': hex(0x50000), 'target_mask_set': False}]
         chosen_sec = _run_select(rows3, {res1: {'cls': 'NewCommanderScreen2App', 'open': True}}, gui_focus=None)
@@ -494,6 +505,12 @@ class TextInputAndWizardExtractorTests(unittest.TestCase):
             self.assertIn('CMDR Tester, Sidewinder', spoken)
 
     def test_dialog_box_app_reads_body_and_tracks_focused_dialog_button_without_repeating_body(self):
+        for root_class in ('DialogBoxApp', 'StationDialogBoxApp'):
+            with self.subTest(root_class=root_class):
+                self._check_dialog(root_class)
+
+    def _check_dialog(self, root_class):
+        label_name = 'labelField' if root_class == 'DialogBoxApp' else 'text'  # the buttons name their label differently
         # As in the game on 2026-12-28: a nameless container holds the buttons, and _current stays 0 when the focus moves.
         game = {'pid': 10, 'creation': 1, 'path': 'C:/synthetic/Game.exe'}
         session = _StubSession(game)
@@ -505,14 +522,14 @@ class TextInputAndWizardExtractorTests(unittest.TestCase):
             0x23: _n(0x23, 'dialogButtonList'),
             0x24: _n(0x24, '_content'),
             0x25: _n(0x25, 'btnCancel'),
-            0x26: _n(0x26, 'labelField', kind='text'),
+            0x26: _n(0x26, label_name, kind='text'),
             0x27: _n(0x27, 'btnOK'),
-            0x28: _n(0x28, 'labelField', kind='text'),
+            0x28: _n(0x28, label_name, kind='text'),
             0x29: _n(0x29),
         }
         ih_obj = {'as3': 0x99000, 'traits': 0x99, 'owner_slot': 0x23, 'class': 'ListLinearFocusInputHandler', 'values': {}}
         objs = {
-            0x10: _o(0x10, 'DialogBoxApp', values={'isOpen': True, 'isClosing': False}),
+            0x10: _o(0x10, root_class, values={'isOpen': True, 'isClosing': False}),
             0x20: _o(0x20, 'components::DialogBox'),
             0x23: _o(0x23, 'components::DialogButtonList', values={'_current': 0}),
             0x25: _o(0x25, 'components::DialogButton'),
@@ -544,7 +561,7 @@ class TextInputAndWizardExtractorTests(unittest.TestCase):
             },
             refs_map=refs,
         )
-        chosen = (0, 'DialogBoxApp', 'dialog', '대화상자', g, {'root': '0x10'}, objs[0x10])
+        chosen = (0, root_class, 'dialog', '대화상자', g, {'root': '0x10'}, objs[0x10])
         with use_language('ko'), \
              patch('native.scaleform.focus._select_active_root', return_value=chosen):
             snap_cancel = read_active_ui_focus(session, game=game, gui_focus=None)
