@@ -428,34 +428,39 @@ class SpeedMatchSpeechTests(unittest.TestCase):
             said += [(now, text) for text, _, key in res.alerts if key == 'combat:speed_match']
         return said
 
-    def test_said_at_once_and_after_a_lasting_change_by_the_target(self):
+    def test_said_for_a_new_target_and_after_a_lasting_change_by_the_target(self):
         steps = [(n, 7, 100, his) for n, his in enumerate([160] * 4 + [105] * 4 + [85] * 4 + [40] * 4)]
         self.assertEqual(self._run(steps), [
-            (0, '60 slower than target'), (6, 'Matched speed with target'), (14, '60 faster than target')])
+            (2, '60 slower than target'), (6, 'Matched speed with target'), (14, '60 faster than target')])
 
     def test_each_change_of_our_own_speed_gets_an_answer(self):
         # 2026-12-25: from 84 down to 50 and up to 87 against 120. Only "Slower than target" was said, once.
         own = [84] * 4 + [70, 55, 50, 50, 50] + [60, 75, 87, 87, 87]
         self.assertEqual(self._run([(n, 7, v, 120) for n, v in enumerate(own)]), [
-            (0, '36 slower than target'), (7, '70 slower than target'), (12, '33 slower than target')])
+            (2, '36 slower than target'), (7, '70 slower than target'), (12, '33 slower than target')])
 
     def test_the_target_alone_gives_no_new_number(self):
-        self.assertEqual(self._run([(n, 7, 60, 100 + 40 * (n % 3)) for n in range(20)]), [(0, '40 slower than target')])
+        self.assertEqual(self._run([(n, 7, 60, 100 + 40 * (n % 3)) for n in range(20)]), [(2, '120 slower than target')])
 
-    def test_another_target_is_said_at_once(self):
-        self.assertEqual(self._run([(0, 7, 60, 100), (1, 8, 60, 30)]), [(0, '40 slower than target'), (1, '30 faster than target')])
+    def test_another_target_is_said_after_a_moment(self):
+        self.assertEqual(self._run([(0, 7, 60, 100), (2, 7, 60, 100), (3, 8, 60, 30), (4, 8, 60, 30), (5, 8, 60, 30)]),
+                         [(2, '40 slower than target'), (5, '30 faster than target')])
+
+    def test_switching_fast_through_ships_says_no_speeds(self):
+        # 2026-12-29: the speed came before the name, and the next key press silenced both.
+        self.assertEqual(self._run([(n * 0.5, 7 + n // 3, 60, 100 + 10 * n) for n in range(24)]), [])
 
     def test_the_same_target_picked_again_is_said_again(self):
-        self.assertEqual(self._run([(0, 7, 60, 100), (1, 0, 60, None), (2, 0, 60, None), (3, 7, 60, 100)]),
-                         [(0, '40 slower than target'), (3, '40 slower than target')])
+        self.assertEqual(self._run([(0, 7, 60, 100), (2, 7, 60, 100), (3, 0, 60, None), (4, 0, 60, None), (5, 7, 60, 100), (7, 7, 60, 100)]),
+                         [(2, '40 slower than target'), (7, '40 slower than target')])
 
     def test_short_changes_and_gaps_in_the_reading_stay_silent(self):
         self.assertEqual(len(self._run([(n, 7, 60 if n % 2 else 140, 100) for n in range(12)])), 1)
-        self.assertEqual(len(self._run([(0, 7, 60, 100), (4, 7, 140, 100), (4.5, 7, None, None), (6, 7, 140, 100)])), 1)
+        self.assertEqual(len(self._run([(0, 7, 60, 100), (2, 7, 60, 100), (4, 7, 140, 100), (4.5, 7, None, None), (6, 7, 140, 100)])), 1)
 
     def test_it_waits_for_the_name_of_the_target(self):
         mon, said = CombatTacticalMonitor(), []
-        for now, name in ((0.0, None), (0.4, None), (0.6, 'Sidewinder')):
+        for now, name in ((0.0, None), (0.4, None), (0.6, 'Sidewinder'), (2.6, 'Sidewinder')):
             res = mon.update(now=now, combat_active=False, target_locked=True, target_name=name,
                              target_handle=7, own_speed_mps=60.0, target_speed_mps=100.0)
             said += [text for text, _, _ in sorted(res.alerts, key=lambda a: a[1], reverse=True)]  # as deliver() does

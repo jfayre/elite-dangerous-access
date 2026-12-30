@@ -491,7 +491,7 @@ The beacon does not say angles such as "left 71 degrees" while a ship is targete
 - With weapons out, you hear "2 kilometers", "1 kilometer" and "500 meters" as you close in.
 - "Coming at you" means that the ship ahead flies towards you, so the pass will be short. "On its tail" means that you are behind it and can keep firing.
 - "Blue zone" means that your speed is in the blue part of the speed gauge, where the ship turns best. "Below blue zone" and "Above blue zone" mean that you are slower or faster than that. The game sets where the zone starts and ends, and it gets wider with more power in the engines.
-- "70 slower than target" means that the target flies 70 meters per second faster than you. "20 faster than target" means that you are the faster one. "Matched speed with target" means that the two are within 10. You hear this when you target a ship, when the comparison changes, and each time your own speed has settled after a change. To stay behind a ship that flies away from you, move the throttle until you hear "Matched speed with target".
+- "70 slower than target" means that the target flies 70 meters per second faster than you. "20 faster than target" means that you are the faster one. "Matched speed with target" means that the two are within 10. You hear this when a ship has been your target for two seconds, when the comparison changes, and each time your own speed has settled after a change. To stay behind a ship that flies away from you, move the throttle until you hear "Matched speed with target".
 - Every time your shots take another 10% off the target's hull, the mod says how much is left.
 
 ## Full Spectrum Scanner
