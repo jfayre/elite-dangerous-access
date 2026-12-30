@@ -308,17 +308,22 @@ def outfitting_window(focus: Focus, reading: Reading) -> None:
             wt = _read_ref_or_child_text(graph, p_obj, p_node, wfld, cache)
             if wt and wt not in dparts:
                 dparts.append(wt)
+        replaced: list[str] = []
         ssi_obj, ssi_node = _read_ref_or_child_node(graph, p_obj, p_node, 'selectedSlotInfo', cache, max_depth=3)
         if ssi_obj is not None or ssi_node is not None:
             for sfld in ('warningLabel', 'replacingLabel', 'moduleClassLabel', 'moduleNameLabel', 'storeEquippedLabel'):
                 st = _read_ref_or_child_text(graph, ssi_obj, ssi_node, sfld, cache, max_depth=2)
-                if st and st not in dparts:
-                    dparts.append(st)
+                if st and st not in dparts and st not in replaced:
+                    replaced.append(st)
             # The box is hidden as a whole while the module will be stored, with an old price inside.
             _box, sold = _read_ref_or_child_node(graph, ssi_obj, ssi_node, 'sellEquippedBox', cache, max_depth=2)
             sold_texts = [_clean_text_token(raw) for _name, raw in _collect_named_texts(graph, sold)] if sold else []
             if any(sold_texts):
-                dparts.append(' '.join(text for text in sold_texts if text))
+                replaced.append(' '.join(text for text in sold_texts if text))
+        if focus.name == 'selectedSlotInfoBox' and replaced:  # the focus is on this very box
+            merged = replaced
+        else:
+            dparts += replaced
         reading.texts, reading.description = tuple(merged), _merge_desc(reading.description, dparts)
         return
 

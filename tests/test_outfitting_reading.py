@@ -246,6 +246,21 @@ class WindowTests(unittest.TestCase):
                 self.assertEqual(hit.description, 'Replaced module will be stored' if stored
                                  else 'Replaced module will be sold for 1,200 Cr')
 
+    def test_the_box_about_the_old_module_says_the_price_last(self):
+        """The mod said '1,610,080 Cr: Replaced module will be sold for'."""
+        screen, window = self._window('ShopItemPopup', title='Buy module')
+        parts = {'replacingLabel': screen.label('Replacing FSD housing'), 'moduleClassLabel': screen.label('4A'),
+                 'moduleNameLabel': screen.label('Frame Shift Drive')}
+        sold = screen.part('sellEquippedBox', [screen.label('Replaced module will be sold for'), screen.part(
+            'sellPriceLabel', [screen.text('textField', '1,610,080 Cr')], 'c::Label')], 'c::HBox')
+        info = screen.part('selectedSlotInfo', [*parts.values(), sold], 'c::PopupSelectedSlotInfo', sellEquippedBox=sold, **parts)
+        screen.objects[window['address']]['values']['selectedSlotInfo'] = info
+        box = screen.part('selectedSlotInfoBox', [info], 'core.components::VBox', _isFocused=True)
+        with use_language('en'):
+            hit = screen.hit(box, window)
+        self.assertEqual(hit.texts, ('Replacing FSD housing', '4A', 'Frame Shift Drive', 'Replaced module will be sold for 1,610,080 Cr'))
+        self.assertIsNone(hit.description)
+
     def test_an_icon_waits_until_the_shared_label_names_it(self):
         settle = TransitionsMixin._needs_outfitting_group_settle
         icon = lambda name, text: UIFocusSnapshot('station_service', 'Outfitting3App', 'Outfitting', None, None, 'Window',
