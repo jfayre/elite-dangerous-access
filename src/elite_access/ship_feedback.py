@@ -856,6 +856,7 @@ class ShipOperationFeedback:
                     not self._target_locked
                     or ship != self._target_ship
                     or (self._target_pilot is not None and pilot is not None and pilot != self._target_pilot)
+                    or (self._target_rank is not None and rank is not None and rank != self._target_rank)
                     or (scan_stage is not None and self._target_scan_stage is not None and scan_stage < self._target_scan_stage)
                 )
 
@@ -884,13 +885,15 @@ class ShipOperationFeedback:
                     self._target_sub_down_announced = (sub_hp is not None and sub_hp <= 0.5)
 
                     if verbosity != 'quiet':
+                        # An identified ship goes by its name, as on the target panel and in the other lines about it.
+                        name = pilot or ship
                         parts = [
-                            t('표적 {ship}', 'Target {ship}', ship=ship)
-                            if ship
+                            t('표적 {ship}', 'Target {ship}', ship=name)
+                            if name
                             else pick('표적 잠금', 'Target locked')
                         ]
-                        if verbosity == 'verbose' and pilot:
-                            parts.append(pilot)
+                        if verbosity == 'verbose' and pilot and ship:
+                            parts.append(ship)
                         if rank:
                             parts.append(rank)
                         if legal:
@@ -940,8 +943,7 @@ class ShipOperationFeedback:
                     reveal_parts: list[str] = []
                     if pilot and pilot != self._target_pilot:
                         self._target_pilot = pilot
-                        if verbosity == 'verbose' or not rank:
-                            reveal_parts.append(pilot)
+                        reveal_parts.append(pilot)
                     if rank and rank != self._target_rank:
                         self._target_rank = rank
                         reveal_parts.append(rank)

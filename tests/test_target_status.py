@@ -69,7 +69,7 @@ class TargetStatusTests(unittest.TestCase):
         self.assertEqual(w.said(), ['Target Krait Mk II, Shields 100%, Hull 100%'])
         w.scanned()
         w.shows(OLIVER)
-        self.assertEqual(w.said(), ['Master', 'Warrant'])
+        self.assertEqual(w.said(), ['Oliver McDonald, Master', 'Warrant'])
         w.scanned(HullHealth=97.0)
         w.shows(OLIVER)
         self.assertEqual(w.said(), [])
@@ -79,7 +79,7 @@ class TargetStatusTests(unittest.TestCase):
         w = self.worker
         w.scanned('Trevor Baxter', LegalStatus='Unknown')
         w.shows(('Trevor Baxter', 'Master', 'Clean', NATIONALISTS))
-        self.assertEqual(w.said(), ['Target Krait Mk II, Master, Shields 100%, Hull 100%', 'Clean'])
+        self.assertEqual(w.said(), ['Target Trevor Baxter, Master, Shields 100%, Hull 100%', 'Clean'])
 
     def test_the_bounty_is_said_under_the_new_name_of_the_field(self):
         w = self.worker
@@ -87,7 +87,7 @@ class TargetStatusTests(unittest.TestCase):
         w.said()
         w.scanned('Peter Augustin', GlobalBounty=809550)  # paid out in full on 2026-12-29
         w.shows(('Peter Augustin', 'Master', 'Warrant', NATIONALISTS))
-        self.assertEqual(w.said(), ['Master, Bounty 809,550 credits', 'Warrant'])
+        self.assertEqual(w.said(), ['Peter Augustin, Master, Bounty 809,550 credits', 'Warrant'])
 
     def test_wanted_during_the_scan_and_warrant_after_it(self):
         w = self.worker
@@ -96,7 +96,7 @@ class TargetStatusTests(unittest.TestCase):
         w.shows(KRAIT_SCANNING)
         w.scanned()
         w.shows(OLIVER)
-        self.assertEqual(w.said()[1:], ['Wanted', 'Master', 'Warrant'])
+        self.assertEqual(w.said()[1:], ['Wanted', 'Oliver McDonald, Master', 'Warrant'])
 
     def test_the_panel_of_another_ship_is_not_used(self):
         w = self.worker
@@ -110,6 +110,15 @@ class TargetStatusTests(unittest.TestCase):
         w.journal(2, PilotName_Localised='System Authority Vessel', PilotRank='Dangerous')
         w.shows(('System Authority Vessel', 'Deadly', 'Clean', NATIONALISTS))
         self.assertEqual(w.said()[1:], [])
+
+    def test_the_next_police_ship_of_the_same_type_is_a_new_target(self):
+        w = self.worker
+        w.scanned('Federal Security Service')
+        w.shows(('Federal Security Service', 'Master', 'Clean', NATIONALISTS))
+        w.said()
+        w.journal(3, PilotName_Localised='Federal Security Service', PilotRank='Competent')
+        w.shows(('Federal Security Service', 'Competent', 'Clean', NATIONALISTS))
+        self.assertEqual(w.said(), ['Target Federal Security Service, Competent, Shields 100%, Hull 100%', 'Clean'])
 
     def test_a_reading_from_before_the_switch_is_not_used(self):
         w = self.worker
@@ -131,12 +140,12 @@ class TargetStatusTests(unittest.TestCase):
         w.said()
         w.scanned()
         w.shows(OLIVER)
-        self.assertEqual(w.said()[-1], 'Warrant')
+        self.assertEqual(w.said(), ['Target Oliver McDonald, Master, Shields 100%, Hull 100%', 'Warrant'])
 
     def test_a_version_without_a_readable_panel_keeps_the_journal(self):
         w = _Worker(build_id='other')
         w.scanned(LegalStatus='Wanted')
-        self.assertEqual(w.said(), ['Target Krait Mk II, Master, Wanted, Shields 100%, Hull 100%'])
+        self.assertEqual(w.said(), ['Target Oliver McDonald, Master, Wanted, Shields 100%, Hull 100%'])
 
     def test_other_panels_have_no_status(self):
         self.assertIsNone(target_panel_status(('Stephan Depot', 'EG Union')))

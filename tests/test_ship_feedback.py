@@ -976,7 +976,7 @@ class ShipFeedbackTests(unittest.TestCase):
             'TargetLocked': True, 'ScanStage': 1, 'Ship_Localised': 'Cobra Mk III',
             'PilotName_Localised': 'Dread Pirate', 'PilotRank': 'Competent',
         })
-        self.assertEqual([m.text for m in s1], ['Competent'])
+        self.assertEqual([m.text for m in s1], ['Dread Pirate, Competent'])
         self.assertNotIn('Cobra Mk III', s1[0].text)
 
         # Stage 2 reveals initial shields and hull.
