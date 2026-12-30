@@ -638,6 +638,7 @@ class ShipDashboard:
         orbital_snapshot_getter=None,
         ui_root_snapshot_getter=None,
         ship_state_snapshot_getter=None,
+        target_status_getter=None,
     ) -> None:
         self.engine = engine
         self._bindings = bindings
@@ -648,6 +649,7 @@ class ShipDashboard:
         self._orbital_snapshot_getter = orbital_snapshot_getter
         self._ui_root_snapshot_getter = ui_root_snapshot_getter
         self._ship_state_snapshot_getter = ship_state_snapshot_getter
+        self._target_status_getter = target_status_getter
         self._hud_snapshot = None
         self._open = False
         self._cat_index = 0
@@ -1331,7 +1333,8 @@ class ShipDashboard:
                     '{ship}, pilot {pilot}, status {legal}, shields {sh}, hull {hull}',
                     ship=self._status_text(by_id.get('target.ship')),
                     pilot=self._status_text(by_id.get('target.pilot')),
-                    legal=self._status_text(by_id.get('target.legal_status')),
+                    legal=(self._target_status_getter() if callable(self._target_status_getter) else None)
+                    or self._status_text(by_id.get('target.legal_status')),
                     sh=self._status_text(by_id.get('target.shield_percent')),
                     hull=self._status_text(by_id.get('target.hull_percent')),
                 )

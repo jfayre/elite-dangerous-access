@@ -431,6 +431,7 @@ class SessionBootstrapMixin:
             orbital_snapshot_getter=self._latest_orbital_snapshot,
             ui_root_snapshot_getter=self._latest_ui_root_snapshot,
             ship_state_snapshot_getter=self._latest_ship_state_snapshot,
+            target_status_getter=self._target_status_text,
         )
         self.cleanup_proof = ProviderStopProof(detail='provider_start_pending')
         toggle_vk, require_alt = self._resolve_toggle_binding('ship')

@@ -6,15 +6,19 @@ import math
 import re
 import time
 
+from native.build_support import supported_features
+
 from ..accessibility import AccessibilityEngine
 from ..combat_arbiter import detect_defense_modules, evaluate_combat_range, hit_strength, resolve_firing_cone_deg
 from ..combat_tactical_monitor import _parse_pct
 from ..destination import same_place
 from ..flight_monitor import parse_normal_space_speed_ms
+from ..i18n import pick
 from ..proximity_beacon import ProximityAudioBeacon
 from ..scoop_target_filter import (
     COLLECTED_GRACE_S, PROXIMITY_ONLY_MAX_M, ScoopTargetFilter, fresh_scoop_reference, is_scoop_reading, scoop_target_distance_m,
 )
+from ..ship_feedback import target_panel_status
 from ..state_catalog import state_entry_value
 from ..ui import UIProvider
 from .constants import drives
@@ -543,6 +547,25 @@ class TacticalMonitorsMixin:
         )
         return cone, defense[0], defense[1]
 
+    def _target_status_text(self) -> str | None:
+        """The status for the dashboard, or None where only the journal has one."""
+        feedback = getattr(getattr(self, 'controller', None), '_ship_feedback', None)
+        if not getattr(feedback, 'status_from_panel', False):
+            return None
+        return feedback.target_status or pick('알 수 없음', 'Unknown')
+
+    def _poll_target_status(self) -> None:
+        """Say "Clean", "Wanted" or "Warrant" when the target panel shows it, also in supercruise."""
+        feedback = getattr(getattr(self, 'controller', None), '_ship_feedback', None)
+        latest = getattr(getattr(self, 'provider', None), 'latest_hud_snapshot', None)
+        if feedback is None:
+            return
+        feedback.status_from_panel = callable(latest) and 'menus' in supported_features(getattr(self.context, 'build_id', None))
+        if feedback.status_from_panel:
+            messages = feedback.on_target_panel(latest(max_age_s=2.5, topic='all'), verbosity=self.controller.verbosity)
+            if messages:
+                self.deliver(messages)
+
     def _poll_combat_tactical_monitor(self) -> None:
         """Evaluate Phase 2A tactical combat cues, firing range/cone cache, and instant SFX."""
         mon = getattr(self, 'combat_tactical_monitor', None)
@@ -651,7 +674,7 @@ class TacticalMonitorsMixin:
             or _val('target.ship')
             or (getattr(latest_cmp, 'target_name', None) if t_locked and cmp_is_target else None)
         )
-        t_legal = getattr(hud_snap, 'legal_plate_text', None) if hud_snap is not None else None
+        t_legal = getattr(hud_snap, 'legal_plate_text', None) or target_panel_status(getattr(hud_snap, 'target_info_lines', None))
         t_shield = (
             getattr(hud_snap, 'target_shield_pct', None)
             if (hud_snap is not None and getattr(hud_snap, 'target_shield_pct', None) is not None)

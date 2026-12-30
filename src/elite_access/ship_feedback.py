@@ -55,6 +55,20 @@ def _humanize_enum_token(raw: str) -> str:
 _MODULE_SIZE_RE = re.compile(r'\bint_(?!buggybay|fighterbay)\w+?_size(\d)_class([1-5])')
 
 
+# The journal has these in English in every language of the game, the panel only in English.
+_RANKS = frozenset({'harmless', 'mostly harmless', 'novice', 'competent', 'expert', 'master', 'dangerous', 'deadly', 'elite'})
+
+
+def target_panel_status(lines: Any) -> str | None:
+    """The legal status on the target panel, such as "Clean", "Wanted" or "Warrant".
+
+    For a ship the panel lists the name, rank, status and faction. The status is "Unknown" until the scan is finished."""
+    if not isinstance(lines, (list, tuple)) or len(lines) < 4:
+        return None
+    status = str(lines[2]).strip()
+    return status if status and status.casefold() != 'unknown' else None
+
+
 class ShipOperationFeedback:
     """Emit concise NVDA confirmations when discrete ship controls or states change."""
 
@@ -178,6 +192,10 @@ class ShipOperationFeedback:
         self._target_rank: str | None = None
         self._target_faction: str | None = None
         self._target_legal: str | None = None
+        self._target_status: str | None = None  # the word on the target panel
+        self._panel_changed = False  # the panel has to be read again before it fits the target
+        self._panel_before: Any = None
+        self.status_from_panel: bool = False  # set by the worker where the panel can be read
         self._target_bounty: int | None = None
         self._target_scan_stage: int | None = None
         self._target_shield_last_spoken: float | None = None
@@ -227,6 +245,39 @@ class ShipOperationFeedback:
         self._last_approached_settlement = None
         self._last_approached_settlement_ts = None
 
+    @property
+    def target_locked(self) -> bool:
+        return self._target_locked
+
+    @property
+    def target_status(self) -> str | None:
+        return self._target_status
+
+    def on_target_panel(self, reading: Any, *, verbosity: str = 'normal') -> list[SpeechMessage]:
+        """Say the status of the target when the panel shows it.
+
+        The journal says "Hunter" for ships that the panel calls "Wanted" or "Warrant", and "Unknown" for clean ones."""
+        if self._panel_changed:
+            self._panel_changed, self._panel_before = False, reading
+        if reading is None or reading is self._panel_before or not self._target_locked:
+            return []
+        lines = getattr(reading, 'target_info_lines', None)
+        status = target_panel_status(lines)
+        if status is None or status == self._target_status:
+            return []
+        # The panel may show a player's name with "CMDR" in front.
+        names = tuple(name.casefold() for name in (self._target_pilot, self._target_ship) if name)
+        if not str(lines[0]).casefold().endswith(names) or (self._target_faction and lines[3] != self._target_faction):
+            return []
+        # Police ships share one name, and the panel can be at the next one before the journal is.
+        rank = str(lines[1]).casefold()
+        if self._target_rank and rank in _RANKS and rank != self._target_rank.casefold():
+            return []
+        self._target_status = status
+        if verbosity == 'quiet':
+            return []
+        return [self.engine.make_message(status, FOCUS, 'ship:target_status', scope='journal_event')]
+
     def _reset_target_state(self) -> None:
         self._prev_target_sig = None
         self._target_locked = False
@@ -235,6 +286,7 @@ class ShipOperationFeedback:
         self._target_rank = None
         self._target_faction = None
         self._target_legal = None
+        self._target_status = None
         self._target_bounty = None
         self._target_scan_stage = None
         self._target_shield_last_spoken = None
@@ -780,8 +832,8 @@ class ShipOperationFeedback:
                 pilot = self._clean_target_str(data.get('PilotName_Localised'), data.get('PilotName'))
                 rank = self._clean_target_str(data.get('PilotRank'))
                 faction = self._clean_target_str(data.get('Faction'))
-                legal = self._clean_target_str(data.get('LegalStatus'))
-                raw_bounty = data.get('Bounty')
+                legal = None if self.status_from_panel else self._clean_target_str(data.get('LegalStatus'))
+                raw_bounty = data.get('Bounty', data.get('GlobalBounty'))  # renamed by the game, and what a kill pays
                 bounty = int(round(raw_bounty)) if isinstance(raw_bounty, (int, float)) and raw_bounty > 0 else None
                 scan_stage = data.get('ScanStage') if type(data.get('ScanStage')) is int else None
                 shield = float(data['ShieldHealth']) if type(data.get('ShieldHealth')) in (int, float) else None
@@ -807,8 +859,11 @@ class ShipOperationFeedback:
                     or (scan_stage is not None and self._target_scan_stage is not None and scan_stage < self._target_scan_stage)
                 )
 
+                if is_new_target or scan_stage != self._target_scan_stage:
+                    self._panel_changed = True
                 if is_new_target:
                     self._target_locked = True
+                    self._target_status = None
                     self._target_ship = ship
                     self._target_pilot = pilot
                     self._target_rank = rank

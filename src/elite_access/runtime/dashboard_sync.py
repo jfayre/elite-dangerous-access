@@ -640,9 +640,12 @@ class DashboardSyncMixin:
                 or (last_mode_dec is not None and getattr(last_mode_dec, 'is_combat', False))
             )
         )
+        # The status of a scanned ship stands on the target panel, and pirates are scanned in supercruise too.
+        ship_feedback = getattr(getattr(self, 'controller', None), '_ship_feedback', None)
+        ship_targeted = getattr(ship_feedback, 'target_locked', False) is True
         desired_hud_topic = (
             'all'
-            if combat_hud_active
+            if combat_hud_active or ship_targeted
             else (
                 'summary'
                 if (
