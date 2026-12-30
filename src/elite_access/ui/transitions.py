@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from native.ui_root.formatters import is_mission_board_wait_snapshot
 
 from ..planetary_monitor import is_full_reading
-from ..protocol import SpeechLease, SpeechMessage
+from ..protocol import FOLLOWS, SpeechLease, SpeechMessage
 from .collector_loader import _root_hub_mod
 
 
@@ -307,7 +307,7 @@ class TransitionsMixin:
         return False
 
     def _publish(self, snapshot, completed_ns: int, stamp, *, gui_focus_epoch: int | None = None) -> bool:
-        from native.scaleform.focus_format import format_ui_focus
+        from native.scaleform.focus_format import format_ui_focus, late_shop_texts
         with self._lock:
             self._sync_input_locked()
             if (self._cancel.is_set() or (self._host_stop is not None and self._host_stop.is_set())
@@ -413,7 +413,8 @@ class TransitionsMixin:
                 return False
             text = base_text
             used_ui_root = None
-            if (text != getattr(snapshot, 'aside', None)
+            late = bool(late_shop_texts(snapshot, prev_for_format))
+            if (not late and text != getattr(snapshot, 'aside', None)
                     and self._ui_root_usable_locked(getattr(snapshot, 'root_class', None), completed_ns)):
                 try:
                     cur_outf_hdr: str | None = None
@@ -472,7 +473,7 @@ class TransitionsMixin:
                 now.isoformat(),
                 (now + timedelta(seconds=5)).isoformat(),
             )
-            message = SpeechMessage(text, 50, f'ui_focus:{self._run_id}:{self._seq}', lease=lease)
+            message = SpeechMessage(text, 50, f'ui_focus:{self._run_id}:{self._seq}' + (FOLLOWS if late else ''), lease=lease)
             self._current_message = message
             self._pending = message
             self._record('ui_focus_verified', snapshot=snapshot.to_record(), text=text)

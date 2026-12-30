@@ -161,6 +161,16 @@ def _mission_count_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
     return (texts[0], count if count == total else _t('{1}개 중 {0}', '{} of {}', count, total), *texts[3:])
 
 
+def late_shop_texts(obs: UIFocusSnapshot, prev_obs: UIFocusSnapshot | None) -> tuple[str, ...]:
+    """What the panel added to a module in the shop whose line was spoken already, such as 'Insufficient Merc Coin.'"""
+    names = ('root_class', 'section_name', 'popup_label', 'control_name', 'control_class', 'focused_index', 'enabled')
+    said = getattr(prev_obs, 'texts', None) or ()
+    if (said and _short_class_name(obs.control_class) == 'ShopItem' and len(obs.texts) > len(said) and obs.texts[:len(said)] == said
+            and all(getattr(prev_obs, name, None) == getattr(obs, name) for name in names)):
+        return obs.texts[len(said):]
+    return ()
+
+
 def format_ui_focus(obs: UIFocusSnapshot, *,
                     prev_obs: UIFocusSnapshot | None = None,
                     full: bool = False,
@@ -238,6 +248,8 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
         and all(getattr(prev_obs, name, None) == getattr(obs, name)
                 for name in ('control_name', 'control_class', 'focused_index', 'slot_id'))
     )
+    if not full and (late := late_shop_texts(obs, prev_obs)):
+        return ', '.join(late)
     # A page of Ship Specs was turned while the focus stayed where it was.
     if same_control and obs.aside and obs.aside != getattr(prev_obs, 'aside', None) and prev_obs.texts == obs.texts:
         return obs.aside

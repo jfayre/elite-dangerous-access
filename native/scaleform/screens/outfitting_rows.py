@@ -35,6 +35,12 @@ def _tile_price(graph: DiscoveryPacket, obj: dict, cache: UISessionCache | None,
     return f'{cost:,} Cr' if type(cost) is int and cost > 0 and stored is False and is_merc is False else None
 
 
+def _fits_nowhere(graph: DiscoveryPacket, obj: dict, cache: UISessionCache | None) -> bool:
+    """Whether the game counts no slot for this module. The tile knows it before the panel says why."""
+    return (_read_field_fast(graph, obj, '_availableItemSlots', 'uint32', cache) == 0
+            and _read_field_fast(graph, obj, '_isEquipped', 'boolean', cache) is False)
+
+
 def _quick_shop_details(
     graph: DiscoveryPacket, ancestors: tuple[tuple[dict, str | None], ...],
     cache: UISessionCache | None, name: str | None, price: str | None,
@@ -73,6 +79,8 @@ def shop_item(focus: Focus, reading: Reading) -> None:
     if cost_txt and cost_txt not in reading.texts:
         reading.texts = reading.texts + (cost_txt,)
     slot_unavail = details.get('slot_unavailable')
+    if not slot_unavail and details.get('slot_size') is not None and _fits_nowhere(graph, obj, cache):
+        slot_unavail = _pick('호환되지 않는 슬롯', 'Incompatible slot')
     compat_tags = _format_outfitting_compatibility(
         mod_cls_txt,
         slot_size=details.get('slot_size'),

@@ -13,7 +13,7 @@ import time
 from typing import Callable, Iterable, Protocol
 import uuid
 
-from .protocol import SpeechMessage
+from .protocol import FOLLOWS, SpeechMessage
 
 
 class SpeechBackendUnavailable(RuntimeError):
@@ -398,7 +398,7 @@ class SpeechService:
                     now_mono = time.monotonic()
                     if self._is_focus(msg):
                         # After a purchase the game redraws the slot, which is no new move of the player.
-                        interrupt = now_mono >= self._result_until
+                        interrupt = now_mono >= self._result_until and not msg.key.endswith(FOLLOWS)
                     elif msg.key.startswith(self._RESULT_KEYS):
                         # What was bought, sold or stored comes before the menu line from the moment before.
                         interrupt = self._last_spoken_was_focus

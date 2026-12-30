@@ -347,6 +347,30 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(len(later.reader_lines), 46)
             self.assertEqual(later.reader_lines[-1], 'Multiple-pulse laser weapon on a fixed mount.')
 
+    def test_a_module_that_fits_nowhere_says_so_in_its_first_line(self):
+        for slots, equipped, last in ((0, False, 'Incompatible slot'), (1, False, 'Smaller than slot 1'), (0, True, 'Smaller than slot 1')):
+            (screen, browser, tile), cache = self._shop(), UISessionCache()
+            self.assertEqual(screen.texts[screen.kids[tile['address']][1]['address']], '1F')
+            screen.texts[screen.kids[tile['address']][1]['address']] = '0F'
+            screen.objects[tile['address']]['values'].update(_availableItemSlots=slots, _isEquipped=equipped)
+            with self.subTest(slots=slots, equipped=equipped), use_language('en'), \
+                    mock.patch.object(reading.time, 'monotonic', side_effect=lambda: self.now):
+                self.now = 10.0
+                first = screen.hit(tile, browser, cache=cache, index=0)
+                self.assertEqual(first.texts[-1], last)
+                for self.now in (10.3, 11.5):
+                    later = screen.hit(tile, browser, cache=cache, index=0)
+                self.assertEqual(later.texts, first.texts)  # the same line, so it is not spoken again
+
+    def test_what_the_panel_adds_later_is_spoken_alone_and_cuts_nothing(self):
+        def tile(*more, index=0):
+            return UIFocusSnapshot('station_service', 'Outfitting3App', 'Outfitting', None, None, None, None,
+                                   'itemRenderers::ShopItem', ('1E', 'Cargo Rack', '750 Merc Coins', *more), focused_index=index)
+        with use_language('en'):
+            self.assertEqual(format_ui_focus(tile('Insufficient Merc Coin.'), prev_obs=tile()), 'Insufficient Merc Coin.')
+            self.assertIn('Cargo Rack', format_ui_focus(tile('Insufficient Merc Coin.'), prev_obs=tile(index=1)))
+            self.assertIn('Cargo Rack', format_ui_focus(tile('Insufficient Merc Coin.'), prev_obs=tile(), full=True))
+
     def test_an_effect_the_module_does_not_have_is_not_read(self):
         screen, browser, tile = self._shop()
         with use_language('en'):

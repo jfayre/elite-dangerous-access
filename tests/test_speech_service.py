@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 
-from elite_access.protocol import SpeechLease, SpeechMessage
+from elite_access.protocol import FOLLOWS, SpeechLease, SpeechMessage
 from elite_access.speech_service import PrismBackend, SpeechService
 
 
@@ -90,6 +90,7 @@ class SpeechServiceTests(unittest.TestCase):
             say('Sold Pulse Laser', key='ship:module_sell', scope='journal_event')
             service.interrupt_focus()  # the player moved on
             self.assertTrue(say('Cargo Rack'))
+            self.assertFalse(say('Insufficient Merc Coin.', key='ui_focus:run:2' + FOLLOWS))  # it only adds to the line before
         finally:
             service.stop()
 

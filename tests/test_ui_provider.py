@@ -1,11 +1,13 @@
 """Unit tests for the unified UIProvider."""
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import threading
 import time
 import unittest
 
+from elite_access.protocol import FOLLOWS
 from elite_access.i18n import use_language
 from elite_access.menu_acquisition import HostContextProof
 from elite_access.product_provider import ProductContext, ProviderStopProof
@@ -2352,6 +2354,13 @@ class CollectorResolutionTests(unittest.TestCase):
                 ms3 = prov._pending
                 self.assertIsNotNone(ms3)
                 self.assertIn('Jump Range +1.4 Ly', ms3.text)
+
+                # What the panel adds to the same module comes alone and waits for the line before.
+                shop_more = replace(shop_f3, texts=(*shop_f3.texts, 'Insufficient Merc Coin.'))
+                self.assertTrue(prov._publish(shop_more, time.monotonic_ns(), None))
+                self.assertEqual(prov._pending.text, 'Insufficient Merc Coin.')
+                self.assertTrue(prov._pending.key.endswith(FOLLOWS))
+                self.assertFalse(ms3.key.endswith(FOLLOWS))
 
                 # 3. Late-arriving UIRootHub enrichment (None on f1 -> slot_root on f2) still speaks.
                 prov_late = UIProvider(
