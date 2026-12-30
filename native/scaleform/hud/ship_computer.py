@@ -28,6 +28,7 @@ from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import (
     _cached_class_name,
     _display_node_with_name,
+    _read_dynamic_object_strings,
     _read_field_fast,
     _read_reference_fast,
     _read_string_field_fast,
@@ -87,8 +88,15 @@ def _read_notification_queue_text(
     if cur_node is None:
         return None
     pairs = _collect_named_texts(graph, cur_node, max_nodes=24)
+    total = None
+    if any(name == 'discoveryAmountField' for name, _raw in pairs):
+        # The number on a Codex banner still shows the old total at first, so take the new one from the message.
+        total = _read_dynamic_object_strings(
+            graph, cur_ref, '_data', ('totalCollected',), cache, scalars=True).get('totalCollected')
     seen_vals: list[str] = []
-    for _fname, raw in pairs:
+    for fname, raw in pairs:
+        if fname == 'discoveryAmountField' and type(total) is int:
+            raw = str(total)
         cleaned = _clean_hud_text(raw)
         if cleaned and not cleaned.startswith('&') and cleaned not in seen_vals:
             seen_vals.append(cleaned)

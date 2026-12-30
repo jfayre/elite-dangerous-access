@@ -341,7 +341,7 @@ class Part1BilingualAndControlFlowTests(unittest.TestCase):
                 '1C', slot_size=2, cost_text='160,000 Cr', credits_text='65,000 Cr',
                 cost_desc='Cost',
             )
-            self.assertEqual(tags_en_synth, ('Fits (undersized, slot 2)', 'Insufficient credits'))
+            self.assertEqual(tags_en_synth, ('Smaller than slot 2', 'Insufficient credits'))
             for tag in tags_en_real + tags_en_synth:
                 self.assertFalse(_HANGUL_RE.search(tag))
 

@@ -72,17 +72,18 @@ def shop_item(focus: Focus, reading: Reading) -> None:
         cost_txt = _t('{} 머크 코인', '{} Merc Coins', cost_txt.strip())
     if cost_txt and cost_txt not in reading.texts:
         reading.texts = reading.texts + (cost_txt,)
+    slot_unavail = details.get('slot_unavailable')
     compat_tags = _format_outfitting_compatibility(
         mod_cls_txt,
         slot_size=details.get('slot_size'),
         cost_text=(None if is_merc_item is True else details.get('cost') or price),
         credits_text=details.get('credits'),
         cost_desc=details.get('cost_desc'),
+        slot_unavailable=slot_unavail,
     )
     for tag in compat_tags:
         if tag not in reading.texts:
             reading.texts = reading.texts + (tag,)
-    slot_unavail = details.get('slot_unavailable')
     if slot_unavail:
         already_incompat = any(
             ('장착 불가' in t or 'Too large' in t or slot_unavail.lower() in t.lower())

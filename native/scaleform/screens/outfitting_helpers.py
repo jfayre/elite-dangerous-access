@@ -33,8 +33,13 @@ def _format_outfitting_compatibility(
     cost_text: str | None = None,
     credits_text: str | None = None,
     cost_desc: str | None = None,
+    slot_unavailable: str | None = None,
 ) -> tuple[str, ...]:
-    """Build concise ship-slot compatibility & affordability tags for Outfitting ShopItem."""
+    """Build concise ship-slot compatibility & affordability tags for Outfitting ShopItem.
+
+    A smaller module does not always fit, because the game refuses an SCO drive that is not exactly the size of the slot.
+    ``slot_unavailable`` is the game's own refusal. The caller speaks it, and nothing here may contradict it.
+    """
     tags: list[str] = []
     mod_size: int | None = None
     if isinstance(module_class_text, str):
@@ -45,8 +50,8 @@ def _format_outfitting_compatibility(
         if mod_size > slot_size:
             tags.append(_t('장착 불가 (슬롯 {} 초과)', 'Too large (exceeds slot {})', slot_size))
         elif mod_size < slot_size:
-            tags.append(_t('장착 가능 (소형, 슬롯 {})', 'Fits (undersized, slot {})', slot_size))
-        else:
+            tags.append(_t('슬롯 {}보다 작음', 'Smaller than slot {}', slot_size))
+        elif not slot_unavailable:
             tags.append(_t('장착 가능 (슬롯 {})', 'Fits (slot {})', slot_size))
 
     cleaned_desc: str | None = None

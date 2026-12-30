@@ -1951,7 +1951,11 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
         )
         self.assertEqual(
             _format_outfitting_compatibility('1C', slot_size=2, cost_text='1,978 Cr', credits_text='65,000 Cr'),
-            ('장착 가능 (소형, 슬롯 2)',),
+            ('슬롯 2보다 작음',),
+        )
+        # The game refuses a module of the right size too, for example in a slot for other kinds.
+        self.assertEqual(
+            _format_outfitting_compatibility('2C', slot_size=2, slot_unavailable='Incompatible slot'), (),
         )
         self.assertEqual(
             _format_outfitting_compatibility(
@@ -2364,6 +2368,27 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             _read_notification_queue_text(g, objs[0x01], 'middleNotification', None),
             'Repair Sequence Success: 2 Modules Repaired',
         )
+
+    def test_codex_banner_says_the_new_total_while_the_number_still_shows_the_old_one(self):
+        from native.scaleform.hud.ship_computer import _read_notification_queue_text
+
+        part = lambda address, name, kind='text': {
+            'address': address, 'owner_slot': address, 'name': name, 'kind': kind, 'own_visible': True}
+        nodes = {n['address']: n for n in (
+            part(0x10, 'middleNotification', 'container'), part(0x11, 'codexDiscoveryNotification', 'container'),
+            part(0x12, 'titleField'), part(0x13, 'discoveryAmountField'), part(0x14, 'descriptionField'))}
+        queue = {'as3': 0x110, 'traits': 2, 'owner_slot': 0x10, 'display': 0x10, 'class': 'components::NotificationQueue',
+                 'own_visible': True, 'values': {'_showingMessage': True}}
+        banner = {'as3': 0x111, 'traits': 3, 'owner_slot': 0x11, 'display': 0x11, 'class': 'CodexDiscoveryNotification',
+                  'own_visible': True, 'values': {'_data': {'totalCollected': 5}}}
+        texts = {0x12: 'Astronomical Bodies discovery made', 0x13: '4', 0x14: 'Ice Planet with No Atmosphere\nNon Terraformable'}
+        g = _FakeGraph(nodes, {0x10: queue, 0x11: banner}, {0x11: [nodes[0x12], nodes[0x13], nodes[0x14]]}, texts,
+                       refs_map={(0x110, '_currentNotification'): banner})
+        read = lambda: _read_notification_queue_text(g, {}, 'middleNotification', None, q_ref=queue)
+        self.assertEqual(
+            read(), 'Astronomical Bodies discovery made 5 Ice Planet with No Atmosphere Non Terraformable')
+        banner['values'] = {}  # without the total the number on the screen is all there is
+        self.assertIn('discovery made 4 Ice', read())
 
     def test_map_ui_app_buttons_search_rhs_summary_and_selection_fallback(self):
         from native.scaleform.dom import _collect_named_texts, _collect_structured_texts
