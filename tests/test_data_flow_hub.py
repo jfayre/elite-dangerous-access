@@ -937,6 +937,7 @@ class DataFlowHubTests(unittest.TestCase):
             h._latest_orbital_snapshot = lambda: None
             h._latest_ui_root_snapshot = lambda: None
             h._latest_ship_state_snapshot = lambda: None
+            h._target_status_text = lambda: None
             h._latest_data_flow_snapshot = lambda: None
             h._send_align_key = lambda *_a, **_kw: None
             h._flight_input_probe = lambda: False
