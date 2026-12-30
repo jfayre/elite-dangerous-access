@@ -346,7 +346,7 @@ class AutoMountAndRangeTests(unittest.TestCase):
         self.assertEqual([(k, d['fired']) for k, d in records], [('combat_shots', 7), ('combat_shots', 2)])
         self.assertEqual(records[0][1], {
             'fired': 7, 'left': 1780, 'distance': '820m', 'off_axis_deg': 4.3,
-            'gun_follows': True, 'gun_locked': None, 'gun_miss_m': 3.1, 'hit_strength': None, 'on_target_tone': True})
+            'gun_follows': True, 'gun_locked': None, 'own_hit_known': False, 'gun_miss_m': 3.1, 'hit_strength': None, 'on_target_tone': True})
 
     def test_select_hostile_emitters_excludes_locked_target(self):
         rad = SimpleNamespace(
@@ -477,6 +477,33 @@ class SpeedMatchSpeechTests(unittest.TestCase):
     def test_silent_without_a_ship_or_in_quiet_mode(self):
         self.assertEqual(self._run([(n, 0, 60, 100) for n in range(4)], target_locked=True), [])
         self.assertEqual(self._run([(n, 7, 60, 100) for n in range(4)], verbosity='quiet'), [])
+
+
+class OwnHitTickTests(unittest.TestCase):
+    def _run(self, steps):
+        """Steps are time, target, our last hit on it, its shields and its hull. The answer is when a tick came."""
+        mon, ticks = CombatTacticalMonitor(), []
+        for now, target, own_hit, shield, hull in steps:
+            res = mon.update(now=now, combat_active=True, target_locked=True, target_name='Speendle', journal_target_active=True,
+                             target_handle=target, own_hit=own_hit, target_shield_pct=shield, target_hull_pct=hull)
+            ticks += [now] * res.sfx_events.count('hit_confirm')
+        return ticks
+
+    def test_only_our_own_hits_tick(self):
+        # 2026-12-29: the ticks went on at 3 to 5.6 km, where only the police hit the ship.
+        self.assertEqual(self._run([(0, 7, 0, 90, 100), (1, 7, 0, 80, 100), (2, 7, 500, 70, 100), (3, 7, 500, 60, 100), (4, 7, 900, 60, 100)]), [2, 4])
+
+    def test_a_hit_too_small_for_the_gauge_ticks_too(self):
+        self.assertEqual(self._run([(0, 7, 500, 90, 100), (1, 7, 600, 90, 100)]), [1])
+
+    def test_an_old_hit_on_a_new_target_does_not_tick(self):
+        self.assertEqual(self._run([(0, 7, 500, 90, 100), (1, 8, 700, 90, 100), (2, 7, 500, 90, 100), (3, 7, 710, 90, 100)]), [3])
+
+    def test_a_gap_in_the_reading_makes_no_tick(self):
+        self.assertEqual(self._run([(0, 7, 500, 90, 100), (1, 7, None, 90, 100), (2, 7, 500, 80, 100), (3, 7, 600, 80, 100)]), [3])
+
+    def test_without_the_reading_every_loss_ticks_as_before(self):
+        self.assertEqual(self._run([(0, 7, None, 90, 100), (1, 7, None, 80, 100)]), [1])
 
 
 class CombatTacticalAndDynamicKeyTests(unittest.TestCase):

@@ -451,6 +451,8 @@ Every gun has two distances. Up to the shorter one it does full damage. From the
 - **Quiet tone:** a gun reaches the ship, but its hits are weak. Keep closing in.
 - **Tone at full volume:** a gun does full damage from here.
 
+A short tick means that one of your own shots has just hit your target. Lasers, cannons and turrets all count. When you hit it all the time, the ticks come quickly one after the other, up to five in a second, so there is not one for every shell. Hits by other ships make no tick.
+
 The tone is only for guns you have to aim, which are fixed and gimballed ones. A turreted gun turns to the target by itself, so it starts no tone and does not change the volume. It can still hit while you hear only ticks. A fire group with nothing but turrets has no tone.
 
 If the fire group has several guns to aim, you hear one tone for all of them. Its volume follows the gun that does the largest share of its full damage at that distance. This is what you hear with a Pulse Laser and a Multi-Cannon in one group:

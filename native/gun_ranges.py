@@ -1,4 +1,4 @@
-"""How far the player's own guns reach and whether they are locked on, read from the game's memory. Read-only.
+"""How far the player's own guns reach, whether they are locked on and when they last hit, read from the game's memory. Read-only.
 
 Every gun is a thing of its own with two components that matter here. All places are for 4.5.0.2.
 
@@ -10,7 +10,12 @@ Every gun is a thing of its own with two components that matter here. All places
   locked on. In a fight on 29 December 2026 it was on for two turrets that followed the target, and off for two Multi-Cannons that had
   let go and pointed ahead. +0x5D0 of the component is no mount. It is 2 or 3 for turrets, so it seems to be the way they are set to fire.
 
-Turrets are left out of the answers, because the lock tone is only for guns that the pilot has to aim (decided by the fork's owner).
+- ``VesselDamageTracker`` of a ship that is hit: +0x130 is the time when a player last hit it, in seconds and, at +0x138, nanoseconds.
+  +0xE8 leads to that player, with the same address as ``VesselOwnership`` +0x80 of the ship the player flies. Lasers and cannons both
+  count. In a fight on 29 December 2026 it stood still from the moment the target was out of our reach, while police ships went on
+  hitting it. +0xD8 leads to the last attacker of any kind and +0x120 is the time of that hit. The mod doesn't use these two yet.
+
+Turrets are left out of the first two answers, because the lock tone is only for guns that the pilot has to aim (decided by the fork's owner).
 
 ``SensorSystem`` +0x4E0 holds the same address as +0x1A0 of the guns on its ship, which tells our own guns from all others.
 
@@ -25,6 +30,7 @@ import struct
 from typing import Any
 
 from native.component_lists import Row, entries, packet, pointer
+from native.surroundings import KNOWN_SURROUNDINGS_BY_BUILD
 
 KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
     'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae': {
@@ -40,6 +46,12 @@ KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
         'range': 0x68,
         'full_damage': 0x70,
         'mount_kind': 0xC8,
+        'trackers': (0x6031710, 0x1C8),
+        'tracker_type': 0x5291D20,
+        'own_hit': 0x130,
+        'hit_by': 0xE8,
+        'owner_type': 0x53E1CD8,
+        'flown_by': 0x80,
     },
 }
 
@@ -63,6 +75,9 @@ class GunCache:
     ranges: Ranges | None = None
     locked: bool | None = None  # see guns_locked
     ranges_at: float = -1e9
+    target: int = 0  # the ship whose hits are read
+    hit_places: tuple[int, int] | None = None  # its damage tracker, and who owns our ship
+    hit_sought_at: float = -1e9
 
 
 def _find_guns(session: Any, known: dict[str, Any], sensor: int, sensor_type: int) -> tuple[tuple[int, int], ...]:
@@ -138,3 +153,42 @@ def read_gun_ranges(session: Any, *, build_id: str | None, sensor: int, sensor_t
         if not 0.0 <= now - cache.ranges_at < KEEP_S:
             cache.ranges = cache.locked = None
     return cache.ranges
+
+
+_ENTITY = 0x38  # in every component, the thing it belongs to
+
+
+def _find_hit_places(session: Any, known: dict[str, Any], owners: tuple[int, int], sensor: int, sensor_type: int, target: int) -> tuple[int, int] | None:
+    own = pointer(session.object_fields(sensor, sensor_type, ((_ENTITY, 8),))[(_ENTITY, 8)])
+    tracker, owner = (next((row[1] for row in entries(session, place) if row[0] == entity), 0)
+                      for place, entity in ((known['trackers'], target), (owners, own)))
+    return (tracker, owner) if tracker and owner else None
+
+
+def _last_own_hit(session: Any, known: dict[str, Any], places: tuple[int, int], target: int) -> int:
+    whose, by, at, flown = (_ENTITY, 8), (known['hit_by'], 8), (known['own_hit'], 12), (known['flown_by'], 8)
+    fields = session.object_fields(places[0], known['tracker_type'], (whose, by, at))
+    if pointer(fields[whose]) != target:
+        raise ValueError('the tracker belongs to another ship now')
+    us = pointer(session.object_fields(places[1], known['owner_type'], (flown,))[flown])
+    if not us or pointer(fields[by]) != us:
+        return 0  # never hit by a player, or another player was the last one
+    seconds, nanoseconds = struct.unpack('<qI', fields[at])
+    return seconds * 10**9 + nanoseconds
+
+
+def read_own_hit(session: Any, *, build_id: str | None, target: int, sensor: int, sensor_type: int, cache: GunCache, now: float) -> int | None:
+    """When we last hit the target, in nanoseconds of the game's own clock. 0 is never, and None means that nobody knows."""
+    known, around = KNOWN_GUNS_BY_BUILD.get(build_id or ''), KNOWN_SURROUNDINGS_BY_BUILD.get(build_id or '')
+    if known is None or around is None or not target or not sensor:
+        return None
+    if cache.target != target or cache.hit_places is None and not 0.0 <= now - cache.hit_sought_at < GUNS_EVERY_S:
+        cache.target, cache.hit_sought_at = target, now
+        cache.hit_places = packet(session, lambda: _find_hit_places(session, known, around['owners'], sensor, sensor_type, target))
+    if cache.hit_places is None:
+        return None
+    places = cache.hit_places
+    found = packet(session, lambda: _last_own_hit(session, known, places, target))
+    if found is None:
+        cache.hit_places = None
+    return found

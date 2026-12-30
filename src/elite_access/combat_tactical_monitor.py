@@ -157,6 +157,8 @@ class CombatTacticalMonitor:
         self._pilot_name_resolved: bool = False
         self._saw_scanning_text: bool = False
         self._active_target_key: str | None = None
+        self._own_hit_on = 0  # the target, and when we last hit it
+        self._own_hit_last = 0
         self._prev_target_shield: float | None = None
         self._prev_target_hull: float | None = None
         self._target_shield_50_spoken: bool = False
@@ -265,6 +267,7 @@ class CombatTacticalMonitor:
         speed_mps: float | None = None,
         turn_zone_mps: tuple[float, float] | None = None,
         target_handle: int = 0,
+        own_hit: int | None = None,
         target_speed_mps: float | None = None,
         own_speed_mps: float | None = None,
         target_shield_pct: Any = None,
@@ -594,6 +597,11 @@ class CombatTacticalMonitor:
                         ))
                 self._prev_target_hull = t_hu
 
+            # The game knows when we hit the target ourselves. Without that, every loss of the target counts as a hit.
+            if own_hit is not None and target_handle:
+                hit_detected = target_handle == self._own_hit_on and own_hit > self._own_hit_last
+                self._own_hit_last = max(own_hit, self._own_hit_last) if target_handle == self._own_hit_on else own_hit
+                self._own_hit_on = target_handle
             if hit_detected and (now - self._last_hit_sfx_at) >= self._hit_sfx_cooldown_s:
                 self._last_hit_sfx_at = now
                 out.sfx_events.append('hit_confirm')

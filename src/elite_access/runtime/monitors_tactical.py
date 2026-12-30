@@ -675,15 +675,17 @@ class TacticalMonitorsMixin:
             or (getattr(latest_cmp, 'target_name', None) if t_locked and cmp_is_target else None)
         )
         t_legal = getattr(hud_snap, 'legal_plate_text', None) or target_panel_status(getattr(hud_snap, 'target_info_lines', None))
+        # Where the display can be read, the journal's older numbers would look like a sudden loss in between.
+        display_only = getattr(getattr(getattr(self, 'controller', None), '_ship_feedback', None), 'status_from_panel', False) is True
         t_shield = (
             getattr(hud_snap, 'target_shield_pct', None)
             if (hud_snap is not None and getattr(hud_snap, 'target_shield_pct', None) is not None)
-            else _val('target.shield_percent')
+            else None if display_only else _val('target.shield_percent')
         )
         t_hull = (
             getattr(hud_snap, 'target_hull_text', None)
             if (hud_snap is not None and getattr(hud_snap, 'target_hull_text', None) is not None)
-            else _val('target.hull_percent')
+            else None if display_only else _val('target.hull_percent')
         )
         ship_snap_fn = getattr(self, '_latest_ship_state_snapshot', None)
         ship_snap = ship_snap_fn() if callable(ship_snap_fn) else None
@@ -768,6 +770,7 @@ class TacticalMonitorsMixin:
             turn_zone_mps=zone_mps,
             # Only ships have a speed worth matching. Both speeds come from the same reading.
             target_handle=getattr(rad_snap, 'targeted_handle', 0) if target_is_ship and not (docking_now or scooping) else 0,
+            own_hit=getattr(rad_snap, 'own_hit', None),
             target_speed_mps=getattr(rad_snap, 'targeted_speed_mps', None),
             own_speed_mps=getattr(rad_snap, 'own_speed_mps', None),
             target_shield_pct=t_shield,
@@ -833,6 +836,7 @@ class TacticalMonitorsMixin:
             'off_axis_deg': round(float(off), 1) if isinstance(off, (int, float)) else None,
             'gun_follows': bool(getattr(rad, 'gimbal_tracking', False)),
             'gun_locked': getattr(rad, 'guns_locked', None),
+            'own_hit_known': getattr(rad, 'own_hit', None) is not None,
             'gun_miss_m': round(float(miss), 1) if isinstance(miss, (int, float)) else None,
             'hit_strength': None if strength is None else round(strength, 2),
             'on_target_tone': bool(getattr(self, '_last_crosshair_locked', False)),

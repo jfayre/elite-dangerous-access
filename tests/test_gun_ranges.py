@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import unittest
 
-from native.gun_ranges import FIXED, GIMBALLED, GUNS_EVERY_S, KEEP_S, KNOWN_GUNS_BY_BUILD, RANGES_EVERY_S, TURRETED, GunCache, guns_locked, read_gun_ranges
+from native.gun_ranges import FIXED, GIMBALLED, GUNS_EVERY_S, KEEP_S, KNOWN_GUNS_BY_BUILD, RANGES_EVERY_S, TURRETED, GunCache, guns_locked, read_gun_ranges, read_own_hit
 from native.menu_watch_probe import PacketAnchorChanged
+from native.surroundings import KNOWN_SURROUNDINGS_BY_BUILD
 from test_surroundings import BASE, Memory
 
 BUILD, KNOWN = next(iter(KNOWN_GUNS_BY_BUILD.items()))
@@ -113,6 +114,63 @@ class GunRangeTests(unittest.TestCase):
     def test_an_unknown_version_is_never_read(self):
         self.assertIsNone(self.look(10.0, build='0' * 64))
         self.assertEqual(self.memory.calls, 0)
+
+
+class OwnHitTests(unittest.TestCase):
+    TARGET, OTHER, OWN, US, SOMEONE = 0x910000, 0x920000, 0x930000, 0x940000, 0x950000
+    TRACKERS, OWNERS = 0x500000, 0x600000
+
+    def setUp(self):
+        self.memory, self.cache = Memory(), GunCache()
+        self.memory.add(SENSOR, 0x600)
+        self.memory.put(SENSOR, '<Q', BASE + SENSOR_TYPE)
+        self.memory.put(SENSOR + 0x38, '<Q', self.OWN)
+        self.memory.components(KNOWN['trackers'], self.TRACKERS, [self.OTHER, self.TARGET])
+        owners = KNOWN_SURROUNDINGS_BY_BUILD[BUILD]['owners']
+        self.memory.components(owners, self.OWNERS, [self.OTHER, self.OWN])
+        for i in (0, 1):
+            self.memory.put(self.tracker(i), '<Q', BASE + KNOWN['tracker_type'])
+            self.memory.put(self.OWNERS + 0x80 + i * owners[1], '<Q', BASE + KNOWN['owner_type'])
+        self.memory.put(self.OWNERS + 0x80 + owners[1] + KNOWN['flown_by'], '<Q', self.US)
+
+    def tracker(self, i):
+        return self.TRACKERS + 0x80 + i * KNOWN['trackers'][1]
+
+    def hit(self, i, seconds, nanoseconds=0, by=US):
+        self.memory.put(self.tracker(i) + KNOWN['own_hit'], '<qI', seconds, nanoseconds)
+        self.memory.put(self.tracker(i) + KNOWN['hit_by'], '<Q', by)
+
+    def look(self, now, target=TARGET, build=BUILD):
+        return read_own_hit(self.memory, build_id=build, target=target, sensor=SENSOR, sensor_type=SENSOR_TYPE, cache=self.cache, now=now)
+
+    def test_the_time_of_our_last_hit_on_the_target(self):
+        self.assertEqual(self.look(10.0), 0)
+        self.hit(0, 77)  # another ship
+        self.assertEqual(self.look(10.1), 0)
+        self.hit(1, 77, 5)
+        self.assertEqual(self.look(10.2), 77 * 10**9 + 5)
+        self.assertEqual(self.look(10.3, target=self.OTHER), 77 * 10**9)
+
+    def test_the_hit_of_another_player_is_not_ours(self):
+        self.hit(1, 77, by=self.SOMEONE)
+        self.assertEqual(self.look(10.0), 0)
+
+    def test_after_the_search_the_lists_stay_closed(self):
+        self.look(10.0)
+        self.memory.calls = 0
+        self.look(10.1)
+        self.assertEqual(self.memory.calls, 0)  # only the fields of the two known objects
+
+    def test_a_tracker_that_went_to_another_ship_is_not_read(self):
+        self.hit(1, 77)
+        self.look(10.0)
+        self.memory.put(self.tracker(1) + 0x38, '<Q', 0x960000)
+        self.assertIsNone(self.look(10.1))
+
+    def test_nobody_knows_without_a_target_or_on_another_version(self):
+        self.assertIsNone(self.look(10.0, target=0))
+        self.assertIsNone(self.look(10.0, target=0x960000))
+        self.assertIsNone(self.look(10.0, build='0' * 64))
 
 
 if __name__ == '__main__':
