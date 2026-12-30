@@ -602,7 +602,7 @@ class WiringTests(unittest.TestCase):
                     worker._poll_fss_speech()
                 self.assertEqual(worker.said, expected)
                 self.assertTrue(worker._only_names_found_signal('Discovered AY Indi A 2'))
-                self.assertFalse(worker._only_names_found_signal('System Fully Scanned. Bodies: 5 Discovered AY Indi A 2'))
+                self.assertFalse(worker._only_names_found_signal('System Fully Scanned. Bodies: 5. Discovered AY Indi A 2'))
                 self.assertFalse(worker._only_names_found_signal('Discovered AY Indi A 21'))
                 clock.return_value = 130.0
                 self.assertFalse(worker._only_names_found_signal('Discovered AY Indi A 2'))
@@ -616,7 +616,7 @@ class WiringTests(unittest.TestCase):
                 self.said = []
                 self.deliver = self.said.extend
 
-        full = 'System Fully Scanned. Astronomical Bodies Discovered: 5 Discovered AY Indi AB 1'
+        full = 'System Fully Scanned. Astronomical Bodies Discovered: 5. Discovered AY Indi AB 1'
         for screen, at, expected in ((full, 101.2, []), ('', 0.0, ['all']), (full, 60.0, ['all']),
                                      ('Discovered AY Indi AB 5', 101.2, ['all']), (full.replace('5', '15'), 101.2, ['all'])):
             with self.subTest(screen=screen, at=at), mock.patch.object(fss_sync.time, 'monotonic') as clock:

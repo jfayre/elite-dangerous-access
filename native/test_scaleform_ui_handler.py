@@ -2386,9 +2386,11 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
                        refs_map={(0x110, '_currentNotification'): banner})
         read = lambda: _read_notification_queue_text(g, {}, 'middleNotification', None, q_ref=queue)
         self.assertEqual(
-            read(), 'Astronomical Bodies discovery made 5 Ice Planet with No Atmosphere Non Terraformable')
+            read(), 'Astronomical Bodies discovery made, 5. Ice Planet with No Atmosphere, Non Terraformable')
         banner['values'] = {}  # without the total the number on the screen is all there is
-        self.assertIn('discovery made 4 Ice', read())
+        self.assertIn('discovery made, 4. Ice', read())
+        texts.update({0x12: 'System Fully Scanned.\nAstronomical Bodies Discovered: 1', 0x13: '', 0x14: 'Discovered Arcadian'})
+        self.assertEqual(read(), 'System Fully Scanned. Astronomical Bodies Discovered: 1. Discovered Arcadian')
 
     def test_map_ui_app_buttons_search_rhs_summary_and_selection_fallback(self):
         from native.scaleform.dom import _collect_named_texts, _collect_structured_texts

@@ -82,7 +82,7 @@ class ShipComputerMonitorTests(unittest.TestCase):
 
     def test_a_find_on_the_screen_is_not_repeated_from_the_log(self):
         """As recorded: the log named the body again 3.9 s after the message in the middle of the screen."""
-        shown = 'System Fully Scanned. Astronomical Bodies Discovered: 5 Discovered AY Indi AB 1'
+        shown = 'System Fully Scanned. Astronomical Bodies Discovered: 5. Discovered AY Indi AB 1'
         for lang in ('ko', 'en'):
             with self.subTest(lang), use_language(lang):
                 mon = ShipComputerMonitor()

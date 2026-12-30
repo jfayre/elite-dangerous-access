@@ -65,6 +65,14 @@ def _dedup_adjacent_brackets(text: str) -> str:
     return _DUP_BRACKET_RE.sub(r'\1', text)
 
 
+def _with_pauses(pieces: list[str]) -> str:
+    """The separate texts of a banner as one line, with a comma before a number and a full stop before anything else."""
+    line = pieces[0]
+    for piece in pieces[1:]:
+        line += (', ' if piece.isdigit() else ' ' if line[-1] in '.,:;!?' else '. ') + piece
+    return line
+
+
 def _read_notification_queue_text(
     graph: DiscoveryPacket,
     content: dict,
@@ -97,10 +105,12 @@ def _read_notification_queue_text(
     for fname, raw in pairs:
         if fname == 'discoveryAmountField' and type(total) is int:
             raw = str(total)
+        elif fname == 'descriptionField':  # one fact to a line
+            raw = ', '.join(part.strip() for part in raw.splitlines() if part.strip())
         cleaned = _clean_hud_text(raw)
         if cleaned and not cleaned.startswith('&') and cleaned not in seen_vals:
             seen_vals.append(cleaned)
-    return ' '.join(seen_vals) if seen_vals else None
+    return _with_pauses(seen_vals) if seen_vals else None
 
 
 def _read_log_entry_text(
