@@ -206,12 +206,17 @@ class ObjectList:
         return [o for o in self._in_range(objects) if holds(o)]
 
     def _sort(self, objects: Sequence[Any]) -> list[Any]:
-        shown = sorted(self._shown(objects), key=lambda o: (not (self.own_first and o.own), o.distance_m))
+        fights = self._in_combat()
+        shown = sorted(self._shown(objects), key=lambda o: (
+            not (self.own_first and o.own), fights and not (o.hit_by is not None and o.hit_by.police), o.distance_m))
         self._order = [o.key for o in shown]
         return shown
 
     def _describe(self, found: Any, tracked: tuple | None) -> str:
-        return describe(found, tracked=found.key == tracked, fight=CATEGORIES[self.category].name == 'combat')
+        return describe(found, tracked=found.key == tracked, fight=self._in_combat())
+
+    def _in_combat(self) -> bool:
+        return CATEGORIES[self.category].name == 'combat'
 
     def current(self, objects: Sequence[Any]) -> Any | None:
         return next((o for o in objects if o.key == self.chosen), None)
