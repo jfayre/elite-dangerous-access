@@ -571,8 +571,7 @@ class PollLoopMixin:
             event = self.record('native', observation.kind, observation.payload, observed_at=observation.received_at)
             menu_messages.extend(self.controller.consume(event))
         if self._is_managed_ui_provider(self.provider):
-            quiet = getattr(self, '_nav_quiet', lambda _message: False)
-            menu_messages.extend(m for m in self.provider.poll_messages() if not quiet(m))
+            menu_messages.extend(self._menu_messages())
         # Consume the whole menu batch before transport. Each later focus or
         # lifetime invalidates earlier leases, including a final unknown/exit.
         self.deliver(menu_messages)

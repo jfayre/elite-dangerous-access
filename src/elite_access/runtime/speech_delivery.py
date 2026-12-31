@@ -747,10 +747,15 @@ class SpeechDeliveryMixin:
             for record in self.provider.drain_records():
                 self.record('system', record['kind'], record)
 
+    def _menu_messages(self, **how):
+        """The new lines of the menu reader, without those that a search or a trip over the map holds back."""
+        quiet = getattr(self, '_nav_quiet', lambda _message: False)
+        return [message for message in self.provider.poll_messages(**how) if not quiet(message)]
+
     def _deliver_waiting_menu(self):
         if self.stop.is_set() or not self._is_managed_ui_provider(self.provider):
             return
-        messages = self.provider.poll_messages(verified_only=True)
+        messages = self._menu_messages(verified_only=True)
         if messages:
             self.deliver(messages)
             self._drain_current_menu_records()

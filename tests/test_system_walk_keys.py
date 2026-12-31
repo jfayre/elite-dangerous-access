@@ -12,6 +12,7 @@ from elite_access.i18n import use_language
 from elite_access.protocol import Observation
 from elite_access.runtime.galaxy_walk_keys import GalaxyWalkMixin
 from elite_access.runtime.nav_search_keys import NavSearchMixin
+from elite_access.runtime.speech_delivery import SpeechDeliveryMixin
 from elite_access.runtime.system_walk_keys import SystemWalkMixin
 from native.data_flow.models import MapPlace, SystemMapSnapshot
 from test_system_walk import ay_indi, owaha
@@ -43,6 +44,8 @@ class Provider:
 
 
 class Worker(SystemWalkMixin, GalaxyWalkMixin, NavSearchMixin):
+    _menu_messages = SpeechDeliveryMixin._menu_messages
+
     def __init__(self) -> None:
         self.provider, self.dashboard_gate, self.bindings = Provider(), DashboardKeyGate(), {}
         self.states, self.front, self.spoken, self.pressed = {'navigation.gui_focus': 7}, True, [], []
@@ -388,6 +391,19 @@ class SystemMapInTheWorker(unittest.TestCase):
         for gui in (0, 6):
             self.w.states['navigation.gui_focus'] = gui
             self.assertFalse(self.w._said_by_the_map(self.line('status:gui_focus', 'status')))
+
+    def test_every_way_for_menu_lines_holds_back_what_the_trip_passes(self) -> None:
+        w, line = self.w, self.line()
+        w.stop, w.__class__._is_managed_ui_provider = SimpleNamespace(is_set=lambda: False), staticmethod(lambda _p: True)
+        w._drain_current_menu_records = lambda: None
+        w.provider.poll_messages = lambda verified_only=False: [line]
+        w._system_flight = SimpleNamespace(running=True, take_result=lambda: None)
+        SpeechDeliveryMixin._deliver_waiting_menu(w)
+        self.assertEqual((w.spoken[1:], SpeechDeliveryMixin._menu_messages(w)), ([], []))
+        w._system_flight = None
+        w.provider.focus = SimpleNamespace(**{**w.provider.focus.__dict__, 'control_name': None})
+        SpeechDeliveryMixin._deliver_waiting_menu(w)
+        self.assertEqual(w.spoken[1:], ['menu'])
 
     def test_a_missed_reading_changes_nothing(self) -> None:
         w = self.w
