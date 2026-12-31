@@ -10,9 +10,12 @@ FSS_MENU_SECONDS = 0.5   # the general menu reader is much slower, so it gets a 
 
 
 class FssPollingMixin:
+    _fss_opened = False  # since the last reading
+
     def set_fss_monitoring(self, enabled: bool, *, callback=None) -> None:
         with self._lock:
             self._fss_callback = callback if enabled else None
+            self._fss_opened = enabled
             self._wake.set()
         if self._input_gate is not None:
             self._input_gate.wake_waiters()
@@ -31,9 +34,13 @@ class FssPollingMixin:
             now = time.monotonic()
         loop_state.last_fss_poll = now
         with_text = now - loop_state.last_fss_text_poll >= FSS_TEXT_SECONDS
+        with self._lock:
+            opened, self._fss_opened = self._fss_opened, False
         try:
-            snapshot, text = read(self._context, with_text=with_text)
+            snapshot, text = read(self._context, with_text=with_text, opened=opened)
         except Exception:
+            with self._lock:
+                self._fss_opened |= opened
             return False  # the menu reader reports a lost connection and waits before the next try
         if with_text:
             loop_state.last_fss_text_poll = now

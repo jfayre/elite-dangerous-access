@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import math
+from pathlib import Path
 import queue
 import struct
 import threading
@@ -20,6 +21,7 @@ from elite_access.protocol import Observation
 from elite_access.runtime import fss_sync
 from elite_access.spatial_beacon import ALIGN_ENTER_DEG
 from elite_access.ui.fss_polling import FssPollingMixin
+from elite_access.ui.reader import _DefaultScaleformReader
 from native import fss_bridge
 from native.singleton_recipes import KNOWN_SINGLETON_VTABLES_BY_BUILD
 
@@ -203,7 +205,7 @@ class SystemListTests(unittest.TestCase):
             got = fss_bridge.read_fss_state(self.session, known)
             self.assertEqual(dict(got.unfound), {1002: (1.0, 0.0, 0.0), 1016: (-1.0, 0.0, 0.0)})
 
-    def test_nothing_is_kept_from_the_last_opening(self):
+    def test_a_failed_reading_keeps_the_list(self):
         clock = [100.0]
         with mock.patch.object(fss_bridge.time, 'monotonic', lambda: clock[0]):
             known = fss_bridge.FssSignals()
@@ -212,8 +214,6 @@ class SystemListTests(unittest.TestCase):
             struct.pack_into('<Q', self.session.memory[self.SYSTEM], 0, 1)
             clock[0] += 1.0
             self.assertIsNotNone(fss_bridge.read_fss_state(self.session, known).unfound)
-            clock[0] += 30.0
-            self.assertIsNone(fss_bridge.read_fss_state(self.session, known).unfound)
 
     def test_another_object_or_a_mad_count_is_not_used(self):
         for offset, value in ((0, 1), (0x168, 1 << 40), (0x168, 14), (0x170, 100), (0x170, 1 << 40), (0x178, 3), (0x1A8, 7)):
@@ -264,6 +264,7 @@ class SystemListTests(unittest.TestCase):
             self.assertEqual(set(fss_bridge.read_fss_state(self.session, known, near).hidden), set())
             clock[0] += 30.0  # opened again. The old reading of the star does not count any more
             self._at_rbs_742()
+            known = fss_bridge.FssSignals()
             self.assertEqual(set(fss_bridge.read_fss_state(self.session, known, near).hidden), set())
 
     def test_nothing_is_hidden_when_the_body_is_not_certain(self):
@@ -317,27 +318,44 @@ class DirectionTests(unittest.TestCase):
 
 
 class ReopenedScreenTests(unittest.TestCase):
-    def test_nothing_remembered_from_the_last_opening_is_used(self):
+    def test_every_opening_starts_afresh(self):
+        """31 December 2026: main menu and Resume within 3 seconds, and the mod named no type any more."""
+        provider = FssPollingMixin()
+        provider._lock, provider._wake, provider._input_gate = threading.RLock(), threading.Event(), None
+        provider._context, state = None, SimpleNamespace(last_fss_poll=0.0, last_fss_text_poll=0.0, last_fss_menu_poll=0.0)
+        reader = _DefaultScaleformReader(Path('.'))
+        reader._ensure_session = lambda _context: (mock.Mock(), None)
+        used = []
+        with mock.patch.object(fss_bridge, 'read_fss_state', side_effect=lambda _s, signals, _near: used.append(signals) or 'state'), \
+                mock.patch.object(fss_bridge.FssScreen, 'read_text', autospec=True, side_effect=lambda screen, _s: used.append(screen)):
+            for _opening in range(2):
+                provider.set_fss_monitoring(True, callback=lambda *_args: None)
+                for _ in range(2):
+                    state.last_fss_text_poll = 0.0
+                    provider._poll_fss(reader, state, 9, True)
+                provider.set_fss_monitoring(False)
+        self.assertEqual([used.index(one) for one in used], [0, 1, 0, 1, 4, 5, 4, 5])
+
+    def test_looks_for_the_screen_again_when_it_shows_nothing(self):
         screen = fss_bridge.FssScreen()
         session = mock.Mock(build_id=BUILD, packet_id=None, module_base=0)
-        used, clock = [], [100.0]
+        used, shown = [], iter([fss_bridge.FssText('Icy bodies'), None, fss_bridge.FssText(''),
+                                 fss_bridge.FssText(''), fss_bridge.FssText('Icy bodies')])
 
         def read(_io, _session, cache, resource, _slot, _manager):
             used.append((resource, cache))
-            return fss_bridge.FssText('Icy bodies')
+            return next(shown)
 
-        with mock.patch.object(fss_bridge.time, 'monotonic', lambda: clock[0]), \
-                mock.patch.object(fss_bridge, 'ModuleWatchReads'), \
+        with mock.patch.object(fss_bridge, 'ModuleWatchReads'), \
                 mock.patch.object(fss_bridge, '_finish_packet', return_value={'validated': True}), \
                 mock.patch.object(fss_bridge, '_discard'), \
-                mock.patch.object(screen, '_resources', side_effect=[[(1, 0, 0)], [(2, 0, 0)]]), \
+                mock.patch.object(screen, '_resources', side_effect=[[(1, 0, 0)], [(2, 0, 0)], [(3, 0, 0), (4, 0, 0)]]), \
                 mock.patch.object(screen, '_read', side_effect=read):
-            for wait in (0.0, 0.2, 60.0):  # a minute away from the scanner, then opened again
-                clock[0] += wait
-                self.assertEqual(screen.read_text(session).tuned_type, 'Icy bodies')
-        self.assertEqual([resource for resource, _cache in used], [1, 1, 2])
+            said = [screen.read_text(session) for _ in range(4)]
+        self.assertEqual([text and text.tuned_type for text in said], ['Icy bodies', None, '', 'Icy bodies'])
+        self.assertEqual([resource for resource, _cache in used], [1, 1, 2, 3, 4])  # 3 is the old screen, still there and empty
         self.assertIs(used[0][1], used[1][1])
-        self.assertIsNot(used[1][1], used[2][1])
+        self.assertEqual(len({id(cache) for _resource, cache in used}), 3)
 
 
 class GuideTests(unittest.TestCase):

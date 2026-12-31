@@ -360,11 +360,13 @@ class _DefaultScaleformReader:
                 return snapshot, time.monotonic_ns()
         return None
 
-    def read_fss(self, context: ProductContext, *, with_text: bool = True):
-        """Scanner state and, when asked for, what its screen writes."""
+    def read_fss(self, context: ProductContext, *, with_text: bool = True, opened: bool = False):
+        """Scanner state and, when asked for, what its screen writes. ``opened``: it was opened since the last call."""
         from native import fss_bridge
 
         session, _cache = self._ensure_session(context)
+        if opened:
+            self._fss_signals = self._fss_screen = None
         if self._fss_signals is None:
             self._fss_signals = fss_bridge.FssSignals()
         ship = self._ship_hub.latest_snapshot() if self._ship_hub is not None else None

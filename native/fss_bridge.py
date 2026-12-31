@@ -69,7 +69,6 @@ _ROOT_CLASS = 'FssHUDApp'
 # the cockpit. The scanner's list has the body too, and there the distance tells which one it is.
 _NEAR_BODY_SECONDS = 10.0  # our own choice: the cockpit is not read while the scanner is open, so this is from right before
 _SAME_DISTANCE = 0.01      # our own choice
-_REOPENED_SECONDS = 3.0  # without a reading for this long, the screen may have been closed in between
 
 Vec3 = tuple[float, float, float]
 
@@ -99,6 +98,10 @@ class FssText:
     tuned_type: str
     found: tuple[str, str, str, str] | tuple[()] = ()  # name, title of the detail, detail, distance in light seconds
     prompt: str = ''  # what to do first: hold the key of the discovery scan
+
+    @property
+    def says_something(self) -> bool:
+        return bool(self.tuned_type or self.prompt)
 
 
 def _heap(ptr: int) -> bool:
@@ -160,10 +163,10 @@ def covered_by(body: FssSignal, radius: float, signals: Iterable[FssSignal]) -> 
 
 
 class FssSignals:
-    """Every signal that is not found yet: its direction, and its place on the tuning bar."""
+    """Every signal that is not found yet: its direction, and its place on the tuning bar. A new one for each opening."""
 
     def __init__(self) -> None:
-        self._last = self._tried = 0.0
+        self._tried = 0.0
         self.unfound: tuple[tuple[int, Vec3], ...] | None = None
         self.tunings: dict[int, float] = {}
         self.bodies = 0
@@ -177,10 +180,6 @@ class FssSignals:
 
     def update(self, session: Any, system: int, system_slot: int, recipe: FssRecipe, near: Any = None) -> None:
         now = time.monotonic()
-        if now - self._last > _REOPENED_SECONDS:  # ids can stand for other signals now
-            self._tried, self.unfound, self.tunings, self.bodies, self.unreadable = 0.0, None, {}, 0, ()
-            self._cover, self.hidden = None, frozenset()
-        self._last = now
         if now - self._tried < _REFRESH_SECONDS:
             return
         self._tried, base = now, session.module_base
@@ -305,24 +304,18 @@ def read_fss_state(session: Any, signals: FssSignals | None = None, near: Any = 
 
 
 class FssScreen:
-    """The body type the scanner is tuned to, and the details of a signal it has zoomed in on."""
+    """The body type the scanner is tuned to, and the details of a signal it has zoomed in on.
+
+    The game builds this screen anew on every opening and may reuse addresses, so nothing learned about the last one counts.
+    That is why each opening gets a new one of these, and why the class names are kept here and not in the reader's shared cache.
+    """
 
     def __init__(self) -> None:
-        self.invalidate()
-
-    def invalidate(self) -> None:
         self._where: tuple[int, int, int] | None = None
         self._cache: UISessionCache | None = None
-        self._last_read = 0.0
 
     def read_text(self, session: Any) -> FssText | None:
         """What the screen shows, or None when it could not be read."""
-        # The game builds this screen anew on every opening and may reuse addresses, so nothing learned about the
-        # last one counts. That is also why the class names are kept here and not in the reader's shared cache.
-        now = time.monotonic()
-        if now - self._last_read > _REOPENED_SECONDS:
-            self.invalidate()
-        self._last_read = now
         if self._where is None or self._cache is None:
             self._where, self._cache = None, UISessionCache(session.module_base)
         cache = self._cache
@@ -336,14 +329,15 @@ class FssScreen:
             text = None
             if self._where is not None:
                 text = self._read(io, session, cache, *self._where)
-                if text is None:
-                    self._where = None
             else:
                 for where in self._resources(io, session):
-                    text = self._read(io, session, cache, *where)
-                    if text is not None:
-                        self._where = where
+                    here = self._read(io, session, cache, *where)
+                    if here is not None and (text is None or here.says_something):
+                        text, self._where = here, where
+                    if text is not None and text.says_something:
                         break
+            if text is None or not text.says_something:
+                self._where = None  # perhaps this is still the screen of the last opening, so look for it again
             end = _finish_packet(session, discard_only=False)
             return text if isinstance(end, dict) and end.get('validated') is True else None
         except (PacketAnchorChanged, UIReadAborted):
