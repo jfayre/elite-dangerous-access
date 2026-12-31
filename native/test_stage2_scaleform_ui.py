@@ -357,7 +357,7 @@ class Part1BilingualAndControlFlowTests(unittest.TestCase):
             out = format_ui_focus(snap)
             self.assertEqual(
                 out,
-                'Options, Pitch Up, collapsed, selected, unavailable, item 2, Description: Adjust ship pitch.',
+                'Options, Pitch Up, collapsed, selected, unavailable, Description: Adjust ship pitch.',
             )
             self.assertFalse(_HANGUL_RE.search(out))
 
@@ -2062,9 +2062,9 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
             {0x121: 'Set Navigation Filters', 0x124: 'Stars', 0x127: 'Asteroid Clusters'},
             refs_map={(ext_root['as3'], '_content'): objs[0x100]},
         )
-        for lang, expected_chk, expected_pos in (
-            ('ko', '선택 안 됨', '1번째'),
-            ('en', 'unchecked', 'item 1'),
+        for lang, expected_chk in (
+            ('ko', '선택 안 됨'),
+            ('en', 'unchecked'),
         ):
             with self.subTest(case='popup_open_unset_focus', lang=lang), use_language(lang):
                 chosen = (
@@ -2080,7 +2080,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
                 spoken = format_ui_focus(snap)
                 self.assertIn('Set Navigation Filters', spoken)
                 self.assertIn('Stars', spoken)
-                self.assertIn(expected_pos, spoken)
+                self.assertTrue(spoken.endswith(expected_chk), spoken)
                 self.assertNotIn('Transactions', spoken)
 
         # Case 2: Visible HUDPopup whose radio items have not mounted yet must return None

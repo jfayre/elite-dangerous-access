@@ -88,7 +88,7 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
         )
         self.assertEqual(
             format_ui_focus(snap),
-            '메인 메뉴, Solo Play, 3번째, 설명: In Solo Play you will not directly encounter other Commanders, but will still share the same galaxy.',
+            '메인 메뉴, Solo Play, 설명: In Solo Play you will not directly encounter other Commanders, but will still share the same galaxy.',
         )
 
     def test_walk_handles_legacy_verticle_scrolling_list_contacts_tab(self):
@@ -165,9 +165,9 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             popup_label=None, control_name='row2', control_class='LocationRow',
             texts=('Coelho Station', '10.0km'), focused_index=2, enabled=True, gui_focus=2,
         )
-        self.assertEqual(format_ui_focus(a), '외부 패널, 내비게이션, Matet, 333Ls, 1번째')
-        self.assertEqual(format_ui_focus(b, prev_obs=a), 'Coelho Station, 10.0km, 3번째')
-        self.assertEqual(format_ui_focus(b, prev_obs=a, full=True), '외부 패널, 내비게이션, Coelho Station, 10.0km, 3번째')
+        self.assertEqual(format_ui_focus(a), '외부 패널, 내비게이션, Matet, 333Ls')
+        self.assertEqual(format_ui_focus(b, prev_obs=a), 'Coelho Station, 10.0km')
+        self.assertEqual(format_ui_focus(b, prev_obs=a, full=True), '외부 패널, 내비게이션, Coelho Station, 10.0km')
 
     def test_walk_descends_through_outer_layout_wrappers_into_focus_scope(self):
         nodes = {
