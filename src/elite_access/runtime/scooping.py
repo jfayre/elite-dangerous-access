@@ -112,17 +112,17 @@ class ScoopingMixin:
             return pick('열을 읽을 수 없음', 'heat not known')
         return pick('함선이 너무 뜨거움', 'ship too hot') if self._too_hot_to_scoop() else None
 
-    def _lead_me_line(self) -> tuple[str, bool]:
+    def _scoop_guidance_line(self) -> tuple[str, bool]:
         """What the dashboard says, and whether Enter does something."""
         if self._scoop_is_tracked():
-            return pick('스쿠핑 구역, 켜짐', 'scooping zone, on'), True
+            return pick('켜짐', 'on'), True
         star = self._nearest_star(self._objects_around())
         why = self._why_no_scooping(star)
         if why is not None:
             return t('사용 불가, {why}', 'not available, {why}', why=why), False
-        return t('스쿠핑 구역, {star}', 'scooping zone, {star}', star=star.name), True
+        return t('꺼짐, {star}', 'off, {star}', star=star.name), True
 
-    def _toggle_lead_me(self) -> str:
+    def _toggle_scoop_guidance(self) -> str:
         if self._scoop_is_tracked():
             return self._end_tracking(pick('추적 중지', 'Tracking stopped'))
         objects = self._objects_around()

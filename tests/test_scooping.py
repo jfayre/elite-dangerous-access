@@ -99,32 +99,32 @@ class GuidanceTests(unittest.TestCase):
             return super().run(result)
 
     def test_the_line_says_what_is_possible_and_why_not(self):
-        self.assertEqual(self.ship._lead_me_line(), ('scooping zone, RBS 742', True))
+        self.assertEqual(self.ship._scoop_guidance_line(), ('off, RBS 742', True))
         for change, why in (({'has_scoop': False}, 'no fuel scoop'), ({'fuel': 15.95}, 'fuel tank full'), ({'star_class': 'T'}, 'class T star, not scoopable'),
                             ({'star_class': None}, 'class of RBS 742 not known')):
             with self.subTest(why):
                 ship = _Scooper(star())
                 vars(ship.known).update(change)
-                self.assertEqual(ship._lead_me_line(), (f'not available, {why}', False))
-                self.assertEqual(ship._toggle_lead_me(), f'Not available, {why}')
+                self.assertEqual(ship._scoop_guidance_line(), (f'not available, {why}', False))
+                self.assertEqual(ship._toggle_scoop_guidance(), f'Not available, {why}')
                 self.assertIsNone(getattr(ship, '_tracked_object', None))
         for ship, why in ((_Scooper(star(), **{'flight.supercruise': False}), 'only in supercruise'), (_Scooper(), 'no star close enough'),
                           (_Scooper(star(40.0)), 'no star close enough'), (_Scooper(star(name='RBS 742 B')), 'class of RBS 742 B not known')):
             with self.subTest(why):
-                self.assertEqual(ship._lead_me_line(), (f'not available, {why}', False))
+                self.assertEqual(ship._scoop_guidance_line(), (f'not available, {why}', False))
         self.ship.heat = 70.0
-        self.assertEqual(self.ship._lead_me_line(), ('not available, ship too hot', False))
+        self.assertEqual(self.ship._scoop_guidance_line(), ('not available, ship too hot', False))
         self.ship.heat = None
-        self.assertEqual(self.ship._lead_me_line(), ('not available, heat not known', False))
+        self.assertEqual(self.ship._scoop_guidance_line(), ('not available, heat not known', False))
         self.ship.spatial_beacon.enabled = False
-        self.assertEqual(self.ship._lead_me_line(), ('not available, the beacon is off', False))
+        self.assertEqual(self.ship._scoop_guidance_line(), ('not available, the beacon is off', False))
 
     def test_from_the_dashboard_to_a_full_tank(self):
         ship = self.ship
-        self.assertEqual(ship._toggle_lead_me(), 'Beacon to the scooping zone, RBS 742')
+        self.assertEqual(ship._toggle_scoop_guidance(), 'Beacon to the scooping zone, RBS 742')
         ship.enhanced_router.forget_way.assert_called_once()  # the way around the star would lead away again
         self.assertIsNone(ship._planet_stage)
-        self.assertEqual(ship._lead_me_line(), ('scooping zone, on', True))
+        self.assertEqual(ship._scoop_guidance_line(), ('on', True))
         self.assertEqual(ship.be(1.9), [])
         beacon = ship._latest_raw_compass_snap
         self.assertEqual((beacon.source, beacon.active), ('tracked', True))
@@ -140,27 +140,27 @@ class GuidanceTests(unittest.TestCase):
         self.assertIsNone(getattr(ship, '_tracked_object', None))
 
     def test_heat_ends_it_and_enter_stops_it(self):
-        self.ship._toggle_lead_me()
+        self.ship._toggle_scoop_guidance()
         self.ship.heat = 68.0
         self.ship.be(1.25, scoops=True)
         self.assertIsNone(self.ship._tracked_object)
         ship = _Scooper(star())
-        ship._toggle_lead_me()
-        self.assertTrue(ship._toggle_lead_me().startswith('Tracking stopped'))
+        ship._toggle_scoop_guidance()
+        self.assertTrue(ship._toggle_scoop_guidance().startswith('Tracking stopped'))
         self.assertIsNone(getattr(ship, '_tracked_object', None))
 
     def test_home_stops_it_although_something_was_chosen_before(self):
         ship = self.ship
         ship._handle_object_hotkey('object_next')
         self.assertIsNotNone(ship._object_list.chosen)
-        ship._toggle_lead_me()
+        ship._toggle_scoop_guidance()
         ship._handle_object_hotkey('object_track')
         self.assertTrue(ship.spoken[-1].startswith('Tracking stopped'), ship.spoken[-1])
         self.assertIsNone(ship._tracked_object)
 
     def test_too_close_the_beacon_speaks_up_and_after_leaving_the_zone_the_line_comes_again(self):
         ship = self.ship
-        ship._toggle_lead_me()
+        ship._toggle_scoop_guidance()
         ship.be(1.38, scoops=True)
         ship._scoop_good_said = False
         self.assertEqual(ship.be(1.12, scoops=True), [])  # not the place to stop
@@ -174,7 +174,7 @@ class GuidanceTests(unittest.TestCase):
         ship = self.ship
         ahead, aside = SimpleNamespace(x=0.0, y=0.0, z=2.0), SimpleNamespace(x=2.0, y=0.0, z=0.0)
         self.assertFalse(ship._scoops_or_nears(ahead))
-        ship._toggle_lead_me()
+        ship._toggle_scoop_guidance()
         ship.be(1.9)
         self.assertEqual((ship._scoops_or_nears(ahead), ship._scoops_or_nears(aside), ship._scoops_or_nears(None)), (True, False, False))
         for name, change, back in (('switched to the destination', lambda: setattr(ship, '_beacon_choice', object()), lambda: setattr(ship, '_beacon_choice', None)),
@@ -188,13 +188,13 @@ class GuidanceTests(unittest.TestCase):
                 self.assertIsNotNone(ship._star_to_scoop())
 
     def test_an_end_that_nothing_else_explains_is_said(self):
-        self.ship._toggle_lead_me()
+        self.ship._toggle_scoop_guidance()
         self.ship.heat = 69.0
         self.assertEqual(self.ship.be(1.7), ['Ship too hot, beacon off the scooping zone'])
         with mock.patch.object(scooping.time, 'monotonic', lambda: self.now):
             self.now = 100.0
             ship = _Scooper(star())
-            ship._toggle_lead_me()
+            ship._toggle_scoop_guidance()
             ship.heat = None
             ship._poll_scooping()
             self.assertIsNotNone(ship._tracked_object)
@@ -226,7 +226,7 @@ class OtherStarsTests(unittest.TestCase):
 
 class DashboardTests(unittest.TestCase):
     def test_a_broken_line_leaves_the_others(self):
-        dashboard = ShipDashboard(mock.Mock(), lead_me_getter=mock.Mock(side_effect=RuntimeError), on_lead_me=mock.Mock())
+        dashboard = ShipDashboard(mock.Mock(), scoop_guidance_getter=mock.Mock(side_effect=RuntimeError), on_toggle_scoop_guidance=mock.Mock())
         items = dashboard._build_category_items('navigation', by_id={})
         self.assertIsNone(items[0].action_name)
         self.assertEqual(items[1].id, 'nav.destination')
@@ -234,10 +234,10 @@ class DashboardTests(unittest.TestCase):
     def test_enter_starts_it_and_closes_the_dashboard(self):
         with use_language('en'):
             engine = mock.Mock()
-            line, start = mock.Mock(return_value=('scooping zone, RBS 742', True)), mock.Mock(return_value='Beacon to the scooping zone, RBS 742')
-            dashboard = ShipDashboard(engine, lead_me_getter=line, on_lead_me=start)
+            line, start = mock.Mock(return_value=('off, RBS 742', True)), mock.Mock(return_value='Beacon to the scooping zone, RBS 742')
+            dashboard = ShipDashboard(engine, scoop_guidance_getter=line, on_toggle_scoop_guidance=start)
             item = dashboard._build_category_items('navigation', by_id={})[0]
-            self.assertEqual((item.label, item.value_text), ('Lead me to', 'scooping zone, RBS 742'))
+            self.assertEqual((item.label, item.value_text), ('Fuel scoop guidance', 'off, RBS 742'))
             said = []
             with mock.patch.object(dashboard, '_current_item', return_value=([item], 0, item)), \
                     mock.patch.object(dashboard, '_msg', side_effect=lambda text, *_: said.append(text)):

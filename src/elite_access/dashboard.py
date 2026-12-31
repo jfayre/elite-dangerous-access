@@ -639,8 +639,8 @@ class ShipDashboard:
         ui_root_snapshot_getter=None,
         ship_state_snapshot_getter=None,
         target_status_getter=None,
-        lead_me_getter=None,
-        on_lead_me=None,
+        scoop_guidance_getter=None,
+        on_toggle_scoop_guidance=None,
     ) -> None:
         self.engine = engine
         self._bindings = bindings
@@ -652,8 +652,8 @@ class ShipDashboard:
         self._ui_root_snapshot_getter = ui_root_snapshot_getter
         self._ship_state_snapshot_getter = ship_state_snapshot_getter
         self._target_status_getter = target_status_getter
-        self._lead_me_getter = lead_me_getter
-        self._on_lead_me = on_lead_me
+        self._scoop_guidance_getter = scoop_guidance_getter
+        self._on_toggle_scoop_guidance = on_toggle_scoop_guidance
         self._hud_snapshot = None
         self._open = False
         self._cat_index = 0
@@ -1292,12 +1292,12 @@ class ShipDashboard:
                     gl_v = bool(gl_e and gl_e.status in {'current', 'last_known'} and gl_e.value is True)
                     orb_text = format_orbital_hud(orb, body_name=body_nm, mass_locked=ml_v, glide_mode=gl_v)
                     nav_items.append(DashboardItem('nav.orbital', pick('행성 자세', 'Planetary attitude'), orb_text))
-            if callable(self._lead_me_getter):
+            if callable(self._scoop_guidance_getter):
                 try:
-                    text, possible = self._lead_me_getter()
+                    text, possible = self._scoop_guidance_getter()
                 except Exception:  # the other lines and the quick keys must still work
                     text, possible = pick('확인 불가', 'Unavailable'), False
-                nav_items.insert(0, DashboardItem('nav.lead_me', pick('안내', 'Lead me to'), text, action_name='__lead_me__' if possible else None))
+                nav_items.insert(0, DashboardItem('nav.scoop_guidance', pick('연료 스쿠핑 안내', 'Fuel scoop guidance'), text, action_name='__toggle_scoop_guidance__' if possible else None))
             return nav_items
         if cat_id == 'target':
             warnings = [e.label for k, e in by_id.items() if k.startswith('warning.')
@@ -1569,9 +1569,9 @@ class ShipDashboard:
                     t('도약 후 자동 안전 회피 {state}', 'Post-jump star avoidance {state}', state=state_lbl),
                     'action',
                 ),))
-            if item.action_name == '__lead_me__' and callable(self._on_lead_me):
+            if item.action_name == '__toggle_scoop_guidance__' and callable(self._on_toggle_scoop_guidance):
                 self._open = False  # the beacon is silent while the dashboard is open
-                return DashboardResult((self._msg(self._on_lead_me(), 'action'),), opened=False)
+                return DashboardResult((self._msg(self._on_toggle_scoop_guidance(), 'action'),), opened=False)
             binding = self._lookup_binding(item.action_name, item.action_context)
             if binding is None:
                 text = t(
