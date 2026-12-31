@@ -30,6 +30,16 @@ from .lifecycle import validate_product_command
 MAY_BREAK = ('_poll_srv_drive', '_poll_landing', '_poll_scooping', '_poll_on_foot')
 
 
+def note_eddn_uploads(worker) -> None:
+    """Write the result of each EDDN upload into the session log. The uploader's own thread only collects them."""
+    eddn = getattr(worker, 'eddn_contributor', None)
+    notes = eddn.drain_notes() if eddn is not None else ()
+    for note in notes:
+        worker.record('system', 'eddn_upload', note)
+    if notes:
+        worker.state['eddn'] = eddn.status()
+
+
 class PollLoopMixin:
     def _note_broken_part(self, name: str, exc: Exception) -> None:
         """Write each fault into the log once."""
@@ -226,6 +236,7 @@ class PollLoopMixin:
         self.state['menus'] = self.provider.status()
         menu_reason = self.state['menus'].get('reason') if isinstance(self.state['menus'], dict) else None
         self._announce_access_limits(menu_reason)
+        note_eddn_uploads(self)
         now_mono = time.monotonic()
         for source, reader in self.readers:
             if self.stop.is_set():

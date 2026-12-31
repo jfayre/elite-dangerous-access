@@ -13,6 +13,7 @@ from ..product_provider import ProviderStopProof
 from ..reader_hint import lines_here_text
 from ..ui import UIProvider
 from .constants import PRODUCT_RECOVERY, PRODUCT_STOPPED
+from .poll_loop import note_eddn_uploads
 
 
 class SpeechDeliveryMixin:
@@ -445,6 +446,7 @@ class SpeechDeliveryMixin:
         if eddn is not None:
             try:
                 eddn.close()
+                note_eddn_uploads(self)
             except Exception:
                 pass
             self.eddn_contributor = None
