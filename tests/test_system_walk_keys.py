@@ -220,7 +220,7 @@ class SystemMapInTheWorker(unittest.TestCase):
         self.assertEqual(w.spoken[1:], [])  # its texts come a moment later
         w.provider.focus = SimpleNamespace(**{**w.provider.focus.__dict__, 'reader_lines': ('AY Indi A 2', 'Distance: 19.7Ls', 'First discovered by: Bob', 'Gravity: 0.93G', 'Radius: 5,275km')})
         w.tick(0.05)
-        self.assertEqual(w.spoken[1:], ['Card open, AY Indi A 2, Distance: 19.7Ls, First discovered by: Bob, and 2 more'])
+        self.assertEqual(w.spoken[1:], ['Card open, AY Indi A 2, Distance: 19.7Ls, First discovered by: Bob, Gravity: 0.93G, Radius: 5,275km'])
         w.tick(0.05)
         self.assertEqual(len(w.spoken), 2)
 

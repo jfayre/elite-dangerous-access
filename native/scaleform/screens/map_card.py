@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from native.scaleform._i18n import _pick, _t
-from native.scaleform.cuts import note_limit, spoken_part
+from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor, _find_visible_child
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.models import UISessionCache
@@ -22,7 +22,6 @@ from native.scaleform.screens.map_powerplay import powerplay_lines, powerplay_pa
 # The skin of a label holds its text, so only the parts for scrolling and focus are left out, and one button.
 _SKIPPED = frozenset({'discoveryButton', 'vScrollbar', 'hScrollbar', 'focusIndicator', 'background'})
 _MAX_PARTS = 700  # a card of a system has about 180
-_SPOKEN_FACTS = 8
 _SEVERAL = frozenset({'valueLabel', 'economies'})  # values below each other in one text
 # Texts that belong together, in the order they are said. The game draws them in another one.
 _ENTRIES = (
@@ -115,8 +114,9 @@ def card_lines(graph: Any, card: dict | None, cache: UISessionCache | None = Non
 
 
 def spoken_card(graph: Any, card: dict | None, cache: UISessionCache | None = None) -> tuple[str, ...]:
-    """The first facts for the spoken line. Left Alt with the arrows reads all of them."""
-    return spoken_part(graph, card_lines(graph, card, cache), _SPOKEN_FACTS)
+    """All facts for the spoken line, as the owner wants it. Left Alt with the arrows reads them one by one."""
+    graph.cut_texts = lines = card_lines(graph, card, cache)  # kept for the arrows, although nothing is cut
+    return lines
 
 
 def page_name(graph: Any, card: dict) -> str | None:

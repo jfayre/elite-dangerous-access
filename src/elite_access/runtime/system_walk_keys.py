@@ -22,7 +22,6 @@ QUIET_AFTER_S = 1.0  # after a trip, so that its end is not said twice. The play
 ROUTE_WAIT_S = 1.5  # how long the game's line about a route waits for the name of the place
 NAME_WAIT_S = 1.3  # how long a new end of the route waits for its name, which comes with the places once a second
 CARD_WAIT_S = 1.5  # how long a card that opened waits for its texts
-CARD_LINES = 3  # how many of them are said. The arrows read the rest
 SIDE_PANELS = ('leftHandPanel', 'rightHandPanel')
 ROUTE_KEY = 'ship:nav_route_plotted'
 WAYS = {'walk_right': 'out', 'walk_left': 'in', 'walk_rim': 'down', 'walk_centre': 'up', 'walk_down': 'next_star', 'walk_up': 'previous_star'}
@@ -159,8 +158,7 @@ class SystemWalkMixin:
         if not ready and now - self._system_card[1] < CARD_WAIT_S:
             return
         self._system_card = None
-        more = len(lines) - CARD_LINES if ready else 0
-        said = [*(lines[:CARD_LINES] if ready else [place.name] if place is not None and place.name else []), *([t('외 {n}개', 'and {n} more', n=more)] if more > 0 else [])]
+        said = lines if ready else (place.name,) if place is not None and place.name else ()
         self._say_walk(', '.join([t('카드 열림', 'Card open'), *said]))
 
     def _judge_end_of_route(self, new: Any, now: float) -> None:

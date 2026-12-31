@@ -54,10 +54,10 @@ class MapCardTests(unittest.TestCase):
     def test_every_fact_with_its_label(self):
         self.assertEqual(card_lines(self.tree, self.card), self.LINES)
 
-    def test_the_line_says_how_much_is_left(self):
+    def test_the_whole_card_is_said(self):  # asked for on 2026-12-30
         texts = spoken_card(self.tree, self.card)
-        self.assertEqual(texts, self.LINES[:8])
-        self.assertEqual(more_and_lines(self.tree, texts, None), (2, self.LINES))
+        self.assertEqual(texts, self.LINES)
+        self.assertEqual(more_and_lines(self.tree, texts, None), (0, self.LINES))
 
     def test_the_buttons_beside_the_card_read_it_too(self):
         side = self.tree.part('rightHandPanel', [self.tree.part(None, [self.tree.part('panelsContainer', [self.card])])])
