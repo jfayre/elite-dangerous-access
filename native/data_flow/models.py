@@ -196,6 +196,35 @@ class GalaxyMapSnapshot:
 
 
 @dataclass(frozen=True)
+class MapPlace:
+    """One place on the System Map, with what belongs to it and what stands on its ground."""
+
+    key: int  # stays the same while the map is open
+    kind: str  # star, centre, planet, moon, belt, station, installation, carrier or carriers, and port, outpost or settlement on the ground
+    name: str | None = None
+    x: float = 0.0
+    y: float = 0.0
+    number: int = 0  # the system's number with the body's number from bit 55 on. Carriers and the ground have that of their planet
+    count: int = 0  # how many carriers a group has
+    children: tuple[MapPlace, ...] = ()
+    ground: tuple[MapPlace, ...] = ()
+
+
+@dataclass(frozen=True)
+class SystemMapSnapshot:
+    """The open System Map."""
+
+    captured_mono: float
+    system: int
+    name: str
+    top: MapPlace
+    pointer: tuple[float, float]
+    under: int = 0  # the key of the place under the pointer
+    destination: int = 0  # the number of the body or station where the ship's route ends
+    cut: bool = False  # there were more places than the reader takes
+
+
+@dataclass(frozen=True)
 class DataFlowEvent:
     """Deterministic native state-delta event emitted by DataFlowHub without Journal files."""
 

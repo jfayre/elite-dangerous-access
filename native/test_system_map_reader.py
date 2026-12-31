@@ -1,0 +1,180 @@
+"""The reader of the System Map, on a made-up memory with the shape that Owaha had on 2026-12-30."""
+from __future__ import annotations
+
+import struct
+import unittest
+
+from native.as3_catalog import BUILD_ID
+from native.data_flow.system_map_reader import NODE_KINDS, NativeSystemMapReader, KNOWN_SYSTEM_MAP_POOLS_BY_BUILD
+from native.test_galaxy_map_reader import _FakeGalMapSession, _FakeMemory
+
+SYSTEM = 0x24E25FFE4B68
+TYPES = {kind: rva for rva, kind in NODE_KINDS[BUILD_ID].items()}
+
+
+def body(number: int) -> int:
+    return SYSTEM | number << 55
+
+
+class Game:
+    """Writes places as the game keeps them."""
+
+    def __init__(self) -> None:
+        self.mem, self.next = _FakeMemory(), 0x20000000000
+        self.parts = {}
+        for i, spec in enumerate(KNOWN_SYSTEM_MAP_POOLS_BY_BUILD[BUILD_ID]):
+            slab = 0x10000000000 + i * 0x100000
+            self.mem.alloc(slab, 0x3000)
+            self.mem.write(self.mem.mb + spec.pool_rva + spec.slab_offset, struct.pack('<Q', slab))
+            self.parts[spec.name] = slab + spec.instance_offset
+            self.mem.write(self.parts[spec.name], struct.pack('<Q', self.mem.mb + spec.vtable_rva))
+
+    def put(self, data: bytes) -> int:
+        at, self.next = self.next, self.next + (len(data) + 0x1F & ~0xF) + 0x100
+        self.mem.alloc(at, len(data) + 0x10)
+        self.mem.write(at, data)
+        return at
+
+    def text(self, text: str) -> int:
+        raw = text.encode()
+        return self.put(struct.pack('<QQI', len(raw), len(raw), 1) + raw + bytes(8))
+
+    def q(self, at: int, value: int) -> None:
+        self.mem.write(at, struct.pack('<Q', value))
+
+    def node(self, kind: str, name: str | None = None, number: int = 0, at=(0.0, 0.0), children=(), ground=(), count: int = 0, rva: int | None = None) -> int:
+        node = self.put(bytes(0x260))
+        self.q(node, self.mem.mb + (TYPES['planet' if kind == 'moon' else kind] if rva is None else rva))
+        if name is not None:
+            description = self.put(bytes(0x40))
+            self.q(description + 0x28, self.text(name))
+            self.q(node + 0x10, description)
+        for items, count_at, list_at in ((children, 0x40, 0x48), (ground, 0x60, 0x68)):
+            if items:
+                self.q(node + count_at, len(items))
+                self.q(node + list_at, self.put(struct.pack(f'<{len(items)}Q', *items)))
+        self.mem.write(node + 0xB0, struct.pack('<3f', at[0], 0.0, at[1]))
+        self.q(node + 0x140, body(number))
+        self.mem.write(node + 0x1F8, struct.pack('<I', count))
+        return node
+
+    def site(self, model: str, number: int) -> int:
+        node = self.node('ground', number=number)
+        drawn = self.put(bytes(0x90))
+        self.q(drawn + 0x48, self.text(model))
+        self.q(node + 0x1D0, drawn)
+        return node
+
+    def location(self, *rows: tuple[str, int, str, str]) -> None:
+        """The table of ports and settlements: name, planet, where it stands, kind of port."""
+        table = self.put(bytes(0x440 * len(rows)))
+        for i, (name, number, stands, port) in enumerate(rows):
+            row = table + i * 0x440
+            self.q(row + 0x8, self.text(name))
+            self.q(row + 0xF0, body(number) if number else 0)
+            for at, text in ((0x1E8, stands), (0x1A0, port)):
+                if text:
+                    self.q(row + at, self.text(text))
+        info = self.put(bytes(0x3C0))
+        self.q(info + 0x388, len(rows))
+        self.q(info + 0x390, table)
+        self.q(self.parts['LocationInformationComponent'] + 0x200, info)
+
+    def show(self, top: int, pointer=(0.0, 0.0), under: int = 0, destination: int = 0) -> None:
+        self.q(self.parts['SystemMap'] + 0x218, top)
+        self.mem.write(self.parts['SystemMapCamera'] + 0x110, struct.pack('<3f', pointer[0], 0.0, pointer[1]))
+        self.q(self.parts['SystemMapUIComponent'] + 0x4B8, under)
+        self.q(self.parts['PlayerRouteManager'] + 0x1C0, destination)
+
+    def read(self, build: str = BUILD_ID):
+        return NativeSystemMapReader().read(_FakeGalMapSession(self.mem, build_id=build), {'build_id': build})
+
+
+def owaha(game: Game) -> dict[str, int]:
+    n = {}
+    n['depot'] = game.node('station', 'Stephan Depot', 22, (1.05, -0.35))
+    n['installation'] = game.node('installation', None, 1, (1.05, -0.7))
+    n['squadron'] = game.node('carrier', None, 1, (1.05, -1.05))
+    n['stack'] = game.node('carriers', None, 1, (1.05, -1.4), count=10)
+    n['port'], n['outpost'] = game.site('Port_Miniature', 1), game.site('SurfaceOutpost_Miniature', 1)
+    n['1'] = game.node('planet', 'Owaha 1', 1, (1.05, 0.0), (n['depot'], n['installation'], n['squadron'], n['stack']), (n['port'], n['outpost']))
+    n['terminal'] = game.node('station', 'Stephens Terminal', 21, (1.4, -0.36))
+    n['2a'] = game.node('moon', 'Owaha 2 a', 3, (1.4, -0.69), (game.node('carrier', None, 3, (1.74, -0.69)),))
+    n['2'] = game.node('planet', 'Owaha 2', 2, (1.4, 0.0), (n['terminal'], n['2a']), tuple(game.site('SurfaceOutpostOdyssey_Miniature', 2) for _ in range(3)))
+    n['3'] = game.node('planet', 'Owaha 3', 4, (2.08, 0.0))
+    n['stars carriers'] = game.node('carriers', None, 0, (0.7, 0.0), count=14)
+    n['top'] = game.node('star', 'Owaha', 0, (0.0, 0.0), (n['stars carriers'], n['1'], n['2'], n['3']))
+    return n
+
+
+class SystemMapReaderTests(unittest.TestCase):
+    def test_the_tree_comes_back_in_order(self) -> None:
+        game = Game()
+        nodes = owaha(game)
+        game.show(nodes['top'], (1.4, -0.36), nodes['terminal'], body(21))
+        got = game.read()
+        self.assertEqual((got.system, got.name, got.top.kind), (SYSTEM, 'Owaha', 'star'))
+        self.assertEqual([(p.kind, p.name) for p in got.top.children], [('carriers', None), ('planet', 'Owaha 1'), ('planet', 'Owaha 2'), ('planet', 'Owaha 3')])
+        self.assertEqual(got.top.children[0].count, 14)
+        self.assertEqual([p.kind for p in got.top.children[1].children], ['station', 'installation', 'carrier', 'carriers'])
+        moon = got.top.children[2].children[1]
+        self.assertEqual((moon.kind, moon.name, [p.kind for p in moon.children]), ('moon', 'Owaha 2 a', ['carrier']))
+        self.assertAlmostEqual(got.pointer[0], 1.4, places=5)
+        self.assertEqual((got.under, got.destination), (nodes['terminal'], body(21)))
+        self.assertEqual(got.top.children[2].children[0].number, body(21))
+
+    def test_the_ground_is_named_where_the_planet_and_the_kind_agree(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'])
+        game.location(('Stephens Terminal', 0, '', ''), ('Grushevsky Expedition', 1, 'BodySite', 'PlanetPortJ'), ('Stephan Reach', 1, 'InstallationBodySite', ''),
+                      ('Bloom Biological Institution ++', 2, 'OnFootSettlementBodySite', ''), ('Stephen Works', 1, 'BodySite', ''))
+        one, two = game.read().top.children[1:3]
+        self.assertEqual([(p.kind, p.name) for p in one.ground], [('port', 'Grushevsky Expedition'), ('outpost', 'Stephen Works')])
+        self.assertEqual(one.children[1].name, 'Stephan Reach')
+        self.assertEqual([p.name for p in two.ground], ['Bloom Biological Institution ++', None, None])
+
+    def test_names_of_another_system_or_too_many_names_are_not_used(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'])
+        game.location(('Away', 1 << 3, 'BodySite', 'PlanetPortA'), ('One', 1, 'BodySite', 'PlanetPortA'), ('Other', 1, 'BodySite', 'PlanetPortB'))
+        self.assertEqual([p.name for p in game.read().top.children[1].ground], [None, None])
+
+    def test_an_unknown_kind_is_left_out_but_not_what_hangs_on_it(self) -> None:
+        game = Game()
+        inside = game.node('station', 'Port', 5)
+        game.show(game.node('star', 'S', 0, children=(game.node('planet', number=4, children=(inside,), rva=0x1234560), game.node('planet', 'P', 6))))
+        self.assertEqual([p.name for p in game.read().top.children], ['Port', 'P'])
+
+    def test_a_loop_ends_and_a_huge_tree_is_cut(self) -> None:
+        game = Game()
+        planet = game.node('planet', 'P', 1)
+        top = game.node('star', 'S', 0, children=(planet,))
+        game.q(planet + 0x40, 1)
+        game.q(planet + 0x48, game.put(struct.pack('<Q', top)))
+        game.show(top)
+        self.assertEqual(game.read().top.children[0].children, ())
+        many = Game()
+        many.show(many.node('star', 'S', 0, children=tuple(many.node('planet', f'P{i}', i % 500) for i in range(1, 700))))
+        got = many.read()
+        self.assertTrue(got.cut)
+        self.assertLessEqual(len(got.top.children), 600)
+
+    def test_a_closed_map_or_another_build_gives_nothing(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'])
+        self.assertIsNone(game.read('0' * 64))
+        game.q(game.parts['SystemMap'], 0)
+        self.assertIsNone(game.read())
+        loading = Game()
+        loading.show(0)
+        self.assertIsNone(loading.read())
+
+    def test_the_map_is_read_without_the_table_of_places(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'])
+        game.q(game.parts['LocationInformationComponent'] + 0x200, 0x1234567)
+        self.assertEqual(len(game.read().top.children), 4)
+
+
+if __name__ == '__main__':
+    unittest.main()

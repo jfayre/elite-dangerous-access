@@ -412,6 +412,16 @@ class SnapshotsMixin:
                 self._wake.set()
             return self._last_galaxy_map_snapshot
 
+    def request_system_map(self, *, timeout: float = 1.0):
+        """Request the open System Map and wait for it. None when it is closed."""
+        return self._request_fresh('system_map', timeout)
+
+    def poll_system_map(self):
+        """The answer to the last look at the System Map, without waiting, and asks for the next. None when the map was closed then."""
+        with self._lock:
+            self._ask_again('system_map')
+            return self._fresh_answers.get('system_map', (0, None))[1]
+
     def request_nav_list(self, *, timeout: float = 1.0):
         """Request every row of the open Navigation tab, or the name in its Details window, and wait for it."""
         return self._request_fresh('nav_list', timeout)
@@ -419,12 +429,18 @@ class SnapshotsMixin:
     def poll_nav_list(self, *, since: float, again: bool):
         """The last reading of the Navigation tab made after ``since`` on the monotonic clock, without waiting. ``again`` asks for a new one."""
         with self._lock:
-            if again and not self._nav_list_req_event.is_set():
-                self._fresh_wanted['nav_list'] = {}
-                self._nav_list_req_event.set()
-                self._wake.set()
+            if again:
+                self._ask_again('nav_list')
             made = self._last_nav_list_ns
             return self._last_nav_list_snapshot if made is not None and made >= since * 1_000_000_000 else None
+
+    def _ask_again(self, name: str) -> None:
+        """Ask for one more reading, unless one is waiting already. The caller holds the lock."""
+        asked = getattr(self, f'_{name}_req_event')
+        if not asked.is_set():
+            self._fresh_wanted[name] = {}
+            asked.set()
+            self._wake.set()
 
     def latest_survival_snapshot(self, *, max_age_s: float = 2.5):
         with self._lock:

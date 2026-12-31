@@ -396,6 +396,13 @@ class _DefaultScaleformReader:
             'pid': context.pid, 'creation': context.creation, 'path': context.executable, 'build_id': context.build_id}, **wanted)
         return None if snap is None else (snap, time.monotonic_ns())
 
+    def read_system_map(self, context: ProductContext):
+        """Read every place on the open System Map and its pointer."""
+        session, _cache = self._ensure_session(context)
+        snap = self._ensure_data_hub().read_system_map(session, {
+            'pid': context.pid, 'creation': context.creation, 'path': context.executable, 'build_id': context.build_id})
+        return None if snap is None else (snap, time.monotonic_ns())
+
     def read_docking_pad(
         self,
         context: ProductContext,

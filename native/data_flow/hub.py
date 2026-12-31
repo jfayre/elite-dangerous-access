@@ -20,6 +20,7 @@ from .datastore_views import (
 )
 from .entity_readers import NativeEntityContext, NativeEntityContextReader
 from .galaxy_map_reader import NativeGalaxyMapReader
+from .system_map_reader import NativeSystemMapReader
 from .loadout_readers import NativeLoadoutCargoReader
 from .mission_reader import NativeActiveMissionsReader
 from .models import (
@@ -82,6 +83,7 @@ class DataFlowHub:
         self.mission_reader = mission_reader or NativeActiveMissionsReader()
         self.route_reader = route_reader or NativeRouteReader()
         self.galaxy_map_reader = galaxy_map_reader or NativeGalaxyMapReader()
+        self.system_map_reader = NativeSystemMapReader()
         self._identity: tuple[int | None, str | None, str, int] | None = None
         self._generation: int = 0
         self._latest: DataFlowSnapshot | None = None
@@ -103,6 +105,7 @@ class DataFlowHub:
         self.mission_reader.invalidate()
         self.route_reader.invalidate()
         self.galaxy_map_reader.invalidate()
+        self.system_map_reader.invalidate()
         self._identity = None
         self._latest = None
         self._cached_subtrees.clear()
@@ -612,6 +615,11 @@ class DataFlowHub:
         self._emit_deltas(prev, snap, ship_snapshot=ship_snapshot, status_snapshot=eff_status, now_mono=now)
         self._latest = snap
         return snap
+
+    def read_system_map(self, session, game: dict[str, Any] | None):
+        """Read the open System Map (fail-closed by build)."""
+        ok, bid = self._ensure_identity(session, game)
+        return self.system_map_reader.read(session, {**(game or {}), 'build_id': bid}) if ok else None
 
     def read_galaxy_map(self, session, game: dict[str, Any] | None, **wanted) -> GalaxyMapSnapshot | None:
         """Read the Galaxy Map's camera and the stars around a place (fail-closed by build)."""

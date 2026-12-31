@@ -380,6 +380,7 @@ class RequestPollingMixin:
             return True
         return (self._serve_request('survival', getattr(reader, 'read_survival_hud', None))
                 or self._serve_request('galaxy_map', getattr(reader, 'read_galaxy_map', None))
+                or self._serve_request('system_map', getattr(reader, 'read_system_map', None))
                 or self._serve_request('nav_list', getattr(reader, 'read_nav_list', None)))
 
     def _serve_request(self, name: str, read) -> bool:
