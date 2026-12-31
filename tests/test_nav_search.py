@@ -20,10 +20,10 @@ from native.scaleform.screens.navigation import NavList, NavRow
 SITE = {'$MULTIPLAYER_SCENARIO14_TITLE;': 'Resource Extraction Site', '$MULTIPLAYER_SCENARIO78_TITLE;': 'Resource Extraction Site [High]',
         '$USS_HighGradeEmissions;': 'Unidentified signal source'}
 ROWS = (
-    NavRow(1, 'Owaha', 'star', 1e11), NavRow(2, 'Staff Extraction Hub +', 'settlement', 2e9), NavRow(3, '$MULTIPLAYER_SCENARIO14_TITLE;', None, 3e10),
-    NavRow(4, '$MULTIPLAYER_SCENARIO78_TITLE;', None, 4e10), NavRow(5, 'Stephan Depot', "O'Neill station", 792.2),
-    NavRow(6, 'Stephens Terminal', 'outpost', 1.8e11, locked=True), NavRow(7, "Hikaru's legacy T9Q-21M", 'fleet carrier', 1e11),
-    NavRow(8, '$USS_HighGradeEmissions;', None, 1e11), NavRow(9, 'Pladset', 'star system', 3.49 * LIGHT_YEAR_M, mission=True),
+    NavRow(1, 'Owaha', 'star', None, 1e11), NavRow(2, 'Staff Extraction Hub +', 'small settlement', 'high security', 2e9), NavRow(3, '$MULTIPLAYER_SCENARIO14_TITLE;', None, None, 3e10),
+    NavRow(4, '$MULTIPLAYER_SCENARIO78_TITLE;', None, None, 4e10), NavRow(5, 'Stephan Depot', "O'Neill station", None, 792.2),
+    NavRow(6, 'Stephens Terminal', 'outpost', None, 1.8e11, locked=True), NavRow(7, "Hikaru's legacy T9Q-21M", 'fleet carrier', None, 1e11),
+    NavRow(8, '$USS_HighGradeEmissions;', None, None, 1e11), NavRow(9, 'Pladset', 'star system', None, 3.49 * LIGHT_YEAR_M, mission=True),
 )
 
 
@@ -46,8 +46,8 @@ class Matching(unittest.TestCase):
         return [r.id for r in search(text).matches]
 
     def test_parts_of_names_and_the_kind(self):
-        for text, ids in {'extra': [2, 3, 4], 'extra high': [4], 'RESOURCE': [3, 4], 'site [high]': [4], 'step': [5, 6], 'depot': [5], 'hikarus': [7],
-                          "hikaru's": [7], 't9q-21': [7], 'outpost': [6], 'carrier': [7], 'mission': [9], 'zzz': [], '': [], '-': []}.items():
+        for text, ids in {'extra': [2, 3, 4], 'extra high': [4, 2], 'RESOURCE': [3, 4], 'site [high]': [4], 'step': [5, 6], 'depot': [5], 'hikarus': [7],
+                          "hikaru's": [7], 't9q-21': [7], 'outpost': [6], 'carrier': [7], 'high security': [2], 'small': [2], 'mission': [9], 'zzz': [], '': [], '-': []}.items():
             with self.subTest(text=text):
                 self.assertEqual(self.ids(text), ids)
 
@@ -65,6 +65,7 @@ class Matching(unittest.TestCase):
         self.assertEqual(s.step(1), 'Stephens Terminal, outpost, 600 light seconds, locked, 2 of 2')
         self.assertEqual(s.step(1), 'Stephens Terminal, outpost, 600 light seconds, locked, 2 of 2')
         self.assertEqual(search('pla').say(), 'Pladset, star system, 3.49 light years, mission objective, 1 of 1')
+        self.assertEqual(search('hub').say(), 'Staff Extraction Hub, small settlement, high security, 6.7 light seconds, 1 of 1')
         self.assertEqual(search('zzz').say(), 'Nothing found for zzz')
         self.assertEqual(search('').say(), 'Search')
 

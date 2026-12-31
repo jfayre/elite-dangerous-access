@@ -155,7 +155,7 @@ class NavWalk:
             seen = self._read()
             if seen is not None and seen.title:
                 self._note({'step': 'open', 'title': seen.title})
-                if seen.title != row.name:
+                if seen.title != row.name and self._name_of(seen.title) != name:
                     raise Stopped(t('주의: 다른 장소가 열림, {name}', 'Careful, another place is open, {name}',
                                     name=self._name_of(seen.title) or t('알 수 없음', 'unknown')))
                 return

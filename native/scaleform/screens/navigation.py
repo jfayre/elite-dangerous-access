@@ -56,6 +56,15 @@ _LOCATION_TYPES: dict[int, tuple[str, str]] = {
 }
 
 
+# A settlement has up to three pluses after its name for its size, and a shield for its security. The size words are ours, because the
+# game has none. On 2026-12-30 securityLevel was compared with the drawn shield, whose pictures are called LowSecurity, MediumSecurity
+# and HighSecurity, on about 100 rows of 14 settlements. Every other kind of place had 0 and no shield.
+_SETTLEMENT_TYPES = frozenset({8, 46, 47})
+_SETTLEMENT_SIZES = {1: ('소형 정착지', 'small settlement'), 2: ('중형 정착지', 'medium settlement'), 3: ('대형 정착지', 'large settlement')}
+_SECURITY = {1: ('보안 낮음', 'low security'), 2: ('보안 중간', 'medium security'), 3: ('보안 높음', 'high security')}
+_PLUSES = re.compile(r'\s*(\++)$')
+
+
 # The game has one icon for planets and moons. The row it is nested under tells them apart.
 _STAR_TYPES = frozenset({1})
 _BODY_TYPES = frozenset({2, 28})
@@ -133,11 +142,22 @@ def _under_a_planet(read_row: Callable[[int], dict], index: int, depth: int) -> 
     return None
 
 
-def _kind_words(kind: object, moon: Callable[[], bool | None]) -> str | None:
+def _kind_words(kind: object, name: str, moon: Callable[[], bool | None]) -> str | None:
     names = _LOCATION_TYPES.get(kind) if type(kind) is int else None
     if kind in _BODY_TYPES:
         names = _BODY_NAMES.get((kind, moon()), names)
+    elif kind in _SETTLEMENT_TYPES and (pluses := _PLUSES.search(name)):
+        names = _SETTLEMENT_SIZES.get(len(pluses[1]), names)
     return _pick(*names) if names else None
+
+
+def _security_words(kind: object, level: object) -> str | None:
+    return _pick(*_SECURITY[level]) if kind in _SETTLEMENT_TYPES and type(level) is int and level in _SECURITY else None
+
+
+def without_size(name: str) -> str:
+    """The name of a settlement without the pluses, which the kind says in words."""
+    return _PLUSES.sub('', name) or name
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +167,7 @@ class NavRow:
     id: int | None  # stays the same while the row moves through the list. None when the row can't be read
     name: str
     kind: str | None = None
+    security: str | None = None
     metres: float | None = None
     mission: bool = False
     locked: bool = False
@@ -161,7 +182,7 @@ class NavList:
     title: str | None = None
 
 
-_LIST_TEXTS, _LIST_FACTS = ('label', 'distance'), ('id', 'type', 'depth', 'isMissionObjective', 'isTargetLocation')
+_LIST_TEXTS, _LIST_FACTS = ('label', 'distance'), ('id', 'type', 'depth', 'securityLevel', 'isMissionObjective', 'isTargetLocation')
 _METRES = re.compile(r'\$DISTANCE:#value=(\d+(?:\.\d+)?)')
 _MARKUP = re.compile(r'[\x00-\x1f]+')  # the game switches the font inside the names of fleet carriers
 
@@ -191,8 +212,9 @@ def read_navigation_list(focus: Focus, reading: Reading) -> NavList | None:
             continue
         far = _METRES.match(str(item.get('distance') or ''))
         moon = lambda i=i, depth=depth: _under_a_planet(items.__getitem__, i, depth) if type(depth) is int and depth >= 1 else None
-        rows.append(NavRow(number, place_name(name), _kind_words(item.get('type'), moon), float(far[1]) if far else None,
-                           item.get('isMissionObjective') is True, item.get('isTargetLocation') is True))
+        name, kind = place_name(name), item.get('type')
+        rows.append(NavRow(number, name, _kind_words(kind, name, moon), _security_words(kind, item.get('securityLevel')),
+                           float(far[1]) if far else None, item.get('isMissionObjective') is True, item.get('isTargetLocation') is True))
     return NavList(tuple(rows), reading.focused_index)
 
 
@@ -202,13 +224,15 @@ def navigation_row(focus: Focus, reading: Reading) -> None:
     if getattr(cache, 'nav_list_wanted', False):
         cache.nav_list = read_navigation_list(focus, reading)
     data = _read_dynamic_object_strings(
-        graph, obj, '_data', ('isTargetLocation', 'isMissionObjective', 'type', 'depth'),
+        graph, obj, '_data', ('isTargetLocation', 'isMissionObjective', 'type', 'depth', 'securityLevel'),
         cache, scalars=True,
     )
     if reading.texts:
-        label = _kind_words(data.get('type'), lambda: _is_moon(graph, ancestors, reading.focused_index, data.get('depth'), cache))
-        if label and label.casefold() not in reading.texts[0].casefold():
-            reading.texts = (reading.texts[0], label, *reading.texts[1:])
+        kind, name = data.get('type'), reading.texts[0]
+        label = _kind_words(kind, name, lambda: _is_moon(graph, ancestors, reading.focused_index, data.get('depth'), cache))
+        name = without_size(name) if kind in _SETTLEMENT_TYPES else name
+        label = label if label and label.casefold() not in name.casefold() else None
+        reading.texts = (name, *filter(None, (label, _security_words(kind, data.get('securityLevel')))), *reading.texts[1:])
         if data.get('isMissionObjective') is True:
             reading.texts = (*reading.texts, _pick('임무 목표', 'mission objective'))
     # LocationRow never sets _toggled, so the locked destination has to come from the row data.

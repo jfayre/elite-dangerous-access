@@ -704,6 +704,19 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
                     self.assertEqual(word in speech, expected is True)
                     self.assertEqual(mission_word in speech, mission)
 
+    def test_navigation_row_says_the_size_and_security_of_settlements(self):
+        for name, kind, level, expected in (
+            ('Stephen Works ++', 8, 2, ('Stephen Works', 'medium settlement', 'medium security', '1Ls')),
+            ('Staff Extraction Hub +', 46, 3, ('Staff Extraction Hub', 'small settlement', 'high security', '1Ls')),
+            ('Big Place +++', 47, 1, ('Big Place', 'large settlement', 'low security', '1Ls')),
+            ('Two Huts', 46, 1, ('Two Huts', 'settlement', 'low security', '1Ls')),
+            ('Odd ++++', 46, 9, ('Odd', 'settlement', '1Ls')),
+            ('Stephans Depot ++', 19, 2, ('Stephans Depot ++', "O'Neill station", '1Ls')),
+        ):
+            with self.subTest(name=name), use_language('en'):
+                texts, _ = _navigation_row(_FakeGraph({}, {}, {}, {}), {'type': kind, 'securityLevel': level}, (name, '1Ls'))
+                self.assertEqual(texts, expected)
+
     def test_navigation_row_tells_planets_from_moons_by_the_row_above_them(self):
 
         # (name, type, depth) in list order. Dromi 3 is a star with a body of its own.

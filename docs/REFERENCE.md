@@ -140,11 +140,13 @@ The Navigation tab of the External Panel can have more than 100 rows. A search t
 
 `Escape` closes the search. While the focus is moving, any key stops it, and you hear where it stopped.
 
-- "extra" finds every Resource Extraction Site, and "extra high" only the ones marked "[High]". Capitals, apostrophes and brackets don't matter.
-- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to.
+- "extra" finds every Resource Extraction Site, and "extra high" starts with the ones marked "[High]". Capitals, apostrophes and brackets don't matter.
+- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to, and "high security" the settlements that are guarded best.
 - The rows change places while you fly. The search stays on the place you chose, wherever its row goes. Should another place open all the same, you hear "Careful, another place is open" with its name.
 - Resource sites, beacons and other signals have a code in the list, and the mod takes their names from the game's journal. When nothing matches and the names of some rows are not known, it says how many.
 - The search stays open while you are in another window.
+
+A settlement says its size and its security, as in "Stephen Works, medium settlement, medium security". The game writes the size as one to three pluses after the name and draws the security as a shield. Without a plus the mod says only "settlement", and that is usually one or two buildings.
 
 ## Navigation details line by line
 

@@ -10,6 +10,8 @@ import re
 from typing import Any, Iterable
 import unicodedata
 
+from native.scaleform.screens.navigation import without_size
+
 from .i18n import t
 from .object_list import distance_text
 
@@ -55,7 +57,7 @@ class SignalWords:
 
     def name(self, raw: str) -> str | None:
         """The name as the game shows it, or None for a code without known words."""
-        return self._words.get(raw) if raw.startswith('$') else raw or None
+        return self._words.get(raw) if raw.startswith('$') else without_size(raw) or None
 
 
 def _plain(text: str) -> str:
@@ -104,7 +106,7 @@ class NavSearch:
         found = []
         for row in self.rows:
             name = self.words.name(row.name)
-            kind = ' '.join(filter(None, (row.kind, t('임무 목표', 'mission objective') if row.mission else None)))
+            kind = ' '.join(filter(None, (row.kind, row.security, t('임무 목표', 'mission objective') if row.mission else None)))
             fit = rank(self.text, name, kind) if name and row.id is not None else None
             if fit is not None:
                 found.append((fit, row))
@@ -132,6 +134,6 @@ class NavSearch:
         name = self.words.name(row.name)
         kind = row.kind if row.kind and row.kind.casefold() not in name.casefold() else ''
         return ', '.join(filter(None, (
-            name, kind, distance_text(row.metres) if row.metres is not None else '', t('임무 목표', 'mission objective') if row.mission else '',
+            name, kind, row.security, distance_text(row.metres) if row.metres is not None else '', t('임무 목표', 'mission objective') if row.mission else '',
             t('현재 목적지', 'locked') if row.locked else '',
             t('{n}개 중 {i}', '{i} of {n}', i=self.matches.index(row) + 1, n=len(self.matches)))))

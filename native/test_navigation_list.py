@@ -85,11 +85,12 @@ class WholeList(unittest.TestCase):
         found, _io = self.read([
             row('Dromi', 1, 1, 0, 5e11), row('Dromi 1', 2, 28, 1, 1500.5), row('Dromi 1 a', 3, 28, 2), row('\x0eFRANCESCA\x0f T8Z-LVZ', 4, 32, 1, 9.0),
             row('$MULTIPLAYER_SCENARIO14_TITLE;', 5, 24, 1, 7.0, isMissionObjective=True, isTargetLocation=False),
-            row('Sol', 6, 0, 0, 9.46e16, isTargetLocation=True)], focused=3)
+            row('Sol', 6, 0, 0, 9.46e16, isTargetLocation=True), row('Stephen Works ++', 7, 8, 2, 12.0, securityLevel=2)], focused=3)
         self.assertEqual(found, nav.NavList((
-            nav.NavRow(1, 'Dromi', 'star', 5e11), nav.NavRow(2, 'Dromi 1', 'landable planet', 1500.5), nav.NavRow(3, 'Dromi 1 a', 'landable moon'),
-            nav.NavRow(4, 'FRANCESCA T8Z-LVZ', 'fleet carrier', 9.0), nav.NavRow(5, '$MULTIPLAYER_SCENARIO14_TITLE;', None, 7.0, mission=True),
-            nav.NavRow(6, 'Sol', 'star system', 9.46e16, locked=True)), 3))
+            nav.NavRow(1, 'Dromi', 'star', None, 5e11), nav.NavRow(2, 'Dromi 1', 'landable planet', None, 1500.5), nav.NavRow(3, 'Dromi 1 a', 'landable moon'),
+            nav.NavRow(4, 'FRANCESCA T8Z-LVZ', 'fleet carrier', None, 9.0), nav.NavRow(5, '$MULTIPLAYER_SCENARIO14_TITLE;', None, None, 7.0, mission=True),
+            nav.NavRow(6, 'Sol', 'star system', None, 9.46e16, locked=True),
+            nav.NavRow(7, 'Stephen Works ++', 'medium settlement', 'medium security', 12.0)), 3))
 
     def test_a_row_without_a_name_keeps_its_place(self):
         found, _io = self.read([row('A', 1, 1, 0), {'type': 2, 'depth': 1}, row('B', 3, 7, 1)])
