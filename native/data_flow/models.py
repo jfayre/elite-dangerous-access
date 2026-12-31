@@ -200,7 +200,9 @@ class MapPlace:
     """One place on the System Map, with what belongs to it and what stands on its ground."""
 
     key: int  # stays the same while the map is open
-    kind: str  # star, centre, planet, moon, belt, station, installation, carrier, squadron or carriers, and port, outpost or settlement on the ground
+    # star, centre, planet, moon, belt, station, installation, megaship, titan, colony_ship, construction, slot, carrier, squadron, carriers or
+    # squadrons, on the ground port, settlement or depot, and unknown
+    kind: str
     name: str | None = None
     x: float = 0.0
     y: float = 0.0
@@ -208,6 +210,8 @@ class MapPlace:
     count: int = 0  # how many carriers a group has
     children: tuple[MapPlace, ...] = ()
     ground: tuple[MapPlace, ...] = ()
+    inside: tuple[MapPlace, ...] = ()  # the carriers of a group, which the map draws as one
+    type: str = ''  # the game's type of an unknown place, for the log
 
 
 @dataclass(frozen=True)

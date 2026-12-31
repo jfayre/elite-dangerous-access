@@ -162,6 +162,40 @@ class SystemMapInTheWorker(unittest.TestCase):
         w.tick(0.5)
         self.assertEqual(w.spoken[-2], 'Going to Owaha 2, where Bloom Biological Institution is')
 
+    def test_ctrl_enter_on_an_unknown_place_on_the_ground_goes_to_its_planet(self) -> None:
+        w = self.w
+        planet = MapPlace(9003, 'planet', 'P', x=2.0, ground=(MapPlace(9004, 'unknown', type='0x1'),))
+        w.provider.map = replace(w.provider.map, top=replace(w.provider.map.top, children=(MapPlace(9005, 'star', 'S', children=(planet,)),)))
+        w.tick(0.04)
+        w._system_walk.go_to(9004)
+        w.target = planet
+        w.key(VK['walk_go'], ctrl=True)
+        w.tick(0.5)
+        self.assertEqual(w.spoken[-2:], ['Going to P', 'P, tap Space to open it, hold Space to plot'])
+
+    def test_a_carrier_from_the_search_leads_to_its_group(self) -> None:
+        w = self.w
+        planet = find(w.provider.map.top, 'AY Indi A 2')
+        group = replace(planet.children[0], inside=(MapPlace(9001, 'carrier', 'H0Y-4VF'),))
+        star = find(w.provider.map.top, 'AY Indi A')
+        star = replace(star, children=tuple(replace(p, children=(group, *p.children[1:])) if p is planet else p for p in star.children))
+        w.provider.map = replace(w.provider.map, top=replace(w.provider.map.top, children=(star,)))
+        w.tick(0.04)
+        w.target = group
+        w._go_to_found(9001)
+        w.tick(0.5)
+        self.assertEqual(w.spoken[-2], 'Going to 14 fleet carriers at AY Indi A 2, where H0Y-4VF is')
+
+    def test_an_unknown_place_is_written_to_the_log_once(self) -> None:
+        w, log = self.w, []
+        w.record = lambda source, kind, payload: log.append((kind, payload)) if 'unknown' in str(payload) else None
+        top = w.provider.map.top
+        w.provider.map = replace(w.provider.map, top=replace(top, children=(MapPlace(9002, 'unknown', type='0x1234560'), *top.children)))
+        w.tick(0.04)
+        w.provider.map = replace(w.provider.map, top=replace(w.provider.map.top, x=1.0))
+        w.tick(0.04)
+        self.assertEqual(log, [('ui_read_limit', {'reader': 'unknown_place', 'part': '0x1234560', 'limit': 0})])
+
     def test_the_destination_is_named_once(self) -> None:
         w = self.w
         top = w.provider.map.top

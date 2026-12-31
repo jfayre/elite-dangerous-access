@@ -289,7 +289,9 @@ The keys read the open page on the groups, on the kinds of modules in the shop, 
   - Then tap `Space` to open the card of the place, or hold `Space` to plot a route to it. In the system you are in, holding `Space` sets it as your target. The mod says "Route plotted to Farkas Dock", so you know that the station and not only the system was taken.
   - The pointer can also be moved by hand with `W`, `A`, `S` and `D`. The map pulls it back to the nearest place when you let go, so hold the key until you hear the next name. "Nothing here" means that it is between two places.
   - Ports and settlements on the ground come last under their planet, each with its name. If a planet has more than three of them, its own line only says how many. The search finds them by name too. `Ctrl + Enter` on one of them goes to its planet.
-  - A fleet carrier on the star's line circles the star itself, and one under a planet circles that planet. Several at the same place are one entry with a number, as on the screen. A single carrier says its callsign.
+  - A fleet carrier on the star's line circles the star itself, and one under a planet circles that planet. Several at the same place are one entry with a number, as on the screen. When you step on that entry, the callsigns of all of them follow, and any key stops the list. The search finds each callsign too, and `Ctrl + Enter` goes to the group. A single carrier says its callsign.
+  - Megaships, Thargoid Titans, system colonisation ships and construction sites say what they are. In a system that is being colonised, a planet also says how many free slots for new stations the map shows there.
+  - "Unknown place" means that the map shows something there that the mod doesn't know. You can still go to it with `Ctrl + Enter` and open its card with `Space`. The session log notes its type.
 - **Plotting a route to a mission:** Press `Left Arrow` for the left panel, move to **My Active Missions** and press `Space`. Each mission says its system and "Hold to Plot Route". Hold `Space` until you hear "Route plotted".
 - Press `Escape` or `` ` `` to return to the cockpit.
 

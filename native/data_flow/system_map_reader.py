@@ -5,13 +5,15 @@ Worked out on build ``b1e9c86c`` on 2026-12-30 in Owaha and AY Indi. ``SystemMap
 - +0x10: the game's description of a star, planet, moon, belt or station, with the kind at +0x20 and the name at +0x28.
 - +0x40, +0x48: how many places belong to it, and the list of them. +0x60, +0x68: the same for what stands on the ground.
 - +0xB0, +0xB8: where it is on the map, across and down, in the units of the pointer.
-- +0x140: the system's number with the body's number from bit 55 on. +0x1F8: how many carriers a group has.
-- +0x1D0: the drawn model, whose name is at +0x48. It tells a port from a settlement.
+- +0x140: the system's number with the body's number from bit 55 on.
 
-Carriers, installations and the ground have no name in the tree. ``SystemMapObjectStore`` +0x230 leads to what the game knows about the
-shown system. +0x1C8 there is a number of groups and +0x1D0 their list. A group has at +0xC0 the first of its ports, settlements and
-carriers, which hang together as a binary tree: +0x0 and +0x8 lead to the next ones, +0x30 is the name, +0xE8 the number of the planet,
-+0x1F0 the kind of port and +0x238 what it stands on.
+The rest depends on the type of the place, see ``_MORE``. Installations have their name at +0x8B0, and at +0x8C4 what they are, because
+megaships, Titans and construction sites share their type. Carriers and the ground have the number of their record at +0x600.
+A group of carriers has its number of carriers at +0x1F8 and the list of them at +0x200.
+
+``SystemMapObjectStore`` +0x230 leads to what the game knows about the shown system. +0x1C8 there is a number of groups and +0x1D0 their
+list. A group has at +0xC0 the first of its records, which hang together as a binary tree: +0x0 and +0x8 lead to the next ones, +0x20 is
+the number of the record and +0x30 the name.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import time
 from typing import Any
 
 from native.component_lists import packet, pointer
+from native.frontier_tokens import clean_frontier_text
 from native.sensor_transforms import _read_batch_chunked as read_all
 from native.ui_root import CobraComponentPoolSpec, CobraPoolRegistry
 
@@ -43,15 +46,19 @@ KNOWN_SYSTEM_MAP_POOLS_BY_BUILD: dict[str, tuple[CobraComponentPoolSpec, ...]] =
 KNOWN_MAP_PLACE_TYPES_BY_BUILD: dict[str, dict[str, int]] = {
     _BUILD: {
         'star': 0x55EA868, 'centre': 0x55E9968, 'planet': 0x55EA658, 'belt': 0x55E94B0, 'station': 0x55EAA78, 'installation': 0x55E9E30,
-        'carrier': 0x55EA248, 'carriers': 0x55EA450, 'ground': 0x55EAC80,
+        'carrier': 0x55EA248, 'carriers': 0x55EA450, 'ground': 0x55EAC80, 'slot': 0x55EA040,
+        'base': 0x55E8AF0,  # what all of these are made from. A place has it only while the game builds or removes it
     },
 }
-ON_THE_GROUND = {'Port_Miniature': 'port', 'SurfaceOutpost_Miniature': 'outpost', 'SurfaceOutpostOdyssey_Miniature': 'settlement'}
+# What a place of one of these types has besides the rest: where it starts, and how long it is.
+_MORE = {'installation': (0x8B0, 0xD0), 'carrier': (0x600, 0x2E8), 'carriers': (0x1E0, 0x28), 'ground': (0x600, 0xD0), 'slot': (0x1E8, 0x2B0)}
+# The numbers by which the game picks the picture and the words. No megaship, Titan or construction site was open yet when this was written.
+_STRUCTURES = {0: 'titan', 1: 'megaship', 2: 'installation', 3: 'colony_ship', 4: 'construction', 5: 'construction'}
+_FREE_SLOTS, _FIRST_PORT = (0, 1), 2
 MOST_PLACES, MOST_GROUPS, MOST_RECORDS = 600, 100, 600  # our own choice, far above what was seen. AY Indi had 57 records
 TREE_EVERY_S = 1.0  # our own choice: how long the tree is kept while only the pointer moves
 ATTEMPTS = 3
-_NODE, _RECORD, _MOST_LETTERS = 0x200, 0x240, 200
-SURE = ('installation', 'carrier', 'squadron')  # the pointer goes to these themselves, so their names have to be certain
+_NODE, _RECORD, _MOST_LETTERS, _MOST_PROGRAM = 0x200, 0x38, 200, 1 << 28
 
 
 def _q(raw: bytes, at: int) -> int:
@@ -77,7 +84,7 @@ class NativeSystemMapReader:
     def __init__(self) -> None:
         self._registry = CobraPoolRegistry(KNOWN_SYSTEM_MAP_POOLS_BY_BUILD)
         self._kept: tuple[int, float, SystemMapSnapshot] | None = None  # the top of the tree, when it was read, and the reading
-        self._names_kept: tuple[Any, dict[tuple[int, str], list[str]]] | None = None  # which list the names are from, and the names
+        self._names_kept: tuple[Any, dict[int, str]] | None = None  # which list the names are from, and the names
 
     def invalidate(self) -> None:
         self._registry.invalidate()
@@ -89,9 +96,9 @@ class NativeSystemMapReader:
         if build not in KNOWN_SYSTEM_MAP_POOLS_BY_BUILD:
             return None
         for attempt in range(ATTEMPTS):  # the pointer may move in the middle of a reading
-            # The last try goes without the names, because one address that can't be read spoils the whole reading.
-            with_names = attempt < ATTEMPTS - 1
-            found = packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build, with_names))
+            # One address that can't be read spoils the whole reading, so the second try leaves unknown places alone and the last one all names.
+            guess, with_names = attempt == 0, attempt < ATTEMPTS - 1
+            found = packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build, with_names, guess))
             if found is not None:
                 self._kept = found
                 return found[2] if found[2].top is not None or found[2].loading else None
@@ -106,7 +113,7 @@ class NativeSystemMapReader:
         slab = cached[0] if cached is not None else at - spec.instance_offset
         return session.module_base + spec.pool_rva + spec.slab_offset, slab, at - slab + offset
 
-    def _read(self, session: Any, game: dict[str, Any], build: str, with_names: bool) -> tuple[int, float, SystemMapSnapshot] | None:
+    def _read(self, session: Any, game: dict[str, Any], build: str, with_names: bool, guess: bool) -> tuple[int, float, SystemMapSnapshot] | None:
         """The top of the tree, when the tree was read, and the reading, which has no top while the map is closed. None to try again."""
         closed = 0, 0.0, SystemMapSnapshot(captured_mono=time.monotonic(), system=0, name='', top=None, pointer=(0.0, 0.0))
         # Alone first, because it is asked for all the time while the Galaxy Map is open.
@@ -133,11 +140,10 @@ class NativeSystemMapReader:
         kept = self._kept
         if kept is not None and kept[0] == top and now['captured_mono'] - kept[1] < TREE_EVERY_S:
             return top, kept[1], replace(kept[2], **now)
-        nodes, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
-        places = self._places(session, session.module_base, build, nodes, below, ground)
-        if with_names and 'SystemMapObjectStore' in parts:
-            names = self._names(session, parts['SystemMapObjectStore'] + 0x230, pointer(field('SystemMapObjectStore', 0x230)))
-            self._name(places, names)
+        nodes, slots, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
+        names = (self._names(session, parts['SystemMapObjectStore'] + 0x230, pointer(field('SystemMapObjectStore', 0x230)))
+                 if with_names and 'SystemMapObjectStore' in parts else {})
+        places = self._places(session, build, nodes, slots, (below, ground), names, with_names, guess)
         tree = self._assemble(top, None, places, below, ground)
         if len(tree) != 1:
             return closed
@@ -149,14 +155,16 @@ class NativeSystemMapReader:
         model = pointer(raw)
         return _q(session.read(model + 0x258, 8, manager + 0x5D0, model, 0x260), 0) if model else 0
 
-    def _tree(self, session: Any, slot: int, top: int) -> tuple[dict[int, bytes], dict[int, list[int]], dict[int, list[int]], bool]:
-        """The bytes of every place, and what belongs to it and stands on it. Each place counts once, so a loop ends."""
+    def _tree(self, session: Any, slot: int, top: int) -> tuple[dict[int, bytes], dict[int, int], dict[int, list[int]], dict[int, list[int]], bool]:
+        """The bytes of every place, where its address stands, and what belongs to it and stands on it. Each place counts once, so a loop ends."""
         nodes: dict[int, bytes] = {}
+        slots: dict[int, int] = {}
         below: dict[int, list[int]] = defaultdict(list)
         ground: dict[int, list[int]] = defaultdict(list)
         fresh, seen, cut = [(top, slot)], {top}, False
         while fresh:
             blobs = read_all(session, [(at, _NODE, where, at, _NODE) for at, where in fresh])
+            slots.update(fresh)
             nodes.update((at, raw) for (at, _slot), raw in zip(fresh, blobs))
             lists = [(at, into, at + off + 8, pointer(raw, off + 8), _q(raw, off)) for (at, _slot), raw in zip(fresh, blobs)
                      for off, into in ((0x40, below), (0x60, ground))]
@@ -176,39 +184,76 @@ class NativeSystemMapReader:
                     seen.add(child)
                     into[at].append(child)
                     fresh.append((child, start + i))
-        return nodes, below, ground, cut
+        return nodes, slots, below, ground, cut
 
     @staticmethod
-    def _places(session: Any, base: int, build: str, nodes: dict[int, bytes], below: dict, ground: dict) -> dict[int, MapPlace]:
-        described = {at: pointer(raw, 0x10) for at, raw in nodes.items()}
-        described = {at: d for at, d in described.items() if d}
-        names = dict(zip(described, read_all(session, [(d + 0x28, 8, at + 0x10, d, 0x30) for at, d in described.items()])))
-        texts = _texts(session, {at: (described[at] + 0x28, pointer(raw)) for at, raw in names.items()})
-        on_ground = [child for children in ground.values() for child in children]
-        lone = [at for at, raw in nodes.items() if _q(raw, 0) - base == KNOWN_MAP_PLACE_TYPES_BY_BUILD[build]['carrier']]
-        drawn = {at: pointer(nodes[at], 0x1D0) for at in (*on_ground, *lone) if at in nodes}
-        drawn = {at: d for at, d in drawn.items() if d}
-        models = dict(zip(drawn, read_all(session, [(d + 0x48, 8, at + 0x1D0, d, 0x50) for at, d in drawn.items()])))
-        model = _texts(session, {at: (drawn[at] + 0x48, pointer(raw)) for at, raw in models.items()})
-        kinds = {rva: kind for kind, rva in KNOWN_MAP_PLACE_TYPES_BY_BUILD[build].items()}
-        moons = {child for at, children in below.items() if kinds.get(_q(nodes[at], 0) - base) == 'planet' for child in children}
+    def _places(session: Any, build: str, nodes: dict[int, bytes], slots: dict[int, int], lists: tuple[dict, dict], names: dict[int, str], with_names: bool, guess: bool) -> dict[int, MapPlace]:
+        """Every place by its address, without what belongs to it. What the game hides is left out. ``guess`` looks for the name of an unknown kind."""
+        known = {rva: kind for kind, rva in KNOWN_MAP_PLACE_TYPES_BY_BUILD[build].items()}
+        types = {at: _q(raw, 0) - session.module_base for at, raw in nodes.items()}
+        kinds = {at: known.get(rva, 'unknown') for at, rva in types.items() if 0 < rva < _MOST_PROGRAM and known.get(rva) != 'base'}
+        nodes = {at: nodes[at] for at in kinds}
+        described = {at: d for at, raw in nodes.items() if (guess or kinds[at] != 'unknown') and (d := pointer(raw, 0x10))}
+        bodies = dict(zip(described, read_all(session, [(d + 0x28, 8, at + 0x10, d, 0x30) for at, d in described.items()])))
+        texts = _texts(session, {at: (described[at] + 0x28, pointer(raw)) for at, raw in bodies.items()})
+        rows = [(at, *_MORE[kind]) for at, kind in kinds.items() if kind in _MORE]
+        more = {at: (start, raw) for (at, start, _n), raw in zip(rows, read_all(session, [(at + start, n, slots[at], at, start + n) for at, start, n in rows]))}
+
+        def number(at: int, offset: int, form: str = '<I') -> int:
+            start, raw = more[at]
+            return struct.unpack_from(form, raw, offset - start)[0]
+
+        own = {'installation': 0x8B0, 'carrier': 0x700, 'ground': 0x6C0}  # a name, and twice the kind of port
+        said = _texts(session, {at: (at + own[kinds[at]], pointer(struct.pack('<Q', number(at, own[kinds[at]], '<Q')))) for at in more if kinds[at] in own})
+        moons = {child for at, children in lists[0].items() if kinds.get(at) == 'planet' for child in children}
+        above = {child: at for part in lists for at, children in part.items() for child in children}
+        groups = {at: (number(at, 0x200, '<Q'), number(at, 0x1F8, '<Q'), 'squadron' if number(at, 0x1E0, '<B') else 'carrier', _q(nodes[at], 0x140))
+                  for at in more if kinds[at] == 'carriers'}
+        inside = NativeSystemMapReader._carriers(session, groups, names) if with_names else {}
         out = {}
         for at, raw in nodes.items():
-            kind = kinds.get(_q(raw, 0) - base)
-            if kind == 'planet' and at in moons:
+            kind, name, count, strange, hidden = kinds[at], texts.get(at), 0, '', False
+            if kind == 'unknown':
+                strange = f'{types[at]:#x}'
+            elif kind == 'planet' and at in moons:
                 kind = 'moon'
+            elif kind == 'installation':
+                what, hidden, name = number(at, 0x8C4), number(at, 0x978, '<B'), said.get(at)
+                kind = _STRUCTURES.get(what, 'unknown')
+                strange = '' if what in _STRUCTURES else f'{types[at]:#x} {what}'
+            elif kind == 'carrier':
+                hidden, name = number(at, 0x8E5, '<B'), names.get(number(at, 0x600, '<Q'))
+                kind = 'squadron' if said.get(at, '').endswith('Squadron') else kind
+            elif kind == 'carriers':
+                count = number(at, 0x1F8)
+                kind = 'squadrons' if number(at, 0x1E0, '<B') else kind
             elif kind == 'ground':
-                kind = ON_THE_GROUND.get(model.get(at, ''), 'settlement')
-            elif kind == 'carrier' and model.get(at, '').startswith('Squadron'):
-                kind = 'squadron'
+                name = names.get(number(at, 0x600, '<Q'))
+                kind = 'depot' if number(at, 0x6C8) == 2 else 'port' if said.get(at, '').startswith('PlanetPort') else 'settlement'
+            elif kind == 'slot':
+                what, hidden, around = number(at, 0x1F0), not number(at, 0x491, '<B'), texts.get(above.get(at, 0))
+                name = 'Primary Port' if what == _FIRST_PORT else f'{around} Slot {number(at, 0x1F4)}' if what in _FREE_SLOTS and around else None  # the game's words
+                if what not in (*_FREE_SLOTS, _FIRST_PORT):
+                    kind, strange = 'unknown', f'{types[at]:#x} {what}'
             across, _, down = struct.unpack_from('<3f', raw, 0xB0)
-            if kind and math.isfinite(across) and math.isfinite(down):
-                out[at] = MapPlace(key=at, kind=kind, name=texts.get(at) or None, x=across, y=down, number=_q(raw, 0x140),
-                                   count=struct.unpack_from('<I', raw, 0x1F8)[0] if kind == 'carriers' else 0)
+            if not hidden and math.isfinite(across) and math.isfinite(down):
+                out[at] = MapPlace(key=at, kind=kind, name=clean_frontier_text(name or '') or None, x=across, y=down, number=_q(raw, 0x140), count=count,
+                                   inside=tuple(inside.get(at, ())), type=strange)
         return out
 
-    def _names(self, session: Any, slot: int, about: int) -> dict[tuple[int, str], list[str]]:
-        """The names of the ports, settlements, installations and carriers by planet and kind."""
+    @staticmethod
+    def _carriers(session: Any, groups: dict[int, tuple[int, int, str, int]], names: dict[int, str]) -> dict[int, list[MapPlace]]:
+        """The carriers of each group, from the address of its list, how many it has, their kind and the number of their planet."""
+        lists = [(at, row[0], min(row[1], MOST_PLACES)) for at, row in groups.items() if row[1] and pointer(struct.pack('<Q', row[0]))]
+        blobs = read_all(session, [(start, n * 8, at + 0x200, start, n * 8) for at, start, n in lists])
+        members = [(at, start + i * 8, carrier) for (at, start, n), raw in zip(lists, blobs) for i in range(n) if (carrier := pointer(raw, i * 8))][:MOST_PLACES]
+        inside: dict[int, list[MapPlace]] = defaultdict(list)
+        for (group, _slot, at), raw in zip(members, read_all(session, [(at + 0x600, 8, slot, at, 0x608) for _g, slot, at in members])):
+            inside[group].append(MapPlace(key=at, kind=groups[group][2], name=names.get(_q(raw, 0)), number=groups[group][3]))
+        return inside
+
+    def _names(self, session: Any, slot: int, about: int) -> dict[int, str]:
+        """The names of the ports, settlements, installations and carriers by the number of their record."""
         if not about:
             return {}
         count, start = struct.unpack('<QQ', session.read(about + 0x1C8, 16, slot, about, 0x1D8))
@@ -221,15 +266,8 @@ class NativeSystemMapReader:
         if self._names_kept is not None and self._names_kept[0] == which:
             return self._names_kept[1]
         rows = self._records(session, [(pointer(head, 8), g + 0xC0) for head, (_w, g) in zip(heads, [x for x in groups if x[1]])])
-        texts = _texts(session, {(at, off): (at + off, pointer(row, off)) for at, row in rows.items() for off in (0x30, 0x1F0, 0x238)})
-        found: dict[tuple[int, str], list[str]] = defaultdict(list)
-        for at, row in rows.items():
-            name, stands, port, planet = texts.get((at, 0x30)), texts.get((at, 0x238), ''), texts.get((at, 0x1F0), ''), _q(row, 0xE8)
-            if name and stands and planet:
-                kind = ('installation' if stands.startswith('Installation') else 'settlement' if stands.startswith('OnFoot')
-                        else ('squadron' if port.endswith('Squadron') else 'carrier') if stands.startswith('FleetCarrier')
-                        else 'port' if port.startswith('PlanetPort') else 'outpost')
-                found[planet, kind].append(name)
+        texts = _texts(session, {at: (at + 0x30, pointer(row, 0x30)) for at, row in rows.items()})
+        found = {_q(rows[at], 0x20): name for at, name in texts.items()}
         self._names_kept = which, found
         return found
 
@@ -244,20 +282,8 @@ class NativeSystemMapReader:
             fresh = [(child, at + off) for (at, _slot), raw in zip(fresh, blobs) for off in (0, 8) if (child := pointer(raw, off)) and child not in rows]
         return rows
 
-    @staticmethod
-    def _name(places: dict[int, MapPlace], names: dict[tuple[int, str], list[str]]) -> None:
-        """Give out the names where a planet has at least as many places of the kind as names. Otherwise the table and the map disagree."""
-        nameless: dict[tuple[int, str], list[int]] = defaultdict(list)
-        for at, place in places.items():
-            if place.name is None:
-                nameless[place.number, place.kind].append(at)
-        for key, found in names.items():
-            if len(found) <= len(nameless.get(key, ())) and (key[1] not in SURE or len(nameless[key]) == 1):
-                for at, name in zip(nameless[key], found):
-                    places[at] = replace(places[at], name=name)
-
     def _assemble(self, at: int, parent: int | None, places: dict[int, MapPlace], below: dict, ground: dict) -> tuple[MapPlace, ...]:
-        """The place with everything on it. What hangs on a place of an unknown kind moves up."""
+        """The place with everything on it. What hangs on a hidden place moves up."""
         children = tuple(p for child in below.get(at, ()) for p in self._assemble(child, at, places, below, ground))
         if at not in places:
             return children

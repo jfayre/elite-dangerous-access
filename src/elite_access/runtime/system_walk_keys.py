@@ -8,7 +8,7 @@ from typing import Any
 from ..galaxy_flight import map_keys
 from ..i18n import t
 from ..system_flight import SystemFlight
-from ..system_walk import GROUND, SystemWalk, describe, rows
+from ..system_walk import SystemWalk, describe, rows
 from ..ui import UIProvider
 
 SYSTEM_MAP = 7
@@ -41,6 +41,7 @@ class SystemWalkMixin:
     _system_held: tuple[Any, float] | None = None  # a menu line that waits for a newer reading of the pointer, and since when
     _system_route: tuple[Any, float] | None = None  # the game's line about a route, and since when it waits
     _system_named_at = -1e9  # when the mod last named the place where the route ends
+    _system_unknown: tuple[str, ...] = ()  # the types of unknown places that are in the log
     _system_follow = False  # after a trip the walk goes to what the pointer is on
 
     def _on_system_map(self) -> bool:
@@ -107,6 +108,10 @@ class SystemWalkMixin:
     def _see_system_map(self, before: Any, new: Any, now: float) -> None:
         walk = self._system_walk = self._system_walk or SystemWalk()
         walk.see(new)
+        for kind in walk.unknown():
+            if kind not in self._system_unknown:
+                self._system_unknown += (kind,)
+                self.record('system', 'ui_read_limit', {'reader': 'unknown_place', 'part': kind, 'limit': 0})
         if before is None or before.system != new.system:
             self._system_empty_since, self._system_empty_said = None, True
             self._say_walk(walk.opened())
@@ -218,13 +223,17 @@ class SystemWalkMixin:
         self._say_walk(text)
         self.record('system', 'system_walk', {'topic': topic, 'text': text})
 
-    def _go_on_system_map(self) -> None:
+    def _go_on_system_map(self, key: int = 0) -> None:
+        """Move the pointer to where the walk is. ``key`` is the carrier that was wanted when that is a group."""
         stop = self._system_walk.stop
         place, name = stop.place, stop.place.name or describe(stop)
+        wanted = next((c.name for c in place.inside if c.key == key), None)
+        if wanted:
+            name = t('{site}이(가) 있는 {planet}', '{planet}, where {site} is', planet=name, site=wanted)
         if place.kind == 'centre':  # nothing is drawn there
             self._say_walk(t('포인터가 {name}(으)로 갈 수 없음', 'The pointer can not go to {name}', name=name))
             return
-        if place.kind in GROUND:  # these lie on the planet itself, too close together to point at
+        if stop.on_ground:  # these lie on the planet itself, too close together to point at
             place = stop.around
             name = t('{site}이(가) 있는 {planet}', '{planet}, where {site} is', planet=place.name, site=stop.place.name) if stop.place.name else place.name
         if self._system_flight is None:
@@ -253,4 +262,4 @@ class SystemWalkMixin:
 
     def _go_to_found(self, key: int) -> None:
         self._system_walk.go_to(key)
-        self._go_on_system_map()
+        self._go_on_system_map(key)

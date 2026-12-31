@@ -1,6 +1,7 @@
 """Walking the System Map, on Owaha and AY Indi as they were on 2026-12-30."""
 from __future__ import annotations
 
+from dataclasses import replace
 import unittest
 
 from elite_access.i18n import use_language
@@ -10,8 +11,8 @@ from native.data_flow.models import MapPlace, SystemMapSnapshot
 keys = iter(range(1, 10_000))
 
 
-def place(kind: str, name: str | None = None, *children: MapPlace, ground=(), count: int = 0, number: int = 0) -> MapPlace:
-    return MapPlace(key=next(keys), kind=kind, name=name, count=count, children=children, ground=ground, number=number)
+def place(kind: str, name: str | None = None, *children: MapPlace, ground=(), count: int = 0, number: int = 0, inside=(), type: str = '') -> MapPlace:
+    return MapPlace(key=next(keys), kind=kind, name=name, count=count, children=children, ground=ground, number=number, inside=inside, type=type)
 
 
 def map_of(top: MapPlace, system: int = 1, **more) -> SystemMapSnapshot:
@@ -22,7 +23,7 @@ def owaha() -> SystemMapSnapshot:
     return map_of(place(
         'star', 'Owaha', place('carriers', count=14),
         place('planet', 'Owaha 1', place('station', 'Stephan Depot'), place('installation', 'Stephan Reach'), place('carrier'), place('carriers', count=10),
-              ground=(place('port', 'Grushevsky Expedition'), place('outpost', 'Stephen Works'))),
+              ground=(place('port', 'Grushevsky Expedition'), place('settlement', 'Stephen Works'))),
         place('planet', 'Owaha 2', place('station', 'Stephens Terminal'), place('moon', 'Owaha 2 a', place('carrier')),
               ground=(place('settlement', 'Bloom Biological Institution'), place('settlement'), place('settlement'))),
         place('planet', 'Owaha 3'), place('planet', 'Owaha 4', place('station', 'Stevenson Landing'), place('moon', 'Owaha 4 a')),
@@ -78,7 +79,7 @@ class SystemWalkTests(unittest.TestCase):
         self.assertEqual(self.go('down'), 'Settlement on Owaha 2, name not known')
 
     def test_many_places_on_the_ground_are_counted_and_named_one_by_one(self) -> None:
-        ground = (place('settlement', 'Hub'), place('port', 'Soper Hub'), place('outpost', 'Stewart'), place('settlement', 'Silo'), place('settlement', 'Rigs'))
+        ground = (place('settlement', 'Hub'), place('port', 'Soper Hub'), place('settlement', 'Stewart'), place('settlement', 'Silo'), place('settlement', 'Rigs'))
         self.walk.see(map_of(place('star', 'S', place('planet', 'P', ground=ground))))
         self.assertEqual(self.go('out'), 'P, planet, 1 port on the ground and 4 settlements on the ground, last')
         self.assertEqual(self.go('down', 'down'), 'Soper Hub, planetary port on P')
@@ -88,6 +89,62 @@ class SystemWalkTests(unittest.TestCase):
         self.walk.see(map_of(place('star', 'S', place('planet', 'P', place('squadron', 'RPAC'), place('carrier', 'VHM-30X')))))
         self.assertEqual(self.go('out'), 'P, planet, squadron carrier RPAC and fleet carrier VHM-30X, last')
         self.assertEqual(self.go('down'), 'RPAC, squadron carrier')
+
+    def test_a_group_of_carriers_names_them_after_everything_else(self) -> None:
+        group = place('carriers', count=3, inside=(place('carrier', 'H4X-7TB'), place('carrier'), place('carrier', 'TLW-06Z')))
+        self.walk.see(shown := map_of(place('star', 'S', place('planet', 'P', group, place('station', 'Dock')))))
+        self.assertEqual(self.go('out'), 'P, planet, 3 fleet carriers and Dock, last')
+        self.assertEqual(self.go('down'), '3 fleet carriers at P, H4X-7TB, TLW-06Z and 1 more')
+        self.assertEqual(self.go('down', 'down', 'up'), '3 fleet carriers at P, H4X-7TB, TLW-06Z and 1 more')
+        self.assertEqual({r.name: r.kind for r in rows(shown)}['TLW-06Z'], 'fleet carrier, P')
+        self.go('up')
+        self.assertTrue(self.walk.go_to(group.inside[2].key))  # the search goes to the group, because the map draws it as one
+        self.assertIs(self.walk.at, group)
+
+    def test_squadron_carriers_in_a_group(self) -> None:
+        self.walk.see(map_of(place('star', 'S', place('squadrons', count=2, inside=(place('squadron', 'RPAC'), place('squadron', 'GCI2'))))))
+        self.assertEqual(self.go('out'), '2 squadron carriers at S, last, RPAC and GCI2')
+
+    def test_an_unknown_place_is_said(self) -> None:
+        self.walk.see(map_of(place('star', 'S', place('planet', 'P', place('unknown', type='0x1'), place('unknown', 'Odd', type='0x2')))))
+        self.assertEqual(self.go('out'), 'P, planet, an unknown place and Odd, last')
+        self.assertEqual(self.go('down'), 'Unknown place at P')
+        self.assertEqual(self.go('down'), 'Odd, unknown place, last')
+        self.assertEqual(self.walk.unknown(), ['0x1', '0x2'])
+
+    def test_anything_can_stand_on_the_ground(self) -> None:
+        self.walk.see(map_of(place('star', 'S', place('planet', 'P', ground=(place('unknown', type='0x1'), place('slot', 'P Slot 4'))))))
+        self.assertEqual(self.go('out'), 'P, planet, P Slot 4 and 1 unknown place on the ground, last')
+        self.assertEqual(self.go('down'), 'Unknown place on P')
+        self.assertTrue(self.walk.stop.on_ground)
+        self.assertEqual(self.go('down'), 'P Slot 4, free slot on P, last')
+
+    def test_stars_below_an_unknown_place_keep_their_lines(self) -> None:
+        self.walk.see(map_of(place('centre', 'S AB', place('unknown', None, place('star', 'S A', place('planet', 'S A 1')), place('star', 'S B'), type='0x1'))))
+        self.assertEqual([self.walk.at.name, self.go('next_star'), self.go('next_star')], ['S A', 'S B, star', 'Unknown place'])
+
+    def test_a_name_that_comes_later_does_not_move_the_walk(self) -> None:
+        planet = place('planet', 'P', place('carrier'))
+        self.walk.see(map_of(star := place('star', 'S', planet)))
+        self.go('out', 'down')
+        named = replace(planet, children=(replace(planet.children[0], name='VHM-30X'),))
+        self.walk.see(map_of(replace(star, children=(named,))))
+        self.assertEqual(self.walk.at.name, 'VHM-30X')
+        self.walk.see(map_of(replace(star, children=(planet,))))
+        self.assertEqual(self.walk.at.kind, 'carrier')
+
+    def test_megaships_and_the_others_say_what_they_are(self) -> None:
+        self.walk.see(map_of(place('star', 'S', place('megaship', 'Bright Sentinel'), place('titan', 'Cocijo'), place('colony_ship', 'Skvortsov Landing'),
+                                   place('construction', 'Orbital Construction Site: New Hope'), place('planet', 'P', place('megaship')))))
+        self.assertEqual([self.go('out') for _ in range(5)], [
+            'Bright Sentinel, megaship', 'Cocijo, Thargoid Titan', 'Skvortsov Landing, system colonisation ship',
+            'Orbital Construction Site: New Hope, construction site', 'P, planet, a megaship, last'])
+
+    def test_free_slots_are_counted_in_the_line_of_their_planet(self) -> None:
+        self.walk.see(map_of(place('star', 'S', place('planet', 'P', place('slot', 'P Slot 1'), place('slot', 'P Slot 2'), ground=(place('depot', 'Site'), place('settlement', 'Hub'))))))
+        self.assertEqual(self.go('out'), 'P, planet, 2 free slots, Site and Hub, last')
+        self.assertEqual(self.go('down'), 'P Slot 1, free slot')
+        self.assertEqual(self.go('down', 'down'), 'Site, construction site on P')
 
     def test_the_things_of_a_moon_follow_the_moon(self) -> None:
         self.walk.see(owaha())
