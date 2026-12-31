@@ -538,6 +538,12 @@ class KeyboardPresetTests(unittest.TestCase):
         self.assertEqual(result['controller_actions_kept'], 0)
         self.assertEqual([Path(p).read_text(encoding='utf-8') for p in result['preset_file_backups']], ['<Root'])
 
+    def test_the_system_map_is_not_on_backslash(self) -> None:
+        # The game ignores backslash for this action. F8 opened the map in the same place on 2026-12-31.
+        _result, root = self._apply()
+        for action in ('SystemMapOpen', 'SystemMapOpen_Buggy'):
+            self.assertEqual(self._slots(root, action)[0], ('Keyboard', 'Key_F8', []))
+
     def test_surface_scanner_can_be_aimed_and_firing_does_not_turn_the_view(self) -> None:
         _result, root = self._apply()
         for action, key in (('SAAThirdPersonPitchUpButton', 'Key_I'), ('SAAThirdPersonPitchDownButton', 'Key_K'),

@@ -185,7 +185,8 @@ KEYBOARD_PRESET_SPECS: tuple[PresetBindingSpec, ...] = (
         label_en='Open Galaxy Map',
     ),
     PresetBindingSpec(
-        'SystemMapOpen', 'Key_BackSlash', '성계 지도 열기', '\\',
+        # The game ignores backslash for this action (tried while docked and in flight on 2026-12-31).
+        'SystemMapOpen', 'Key_F8', '성계 지도 열기', 'F8',
         context='general',
         label_en='Open System Map',
     ),
@@ -311,10 +312,10 @@ KEYBOARD_PRESET_SPECS: tuple[PresetBindingSpec, ...] = (
         label_en='Unbind SRV Headlights (visual-only / frees L for turret yaw)',
     ),
     PresetBindingSpec(
-        'MicrophoneMute', '', '마이크 음소거 해제 (성계 지도 \\ 충돌 방지)', 'Unbound',
+        'MicrophoneMute', '', '마이크 음소거 해제 (\\ 키)', 'Unbound',
         context='general',
         unbind=True,
-        label_en='Unbind Microphone Mute (avoids System Map backslash conflict)',
+        label_en='Unbind Microphone Mute (backslash)',
     ),
     PresetBindingSpec(
         'EjectAllCargo', '', '모든 화물 투하 해제 (실수 방지)', 'Unbound',
@@ -497,7 +498,7 @@ KEYBOARD_PRESET_SPECS: tuple[PresetBindingSpec, ...] = (
         label_en='SRV Open Galaxy Map',
     ),
     PresetBindingSpec(
-        'SystemMapOpen_Buggy', 'Key_BackSlash', 'SRV 성계 지도 열기', '\\',
+        'SystemMapOpen_Buggy', 'Key_F8', 'SRV 성계 지도 열기', 'F8',
         context='srv',
         label_en='SRV Open System Map',
     ),
