@@ -64,7 +64,7 @@ The [reference](docs/REFERENCE.md) has all keys. The mod also comes with key set
 The menus and most of the guidance need game version 4.5.0.2. With this version of the mod, a player using NVDA has finished courier, salvage, delivery, and source and return missions, traded goods, and landed at a planet port. [Confirmed activities](docs/CONFIRMED-ACTIVITIES.md) has the list. The mod supports more than has been confirmed, and combat in particular still needs testers.
 
 - Menus and stations. The mod reads the main menu, the options, the cockpit panels, the Codex and the station services, such as the Mission Board, the Commodities Market, Outfitting and the Shipyard.
-- Maps. You can search the Galaxy Map, plot routes, and walk from star to star with `Ctrl` and the arrow keys.
+- Maps. You can search the Galaxy Map, plot routes, and walk from star to star with `Ctrl` and the arrow keys. On the System Map you can walk through the planets and stations or search them, and plot a route straight to a station.
 - Flight. A beacon ticks from the direction of your destination and tells you by its sound whether to go up, down or to the side. It leads you around stars, planets and rings in supercruise. Spoken prompts tell you when to slow down and when to drop out.
 - Objects around you. A list names ships, stations, canisters, wakes and the rocks of a ring, with distance and direction. The beacon can track any of them.
 - Docking and landing. A docking computer can land you at stations and planet ports. On open ground, `Left Alt + N` finds a flat place and leads you to it.
@@ -89,7 +89,7 @@ When Frontier updates the game, menus and guidance by sound can stop working unt
 - After a jump it sets the throttle to zero, so that you don't fly into the star. You can switch this off with **Post-Jump Star Avoidance** on the **Mod** tab.
 - With the cargo scoop out and the beacon on, it helps to steer onto a canister that is roughly ahead.
 - It turns the ship towards the escape vector when the game shows one near a planet while the drive charges.
-- `Ctrl+Enter` on the Galaxy Map moves the map to the star you walked to.
+- `Ctrl+Enter` on the Galaxy Map moves the map to the star you walked to. On the System Map it moves the pointer to the planet or station you chose.
 - It presses the key of a ship switch that you choose in the dashboard.
 
 It also holds back a single press of the boost key near stations and with the landing gear or the cargo scoop out. A second press right after it goes through.

@@ -24,6 +24,7 @@ from native.component_lists import packet, pointer
 from native.sensor_transforms import _read_batch_chunked as read_all
 from native.ui_root import CobraComponentPoolSpec, CobraPoolRegistry
 
+from .galaxy_map_reader import KNOWN_GALAXY_MAP_POOLS_BY_BUILD
 from .models import MapPlace, SystemMapSnapshot
 from .route_reader import KNOWN_ROUTE_POOLS_BY_BUILD
 
@@ -35,6 +36,7 @@ KNOWN_SYSTEM_MAP_POOLS_BY_BUILD: dict[str, tuple[CobraComponentPoolSpec, ...]] =
         CobraComponentPoolSpec('SystemMapUIComponent', 0x60A2B90, vtable_rva=0x55E7D68),
         CobraComponentPoolSpec('LocationInformationComponent', 0x6042FF0, vtable_rva=0x52D7310),
         *(spec for spec in KNOWN_ROUTE_POOLS_BY_BUILD[_BUILD] if spec.name == 'PlayerRouteManager'),
+        *(spec for spec in KNOWN_GALAXY_MAP_POOLS_BY_BUILD[_BUILD] if spec.name == 'StellarForgeLiveManager'),
     ),
 }
 NODE_KINDS: dict[str, dict[int, str]] = {
@@ -45,6 +47,8 @@ NODE_KINDS: dict[str, dict[int, str]] = {
 }
 ON_THE_GROUND = {'Port_Miniature': 'port', 'SurfaceOutpost_Miniature': 'outpost', 'SurfaceOutpostOdyssey_Miniature': 'settlement'}
 MOST_PLACES, MOST_ROWS = 600, 200  # our own choice, far above what was seen
+TREE_EVERY_S = 1.0  # our own choice: how long the tree is kept while only the pointer moves
+ATTEMPTS = 3
 _NODE, _ROW, _MOST_LETTERS = 0x200, 0x440, 200
 
 
@@ -61,19 +65,33 @@ def _texts(session: Any, slots: dict[Any, tuple[int, int]]) -> dict[Any, str]:
     return {key: raw.decode('utf-8', 'replace').strip('\0') for (key, *_rest), raw in zip(long, letters)}
 
 
+def _system_name(top: MapPlace) -> str:
+    """The common centre of several stars is called like the system with their letters behind it, such as "AY Indi AB"."""
+    name, _, letters = (top.name or '').rpartition(' ')
+    return name if top.kind == 'centre' and name and letters.isalpha() and letters.isupper() else top.name or ''
+
+
 class NativeSystemMapReader:
     def __init__(self) -> None:
         self._registry = CobraPoolRegistry(KNOWN_SYSTEM_MAP_POOLS_BY_BUILD)
+        self._kept: tuple[int, float, SystemMapSnapshot] | None = None  # the top of the tree, when it was read, and the reading
 
     def invalidate(self) -> None:
         self._registry.invalidate()
+        self._kept = None
 
     def read(self, session: Any, game: dict[str, Any] | None) -> SystemMapSnapshot | None:
         """None when the map is closed or still loading, or when anything moved while it was read."""
         build = str(getattr(session, 'build_id', '') or (game or {}).get('build_id') or '') if session is not None else ''
         if build not in KNOWN_SYSTEM_MAP_POOLS_BY_BUILD:
             return None
-        return packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build))
+        for _ in range(ATTEMPTS):  # the pointer may move in the middle of a reading
+            found = packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build))
+            if found is not None:
+                self._kept = found
+                return found[2] if found[2].top is not None else None
+        self._kept = None
+        return None
 
     def _anchor(self, session: Any, name: str, at: int, offset: int, build: str) -> tuple[int, int, int]:
         """Owner slot, block and length that allow a read up to ``offset`` in a component."""
@@ -82,10 +100,15 @@ class NativeSystemMapReader:
         slab = cached[0] if cached is not None else at - spec.instance_offset
         return session.module_base + spec.pool_rva + spec.slab_offset, slab, at - slab + offset
 
-    def _read(self, session: Any, game: dict[str, Any], build: str) -> SystemMapSnapshot | None:
+    def _read(self, session: Any, game: dict[str, Any], build: str) -> tuple[int, float, SystemMapSnapshot] | None:
+        """The top of the tree, when the tree was read, and the reading, which has no top while the map is closed. None to try again."""
+        closed = 0, 0.0, SystemMapSnapshot(captured_mono=time.monotonic(), system=0, name='', top=None, pointer=(0.0, 0.0))
+        # Alone first, because it is asked for all the time while the Galaxy Map is open.
+        if not self._registry.resolve_active_components(session, game, names=('SystemMap',)):
+            return closed
         parts = self._registry.resolve_active_components(session, game)
         if not {'SystemMap', 'SystemMapCamera', 'SystemMapUIComponent'} <= parts.keys():
-            return None
+            return closed
 
         def field(name: str, offset: int, size: int = 8) -> bytes:
             at = parts[name]
@@ -93,22 +116,32 @@ class NativeSystemMapReader:
 
         top = pointer(field('SystemMap', 0x218))
         if not top:
-            return None
-        nodes, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
+            return closed
         across, _, down = struct.unpack('<3f', field('SystemMapCamera', 0x110, 12))
         if not (math.isfinite(across) and math.isfinite(down)):
             return None
+        now = {'captured_mono': time.monotonic(), 'pointer': (across, down), 'under': pointer(field('SystemMapUIComponent', 0x4B8)),
+               'destination': _q(field('PlayerRouteManager', 0x1C0), 0) if 'PlayerRouteManager' in parts else 0,
+               'ship_system': self._ship_system(session, parts['StellarForgeLiveManager'], field('StellarForgeLiveManager', 0x5D0))
+               if 'StellarForgeLiveManager' in parts else 0}
+        kept = self._kept
+        if kept is not None and kept[0] == top and now['captured_mono'] - kept[1] < TREE_EVERY_S:
+            return top, kept[1], replace(kept[2], **now)
+        nodes, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
         places = self._places(session, session.module_base, build, nodes, below, ground)
         if 'LocationInformationComponent' in parts:
             names = self._names(session, parts['LocationInformationComponent'], field('LocationInformationComponent', 0x200))
             self._name(places, names)
         tree = self._assemble(top, None, places, below, ground)
         if len(tree) != 1:
-            return None
-        return SystemMapSnapshot(
-            captured_mono=time.monotonic(), system=tree[0].number & (1 << 55) - 1, name=tree[0].name or '', top=tree[0], pointer=(across, down),
-            under=pointer(field('SystemMapUIComponent', 0x4B8)), cut=cut,
-            destination=_q(field('PlayerRouteManager', 0x1C0), 0) if 'PlayerRouteManager' in parts else 0)
+            return closed
+        tree = kept[2].top if kept is not None and kept[2].top == tree[0] else tree[0]  # the same object while nothing changed
+        return top, now['captured_mono'], SystemMapSnapshot(system=tree.number & (1 << 55) - 1, name=_system_name(tree), top=tree, cut=cut, **now)
+
+    @staticmethod
+    def _ship_system(session: Any, manager: int, raw: bytes) -> int:
+        model = pointer(raw)
+        return _q(session.read(model + 0x258, 8, manager + 0x5D0, model, 0x260), 0) if model else 0
 
     def _tree(self, session: Any, slot: int, top: int) -> tuple[dict[int, bytes], dict[int, list[int]], dict[int, list[int]], bool]:
         """The bytes of every place, and what belongs to it and stands on it. Each place counts once, so a loop ends."""

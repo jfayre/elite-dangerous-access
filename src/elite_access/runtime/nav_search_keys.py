@@ -1,4 +1,4 @@
-"""The typed search on the Navigation tab: Ctrl+F, letters, Up and Down, Enter and Escape."""
+"""The typed search on the Navigation tab and the System Map: Ctrl+F, letters, Up and Down, Enter and Escape."""
 from __future__ import annotations
 
 import time
@@ -38,6 +38,9 @@ class NavSearchMixin:
     def _on_nav_panel(self) -> bool:
         return self._read_valid_state('navigation.gui_focus') == EXTERNAL_PANEL
 
+    def _on_system_map(self) -> bool:
+        return False  # SystemWalkMixin knows
+
     def _say_nav(self, text: str, key: str = 'hud:nav_search') -> None:
         self.deliver([self.engine.make_message(text, 55, f'{key}:{time.monotonic_ns()}', scope='hud_query')])
 
@@ -45,10 +48,12 @@ class NavSearchMixin:
         gate = getattr(self, 'dashboard_gate', None)
         if gate is None or not isinstance(self.provider, UIProvider):
             return
-        front, open_ = self._is_game_foreground(), self._is_in_game_cockpit() and self._on_nav_panel()
+        front, open_ = self._is_game_foreground(), self._is_in_game_cockpit() and (self._on_nav_panel() or self._on_system_map())
         now = time.monotonic()
         if not open_:
             self._nav_on_row = False
+        elif self._on_system_map():
+            self._nav_on_row = True
         elif now >= self._nav_focus_due:  # asking wakes the reader, so not in every round
             self._nav_focus_due = now + FOCUS_POLL_S
             focus = self.provider.focus_now()
@@ -85,6 +90,10 @@ class NavSearchMixin:
             self._tell_nav_match(self._nav_search.say())
 
     def _look_at_nav_list(self, now: float) -> None:
+        if self._on_system_map():
+            if self._map_rows() is not self._nav_search.rows:
+                self._nav_search.see(self._map_rows())
+            return
         found = self.provider.poll_nav_list(since=self._nav_opened, again=now - self._nav_asked >= LOOK_AGAIN_S)
         if now - self._nav_asked >= LOOK_AGAIN_S:
             self._nav_asked = now
@@ -138,6 +147,10 @@ class NavSearchMixin:
         if row is None:
             gate.set_search(state='typing')
             self._tell_nav_match(search.say())
+            return
+        if self._on_system_map():
+            self._end_nav_search(gate)
+            self._go_to_found(row.id)
             return
         self._nav_walk = NavWalk(
             read=lambda: self.provider.request_nav_list(timeout=1.0), press=self._send_align_key, open_panel=self._on_nav_panel,

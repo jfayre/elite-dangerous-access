@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import struct
 import unittest
+from unittest import mock
 
 from native.as3_catalog import BUILD_ID
 from native.data_flow.system_map_reader import NODE_KINDS, NativeSystemMapReader, KNOWN_SYSTEM_MAP_POOLS_BY_BUILD
@@ -168,6 +169,37 @@ class SystemMapReaderTests(unittest.TestCase):
         loading = Game()
         loading.show(0)
         self.assertIsNone(loading.read())
+
+    def test_the_tree_is_kept_while_only_the_pointer_moves(self) -> None:
+        game = Game()
+        nodes = owaha(game)
+        game.show(nodes['top'])
+        reader, session = NativeSystemMapReader(), _FakeGalMapSession(game.mem)
+        first = reader.read(session, {})
+        game.show(nodes['top'], (2.0, 0.5), nodes['1'], body(1))
+        with mock.patch.object(reader, '_tree', side_effect=AssertionError):
+            second = reader.read(session, {})
+        self.assertIs(second.top, first.top)
+        self.assertEqual((second.pointer, second.under, second.destination), ((2.0, 0.5), nodes['1'], body(1)))
+        game.show(game.node('star', 'Other', 0))
+        self.assertEqual(reader.read(session, {}).name, 'Other')
+        with mock.patch('native.data_flow.system_map_reader.TREE_EVERY_S', 0.0):
+            self.assertIs((again := reader.read(session, {})).top, reader.read(session, {}).top)
+            self.assertEqual(again.name, 'Other')
+
+    def test_a_system_of_several_stars_is_named_without_their_letters(self) -> None:
+        game = Game()
+        game.show(game.node('centre', 'AY Indi AB', 0, children=(game.node('star', 'AY Indi A', 1), game.node('star', 'AY Indi B', 2))))
+        self.assertEqual(game.read().name, 'AY Indi')
+
+    def test_the_ship_is_known_to_be_here_or_elsewhere(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'])
+        self.assertEqual(game.read().ship_system, 0)
+        model = game.put(bytes(0x270))
+        game.q(model + 0x258, SYSTEM)
+        game.q(game.parts['StellarForgeLiveManager'] + 0x5D0, model)
+        self.assertEqual(game.read().ship_system, SYSTEM)
 
     def test_the_map_is_read_without_the_table_of_places(self) -> None:
         game = Game()

@@ -221,6 +221,7 @@ class SystemMapSnapshot:
     pointer: tuple[float, float]
     under: int = 0  # the key of the place under the pointer
     destination: int = 0  # the number of the body or station where the ship's route ends
+    ship_system: int = 0  # the number of the system the ship is in
     cut: bool = False  # there were more places than the reader takes
 
 

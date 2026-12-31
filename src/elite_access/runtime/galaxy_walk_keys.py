@@ -25,8 +25,9 @@ class GalaxyWalkMixin:
         if gate is None:
             return
         typing = getattr(self.provider, 'in_text_input', None)
+        self._sync_system_map()
         gate.configure(walk_keys_active=bool(
-            self._is_game_foreground() and self._is_in_game_cockpit() and self._on_galaxy_map()
+            self._is_game_foreground() and self._is_in_game_cockpit() and (self._on_galaxy_map() or self._on_system_map())
             and not (callable(typing) and typing())))
         flight = getattr(self, '_galaxy_flight', None)
         said = flight.take_result() if flight is not None else None
@@ -94,7 +95,13 @@ class GalaxyWalkMixin:
         return self._galaxy_walk
 
     def _on_galaxy_map(self) -> bool:
-        return self._read_valid_state('navigation.gui_focus') == GALAXY_MAP
+        return self._read_valid_state('navigation.gui_focus') == GALAXY_MAP and not self._on_system_map()
+
+    def _on_system_map(self) -> bool:
+        return False  # SystemWalkMixin knows
+
+    def _sync_system_map(self) -> None:
+        pass
 
     def _may_move_map(self) -> bool:
         """The keys that move the map would write into a text box and could act in a pop-up. In the map's menus they do nothing else."""
@@ -122,6 +129,9 @@ class GalaxyWalkMixin:
 
     def _handle_walk_hotkey(self, topic: str) -> None:
         """Put the key in line. The stars are read elsewhere meanwhile, so that no warning has to wait for them."""
+        if self._on_system_map():
+            self._handle_system_walk(topic)
+            return
         if not isinstance(self.provider, UIProvider):
             self._say_walk(unreadable())
             return

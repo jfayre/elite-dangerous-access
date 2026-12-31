@@ -412,10 +412,6 @@ class SnapshotsMixin:
                 self._wake.set()
             return self._last_galaxy_map_snapshot
 
-    def request_system_map(self, *, timeout: float = 1.0):
-        """Request the open System Map and wait for it. None when it is closed."""
-        return self._request_fresh('system_map', timeout)
-
     def poll_system_map(self):
         """The answer to the last look at the System Map, without waiting, and asks for the next. None when the map was closed then."""
         with self._lock:

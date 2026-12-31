@@ -347,6 +347,8 @@ class SpeechDeliveryMixin:
             if not self.message_is_current(message):
                 discarded.append(message.key)
                 continue
+            if getattr(self, '_said_by_the_map', lambda _message: False)(message):
+                continue
             pending.append(message)
         pending, coalesced = self._coalesce_heat_alerts(pending)
         pending, echo_coalesced = self._coalesce_toggle_echoes(pending)

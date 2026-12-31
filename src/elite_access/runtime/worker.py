@@ -60,6 +60,7 @@ from .object_tracking import ObjectTrackingMixin
 from .on_foot import OnFootMixin
 from .speech_delivery import SpeechDeliveryMixin
 from .srv_drive import SrvDriveMixin
+from .system_walk_keys import SystemWalkMixin
 
 
 class ProductWorker(
@@ -85,6 +86,7 @@ class ProductWorker(
     FssSyncMixin,
     OnFootMixin,
     ObjectTrackingMixin,
+    SystemWalkMixin,
     GalaxyWalkMixin,
     NavSearchMixin,
     SrvDriveMixin,
