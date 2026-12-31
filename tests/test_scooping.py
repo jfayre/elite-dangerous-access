@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from elite_access.dashboard import ShipDashboard
+from elite_access.enhanced_beacon import EnhancedBeaconRouter
 from elite_access.enhanced_beacon.scoop_zone import PASS_AT, SCOOPS_BELOW, closeness, stops_at_m, way_past
 from elite_access.i18n import use_language
 from elite_access.runtime import scooping
@@ -113,6 +114,10 @@ class GuidanceTests(unittest.TestCase):
                 self.assertEqual(ship._lead_me_line(), (f'not available, {why}', False))
         self.ship.heat = 70.0
         self.assertEqual(self.ship._lead_me_line(), ('not available, ship too hot', False))
+        self.ship.heat = None
+        self.assertEqual(self.ship._lead_me_line(), ('not available, heat not known', False))
+        self.ship.spatial_beacon.enabled = False
+        self.assertEqual(self.ship._lead_me_line(), ('not available, the beacon is off', False))
 
     def test_from_the_dashboard_to_a_full_tank(self):
         ship = self.ship
@@ -124,7 +129,7 @@ class GuidanceTests(unittest.TestCase):
         beacon = ship._latest_raw_compass_snap
         self.assertEqual((beacon.source, beacon.active), ('tracked', True))
         self.assertAlmostEqual(beacon.off_axis_deg, math.degrees(math.asin(PASS_AT / 1.9)), delta=0.5)
-        self.assertTrue(ship._scoops_or_flies_there())
+        self.assertEqual(ship._star_to_scoop(), (0.0, 1.0, 0.0))
         self.assertEqual(ship.be(1.48, scoops=True), [])  # it scoops, but slowly
         self.assertTrue(ship._latest_raw_compass_snap.active)
         self.assertEqual(ship.be(1.38, scoops=True), ['Good scooping speed, press X'])
@@ -148,14 +153,75 @@ class GuidanceTests(unittest.TestCase):
         ship = self.ship
         ship._toggle_lead_me()
         ship.be(1.38, scoops=True)
-        ship.be(1.12, scoops=True)
+        ship._scoop_good_said = False
+        self.assertEqual(ship.be(1.12, scoops=True), [])  # not the place to stop
         self.assertTrue(ship._latest_raw_compass_snap.active)
         self.assertGreater(ship._latest_raw_compass_snap.off_axis_deg, 170.0)
         ship.be(1.6)
         self.assertEqual(ship.be(1.38, scoops=True), ['Good scooping speed, press X'])
 
 
+    def test_the_warnings_rest_only_while_the_beacon_leads_to_this_star(self):
+        ship = self.ship
+        ahead, aside = SimpleNamespace(x=0.0, y=0.0, z=2.0), SimpleNamespace(x=2.0, y=0.0, z=0.0)
+        self.assertFalse(ship._scoops_or_nears(ahead))
+        ship._toggle_lead_me()
+        ship.be(1.9)
+        self.assertEqual((ship._scoops_or_nears(ahead), ship._scoops_or_nears(aside), ship._scoops_or_nears(None)), (True, False, False))
+        for name, change, back in (('switched to the destination', lambda: setattr(ship, '_beacon_choice', object()), lambda: setattr(ship, '_beacon_choice', None)),
+                                   ('beacon off', lambda: setattr(ship.spatial_beacon, 'enabled', False), lambda: setattr(ship.spatial_beacon, 'enabled', True)),
+                                   ('interdiction', lambda: ship.states.update({'warning.interdicted': True}), lambda: ship.states.pop('warning.interdicted'))):
+            with self.subTest(name):
+                change()
+                self.assertIsNone(ship._star_to_scoop())
+                self.assertFalse(ship._scoops_or_nears(ahead))
+                back()
+                self.assertIsNotNone(ship._star_to_scoop())
+
+    def test_an_end_that_nothing_else_explains_is_said(self):
+        self.ship._toggle_lead_me()
+        self.ship.heat = 69.0
+        self.assertEqual(self.ship.be(1.7), ['Ship too hot, beacon off the scooping zone'])
+        with mock.patch.object(scooping.time, 'monotonic', lambda: self.now):
+            self.now = 100.0
+            ship = _Scooper(star())
+            ship._toggle_lead_me()
+            ship.heat = None
+            ship._poll_scooping()
+            self.assertIsNotNone(ship._tracked_object)
+            self.now = 102.5
+            ship._poll_scooping()
+            self.assertEqual(ship.spoken[-1:], ['Heat not known, beacon off the scooping zone'])
+            self.assertIsNone(ship._tracked_object)
+
+
+class OtherStarsTests(unittest.TestCase):
+    def test_only_the_star_to_scoop_is_left_alone(self):
+        def ball(x, z, hazard=False):
+            far = math.hypot(x, z)
+            return SimpleNamespace(x=x, y=0.0, z=z, distance_norm=far, radius=0.4 * far, is_hazard=hazard)
+
+        turned = math.sin(math.radians(40.0)), math.cos(math.radians(40.0))
+        way = SimpleNamespace(active=True, source='tracked', vector=(0.0, 1.0, 0.0), target_name='zone', in_front=True, elevation_deg=0.0,
+                              azimuth_deg=0.0, off_axis_deg=0.0, aligned=True)
+        for other, detour in ((None, False), (ball(0.0, 1.0, hazard=True), True)):
+            with self.subTest(other=other):
+                wanted = ball(*turned)
+                balls = (wanted,) if other is None else (other, wanted)
+                router = EnhancedBeaconRouter()
+                for step in range(5):
+                    solution = router.evaluate(way, radar_snap=SimpleNamespace(visible=True, spheres=balls, primary_body=balls[0]), supercruise=True,
+                                               scooping=True, heat_pct=45.0, scoop_star=(turned[0], turned[1], 0.0), now_mono=100.0 + step * 0.2)
+                self.assertEqual(bool(router.leading_around), detour, solution)
+
+
 class DashboardTests(unittest.TestCase):
+    def test_a_broken_line_leaves_the_others(self):
+        dashboard = ShipDashboard(mock.Mock(), lead_me_getter=mock.Mock(side_effect=RuntimeError), on_lead_me=mock.Mock())
+        items = dashboard._build_category_items('navigation', by_id={})
+        self.assertIsNone(items[0].action_name)
+        self.assertEqual(items[1].id, 'nav.destination')
+
     def test_enter_starts_it_and_closes_the_dashboard(self):
         with use_language('en'):
             engine = mock.Mock()

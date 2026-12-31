@@ -81,6 +81,7 @@ class EnhancedBeaconRouter:
         planet_guided: Any = None,  # the planet or star on the scanner that the planet guide decides about
         guide_leads: bool = False,  # it leads away from or around it, for a hot ship too
         known_planets: tuple[tuple[float, float, float], ...] = (),  # directions of planets whose real size the planet guide has checked
+        scoop_star: tuple[float, float, float] | None = None,  # the only star that rests while scooping. None: every star does
     ) -> list[ColliderPoint]:
         if radar_snap is None or not getattr(radar_snap, 'visible', False):
             self._prev_primary_dist = None
@@ -168,6 +169,9 @@ class EnhancedBeaconRouter:
                 and not suppress_planet_body
                 and (recent_jump_arrival or self._star_latched)
             )
+            # Convert radar (Right, Up, Forward) -> Synthizer Z-up (Right, Forward, Up)
+            pos_unit = _norm3((rx_f, rz_f, ry_f))
+            rests = safe_scooping and (scoop_star is None or _dot3(pos_unit, scoop_star) >= SAME_BODY)
             kind = (
                 'hazard_star'
                 if (
@@ -175,14 +179,12 @@ class EnhancedBeaconRouter:
                     or is_arrival_star
                     # A ship can be hot beside a planet too, for example after an emergency stop
                     or (hot_now and sp is primary and not body_is_planet)
-                    or (safe_scooping and sp is primary and not body_is_planet)
+                    or (rests and sp is primary and not body_is_planet)
                 )
                 else 'planet_body'
             )
             if sp is primary and kind == 'hazard_star' and not body_is_planet and not suppress_planet_body:
                 self._star_latched = True
-            # Convert radar (Right, Up, Forward) -> Synthizer Z-up (Right, Forward, Up)
-            pos_unit = _norm3((rx_f, rz_f, ry_f))
             off_axis_deg = math.degrees(math.acos(max(-1.0, min(1.0, pos_unit[1]))))
             ang_rad_deg = math.degrees(math.asin(ang_ratio))
             if ang_rad_deg < 6.0 and (is_hazard or primary_emergency):
@@ -245,12 +247,12 @@ class EnhancedBeaconRouter:
                 else:
                     threat *= 0.25
 
-            if safe_scooping and kind == 'hazard_star':
+            if rests and kind == 'hazard_star':
                 threat = min(max(threat, 0.22 if sp is primary else threat), 0.28)
             elif threat < 0.18:
                 continue
 
-            if safe_scooping and kind == 'hazard_star':
+            if rests and kind == 'hazard_star':
                 gain = max(0.32, min(0.46, 0.32 + 0.45 * threat))
                 pitch_bend = 0.95
             else:
@@ -402,6 +404,7 @@ class EnhancedBeaconRouter:
         planet_guided: Any = None,  # the planet or star on the scanner that the planet guide decides about
         guide_leads: bool = False,  # it leads away from or around it, for a hot ship too
         known_planets: tuple[tuple[float, float, float], ...] = (),  # directions of planets whose real size the planet guide has checked
+        scoop_star: tuple[float, float, float] | None = None,  # the only star that rests while scooping. None: every star does
         now_mono: float | None = None,
     ) -> GuidedBeaconSolution:
         """Compute live 3D collider soundscape points and speed/TTC-scaled safe guide vector."""
@@ -465,6 +468,7 @@ class EnhancedBeaconRouter:
                 planet_guided=planet_guided,
                 guide_leads=guide_leads,
                 known_planets=known_planets,
+                scoop_star=scoop_star,
             )
         else:
             self._star_latched = False
@@ -519,7 +523,7 @@ class EnhancedBeaconRouter:
         dominant_weight = 0.0
 
         for c_idx, c in enumerate(led_around):
-            if safe_scooping and c.kind == 'hazard_star':
+            if safe_scooping and c.kind == 'hazard_star' and (scoop_star is None or _dot3(c.position_unit, scoop_star) >= SAME_BODY):
                 continue
             obs = c.position_unit
             excl_mult = 2.0 if c.kind == 'hazard_star' else (1.25 if c.kind == 'planet_body' else 1.0)

@@ -850,3 +850,12 @@ class HiddenSignalTests(unittest.TestCase):
                 now[0] += 0.1
                 guide.update(replace(snap(view(), there, 0.47), hidden=frozenset(hidden), hidden_by='star'))
             self.assertEqual(guide.target, target)
+
+    def test_a_visible_one_of_the_type_comes_before_a_hidden_one_that_matches(self):
+        now = [0.0]
+        guide = FssGuide(clock=lambda: now[0])
+        there = {1: view(5).forward, 2: view(40).forward}
+        for _ in range(5):
+            now[0] += 0.1
+            guide.update(replace(snap(view(), there, 0.47, {1: 0.47, 2: 0.486}), hidden=frozenset({1}), hidden_by='star'))
+        self.assertEqual(guide.target, 2)

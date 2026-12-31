@@ -223,7 +223,7 @@ class TacticalMonitorsMixin:
         docked_now = _val('vehicle.docked') is True
         supercruise_now, glide_now, _leaving = self._flight_mode()
         overheating_now = _val('warning.overheating') is True
-        scooping_now = self._scoops_or_flies_there()
+        scooping_now = self._scoops_or_nears(getattr(latest_snap, 'primary_body', None))
         body_name_now = _val('location.body')
         dest_name_now = _val('navigation.destination')
         near_planet_now = bool(

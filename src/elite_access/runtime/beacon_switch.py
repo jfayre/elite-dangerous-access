@@ -12,7 +12,7 @@ import time
 from ..destination import current_destination
 from ..i18n import pick, t
 from .beacon_line import BeaconSubject
-from .object_tracking import GROUND, tracked_name
+from .object_tracking import GROUND, SCOOP, tracked_name
 
 GONE_S = 1.5  # our own choice: one missed reading does not end the choice
 UNNAMED = ('radar',)  # the radar shows a target that the list of objects does not know
@@ -42,10 +42,10 @@ class BeaconSwitchMixin:
         return found, objects is not None
 
     def _picked_subject(self, now: float) -> BeaconSubject | None:
-        """What the beacon is on. Near flat ground to land on it rests, but that is still what the pilot picked."""
+        """What the beacon is on. Near flat ground to land on and in the scooping zone it rests, but that is still what the pilot picked."""
         subject = self._beacon_subject(now)
         tracked = getattr(self, '_tracked_object', None)
-        if subject is None and self._beacon_choice is None and tracked is not None and tracked.key[0] == GROUND:
+        if subject is None and self._beacon_choice is None and tracked is not None and tracked.key[0] in (GROUND, SCOOP):
             return BeaconSubject(('tracked', tracked.key), t('추적 중인 {name}', 'tracked {name}', name=tracked.name))
         return subject
 

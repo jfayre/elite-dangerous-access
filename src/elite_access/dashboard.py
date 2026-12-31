@@ -1293,7 +1293,10 @@ class ShipDashboard:
                     orb_text = format_orbital_hud(orb, body_name=body_nm, mass_locked=ml_v, glide_mode=gl_v)
                     nav_items.append(DashboardItem('nav.orbital', pick('행성 자세', 'Planetary attitude'), orb_text))
             if callable(self._lead_me_getter):
-                text, possible = self._lead_me_getter()
+                try:
+                    text, possible = self._lead_me_getter()
+                except Exception:  # the other lines and the quick keys must still work
+                    text, possible = pick('확인 불가', 'Unavailable'), False
                 nav_items.insert(0, DashboardItem('nav.lead_me', pick('안내', 'Lead me to'), text, action_name='__lead_me__' if possible else None))
             return nav_items
         if cat_id == 'target':

@@ -306,7 +306,7 @@ class ObjectTrackingMixin:
             # An object that is not in the list right now keeps its place for a moment, but not across a long gap.
             known = found is not None or (objects is not None and time.monotonic() - seen[1] < LOST_S)
             found = found or seen[0]
-            known = known and not (tracked.key[0] == SCOOP and self._scoop_rests())
+            known = known and not (tracked.key[0] == SCOOP and self._scoop_rests(tracked.key))
         from native.radar_bridge import radar_local_to_compass_vector
         from native.scaleform.models import CompassSnapshot
         right, up, forward = found.unit_ruf if found is not None else (0.0, 0.0, 1.0)

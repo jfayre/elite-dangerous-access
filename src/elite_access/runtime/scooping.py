@@ -4,10 +4,12 @@ It is tracked like flat ground: the beacon points to it until the pilot picks so
 """
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
 from ..enhanced_beacon.planet_guide import IN_THE_WAY_RADII
+from ..enhanced_beacon.router import SAME_BODY
 from ..enhanced_beacon.scoop_zone import GOOD_BELOW, SCOOPS_BELOW, TURN_BACK_AT, closeness, stops_at_m, way_past
 from ..i18n import pick, t
 from ..radar_readouts import fuel_and_star, is_scoopable_star_class
@@ -16,20 +18,42 @@ from .beacon_line import BeaconSubject
 from .object_tracking import SCOOP, Tracked
 
 FULL = 0.995
+HEAT_UNREAD_S = 2.0  # our own choice: without the heat nobody can say that it is safe to stay
 
 
 class ScoopingMixin:
     """Belongs to the worker."""
 
     _scoop_good_said = False
+    _scoop_heat_at = 0.0  # when the heat was known last
 
     def _scoop_is_tracked(self) -> bool:
         tracked = getattr(self, '_tracked_object', None)
         return tracked is not None and tracked.key[0] == SCOOP
 
-    def _scoops_or_flies_there(self) -> bool:
-        """Then the star is where the pilot wants to be, so nothing may lead away from it as long as the ship stays cool."""
-        return self._read_valid_state('flight.scooping_fuel') is True or self._scoop_is_tracked()
+    def _star_to_scoop(self) -> tuple[float, float, float] | None:
+        """Right, forward and up to the star, while the beacon really leads past it. Only then may the warnings about this star rest.
+
+        They have to come when the beacon is off or on something else, and for every other star or planet. Safe on every thread.
+        """
+        tracked, beacon = getattr(self, '_tracked_object', None), getattr(self, 'spatial_beacon', None)
+        if (tracked is None or tracked.key[0] != SCOOP or getattr(self, '_beacon_choice', None) is not None
+                or beacon is None or not beacon.enabled or self._read_valid_state('warning.interdicted') is True):
+            return None
+        star = self._star_of(tracked.key, self._objects_around())
+        return (star.unit_ruf[0], star.unit_ruf[2], star.unit_ruf[1]) if star is not None else None
+
+    def _scoops_or_nears(self, body: Any) -> bool:
+        """Whether this ball of the scanner is the star that the pilot scoops or flies to."""
+        if self._read_valid_state('flight.scooping_fuel') is True:
+            return True
+        star = self._star_to_scoop()
+        far = math.hypot(body.x, body.y, body.z) if star is not None and body is not None else 0.0
+        return far > 0.0 and (body.x * star[0] + body.z * star[1] + body.y * star[2]) / far >= SAME_BODY
+
+    @staticmethod
+    def _star_of(key: tuple, objects: Any) -> Any:
+        return next((o for o in objects or () if o.key == key[1] and o.unit_ruf is not None and o.radius_m), None)
 
     @staticmethod
     def _nearest_star(objects: Any) -> Any:
@@ -41,21 +65,21 @@ class ScoopingMixin:
         """The zone as a thing that the beacon can point to. None while the star is not in the list."""
         from native.surroundings import SpaceObject
 
-        star = next((o for o in objects or () if o.key == key[1]), None)
-        if star is None or star.unit_ruf is None or not star.radius_m:
+        star = self._star_of(key, objects)
+        if star is None:
             return None
         share = closeness(star.radius_m, star.distance_m)
         return SpaceObject(key, SCOOP, max(0.0, star.distance_m - SCOOPS_BELOW * stops_at_m(star.radius_m)), way_past(star.unit_ruf, share))
 
-    def _scoop_share(self, objects: Any) -> float | None:
-        star = next((o for o in objects or () if o.key == self._tracked_object.key[1]), None)
-        return closeness(star.radius_m, star.distance_m) if star is not None and star.radius_m else None
+    def _scoop_share(self, key: tuple) -> float | None:
+        star = self._star_of(key, self._objects_around())
+        return closeness(star.radius_m, star.distance_m) if star is not None else None
 
-    def _scoop_rests(self) -> bool:
+    def _scoop_rests(self, key: tuple) -> bool:
         """The ship is where it should be, so the beacon has nothing to tell."""
-        if not self._scoop_is_tracked() or self._read_valid_state('flight.scooping_fuel') is not True:
+        if self._read_valid_state('flight.scooping_fuel') is not True:
             return False
-        share = self._scoop_share(self._objects_around())
+        share = self._scoop_share(key)
         return share is not None and TURN_BACK_AT <= share <= GOOD_BELOW
 
     def _too_hot_to_scoop(self) -> bool:
@@ -68,6 +92,8 @@ class ScoopingMixin:
         value = self._read_valid_state
         if value('context.vehicle') != 'ship' or value('flight.supercruise') is not True:
             return pick('슈퍼크루즈에서만 가능', 'only in supercruise')
+        if self.spatial_beacon is None or not self.spatial_beacon.enabled:
+            return pick('비콘이 꺼져 있음', 'the beacon is off')
         known = fuel_and_star(self)
         if known.has_scoop is False:
             return pick('연료 스쿠프 없음', 'no fuel scoop')
@@ -82,6 +108,8 @@ class ScoopingMixin:
             return t('{star}의 분류를 알 수 없음', 'class of {star} not known', star=star.name)
         if not is_scoopable_star_class(known.star_class):
             return t('{cls}형 항성, 연료 보충 불가', 'class {cls} star, not scoopable', cls=known.star_class)
+        if self._fresh_heat_pct() is None:
+            return pick('열을 읽을 수 없음', 'heat not known')
         return pick('함선이 너무 뜨거움', 'ship too hot') if self._too_hot_to_scoop() else None
 
     def _lead_me_line(self) -> tuple[str, bool]:
@@ -104,15 +132,13 @@ class ScoopingMixin:
             return t('사용 불가, {why}', 'Not available, {why}', why=why)
         name = pick('스쿠핑 구역', 'scooping zone')
         self._let_go_of_the_star()
-        self._scoop_good_said = False
+        self._scoop_good_said, self._scoop_heat_at = False, time.monotonic()
         self._tracked_object = Tracked((SCOOP, star.key), name, self._game_target(objects), True)
         self._tracked_seen, self._tracked_missing_since = (self._scoop_place(self._tracked_object.key, objects), time.monotonic()), None
         self._scanner_unread_since, self._scanner_unread_said = None, False
         self._beacon_choice = None  # the last thing picked gets the beacon
         self._point_beacon_afresh()
         self.record('system', 'scooping_started', {'star': star.name, 'radius_m': star.radius_m, 'distance_m': star.distance_m})
-        if self.spatial_beacon is None or not self.spatial_beacon.enabled:
-            return t('스쿠핑 구역, {star}. 비콘이 꺼져 있습니다', 'Scooping zone, {star}. The beacon is off', star=star.name)
         self._beacon_line_monitor().mark_said(BeaconSubject(('tracked', self._tracked_object.key), name))
         return t('비콘: 스쿠핑 구역, {star}', 'Beacon to the scooping zone, {star}', star=star.name)
 
@@ -132,18 +158,25 @@ class ScoopingMixin:
     def _poll_scooping(self) -> None:
         if not self._scoop_is_tracked() or self.engine is None:
             return
-        known = fuel_and_star(self)
+        now, scoops, known = time.monotonic(), self._read_valid_state('flight.scooping_fuel') is True, fuel_and_star(self)
+        if self._fresh_heat_pct() is not None:
+            self._scoop_heat_at = now
         full = known.fuel is not None and known.capacity is not None and known.fuel >= FULL * known.capacity
-        if full or self._too_hot_to_scoop():
-            # The lines about a full tank and about heat come from their own monitors, and the beacon's line says where it points now.
+        hot, unread = self._too_hot_to_scoop(), now - self._scoop_heat_at >= HEAT_UNREAD_S
+        if full or hot or unread:
             self._tracked_object = self._tracked_seen = None
             self._point_beacon_afresh()
-            self.record('system', 'tracking_ended', {'why': 'full' if full else 'hot', 'name': 'scooping zone'})
+            self.record('system', 'tracking_ended', {'why': 'full' if full else 'hot' if hot else 'heat unread', 'name': 'scooping zone'})
+            # While the ship scoops, other monitors speak about a full tank and about heat. The beacon's own line says where it points now.
+            if not full and (unread or not scoops):
+                text = pick('함선이 너무 뜨거움, 스쿠핑 구역 안내 종료', 'Ship too hot, beacon off the scooping zone') if hot else pick(
+                    '열을 읽을 수 없음, 스쿠핑 구역 안내 종료', 'Heat not known, beacon off the scooping zone')
+                self.deliver([self.engine.make_message(text, 70, 'scooping:ended', scope='status')])
             return
-        share, scoops = self._scoop_share(self._objects_around()), self._read_valid_state('flight.scooping_fuel') is True
+        share = self._scoop_share(self._tracked_object.key)
         if share is None:
             return
-        if not self._scoop_good_said and scoops and share <= GOOD_BELOW:
+        if not self._scoop_good_said and scoops and TURN_BACK_AT <= share <= GOOD_BELOW:
             self._scoop_good_said = True
             self.deliver([self.engine.make_message(pick('채취 속도 좋음, X를 누르세요', 'Good scooping speed, press X'), 65, 'scooping:good', scope='status')])
             self.record('system', 'scooping_good', {'share': round(share, 4)})

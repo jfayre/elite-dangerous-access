@@ -258,8 +258,8 @@ class FssGuide:
         if not wanted:
             return  # keep the target: the tuner has only gone past it, or is on a type that has nothing left
         off = {i: angle_deg(view.forward, self._signals[i]) for i in wanted}
-        exact = [i for i in wanted if self._matches(i)] or wanted
-        exact = [i for i in exact if i not in self._hidden] or exact  # the game does not zoom in on a hidden one
+        seen = [i for i in wanted if i not in self._hidden] or wanted  # the game does not zoom in on a hidden one
+        exact = [i for i in seen if self._matches(i)] or seen
         keep = self._target in off and (self._target not in self._hidden or self._target in exact)
         if keep and view.wide and not self._zooming:
             here = off[self._target]
