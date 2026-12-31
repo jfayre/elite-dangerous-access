@@ -10,8 +10,6 @@ import re
 from typing import Any, Iterable
 import unicodedata
 
-from native.scaleform.screens.navigation import without_size
-
 from .i18n import t
 from .object_list import distance_text
 
@@ -27,6 +25,8 @@ class SignalWords:
     """
 
     def __init__(self) -> None:
+        from native.scaleform.screens.navigation import without_size  # not at the top, because the mod starts without the screen readers
+        self._without_size = without_size
         self._words = dict(SHOWN_AS)
         self._read: dict[Path, int] = {}
 
@@ -57,7 +57,7 @@ class SignalWords:
 
     def name(self, raw: str) -> str | None:
         """The name as the game shows it, or None for a code without known words."""
-        return self._words.get(raw) if raw.startswith('$') else without_size(raw) or None
+        return self._words.get(raw) if raw.startswith('$') else self._without_size(raw) or None
 
 
 def _plain(text: str) -> str:
