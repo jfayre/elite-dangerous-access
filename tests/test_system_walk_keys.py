@@ -107,7 +107,7 @@ class SystemMapInTheWorker(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         # The same waits, only shorter.
-        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2), ('NAME_WAIT_S', 0.2), ('CARD_WAIT_S', 0.2)):
+        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2), ('NAME_WAIT_S', 0.2), ('CARD_WAIT_S', 0.25), ('CARD_SETTLED_S', 0.08)):
             patch = mock.patch(f'elite_access.runtime.system_walk_keys.{name}', value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -219,10 +219,37 @@ class SystemMapInTheWorker(unittest.TestCase):
         w.tick(0.05)
         self.assertEqual(w.spoken[1:], [])  # its texts come a moment later
         w.provider.focus = SimpleNamespace(**{**w.provider.focus.__dict__, 'reader_lines': ('AY Indi A 2', 'Distance: 19.7Ls', 'First discovered by: Bob', 'Gravity: 0.93G', 'Radius: 5,275km')})
-        w.tick(0.05)
+        w.tick(0.15)
         self.assertEqual(w.spoken[1:], ['Card open, AY Indi A 2, Distance: 19.7Ls, First discovered by: Bob, Gravity: 0.93G, Radius: 5,275km'])
         w.tick(0.05)
         self.assertEqual(len(w.spoken), 2)
+
+    def card(self, *lines):
+        self.w.provider.focus = SimpleNamespace(**{**self.w.provider.focus.__dict__, 'reader_lines': lines})
+
+    def test_a_card_waits_until_all_its_texts_are_there(self) -> None:
+        w = self.w
+        self.card('Farkas Dock', 'Distance: 19.6Ls')  # the card before this one
+        w.provider.map = replace(w.provider.map, opened=find(w.provider.map.top, 'AY Indi A 2').key)
+        w.tick(0.03)
+        self.card('AY Indi A 2')
+        w.tick(0.03)
+        self.card('AY Indi A 2', 'Gravity: 0.93G')
+        w.tick(0.03)
+        self.assertEqual(w.spoken[1:], [])
+        w.tick(0.15)
+        self.assertEqual(w.spoken[1:], ['Card open, AY Indi A 2, Gravity: 0.93G'])
+
+    def test_a_card_of_a_place_without_a_name_is_not_the_old_one(self) -> None:
+        w = self.w
+        self.card('Farkas Dock', 'Distance: 19.6Ls')
+        w.tick(0.03)
+        w.provider.map = replace(w.provider.map, opened=find(w.provider.map.top, 'AY Indi A 2').children[0].key)
+        w.tick(0.12)
+        self.assertEqual(w.spoken[1:], [])
+        self.card('14 fleet carriers', 'H0Y-4VF')
+        w.tick(0.15)
+        self.assertEqual(w.spoken[1:], ['Card open, 14 fleet carriers, H0Y-4VF'])
 
     def test_a_card_without_texts_is_said_by_its_name(self) -> None:
         w = self.w

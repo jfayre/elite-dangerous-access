@@ -158,7 +158,8 @@ class UISessionCache:
         # A key that the game has no word for is there with an empty text.
         self.words: dict[str, str] = {}
         self.words_wanted: set[str] = set()
-        self.words_failed = 0
+        self.words_failed, self.words_again_at = 0, float('-inf')
+        self.open_card: tuple[int, float, tuple[str, ...]] | None = None  # the page of a card, when it was read, and its lines
         self.pointer_lines: tuple[str, ...] = ()  # the open card, while the pointer of the System Map has the focus (screens/map_ui.py)
         # The search on the Navigation tab (screens/navigation.py): whether the next reading is for it, and what that reading found.
         self.nav_list_wanted = False

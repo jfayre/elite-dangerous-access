@@ -5,8 +5,10 @@ from types import SimpleNamespace
 import unittest
 
 from elite_access.ui.reader import resolve_wanted_words
+from native.menu_watch_probe import PacketAnchorChanged
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens.map_card import open_card
 from native.scaleform.screens.map_ui import map_drawer, map_screen
 
 
@@ -53,16 +55,49 @@ class MapButtonTests(unittest.TestCase):
 
     def test_the_words_are_looked_up_after_the_reading(self) -> None:
         self.cache.words_wanted |= {'$A;', '$Nothing;'}
-        self.assertTrue(resolve_wanted_words(self.cache, lambda keys: {'$A;': 'Alpha\x00'}))
+        self.assertTrue(resolve_wanted_words(self.cache, lambda keys: {'$A;': 'Alpha\x00'}, 0.0))
         self.assertEqual((self.cache.words['$A;'], self.cache.words['$Nothing;'], self.cache.words_wanted), ('Alpha', '', set()))
-        self.assertFalse(resolve_wanted_words(self.cache, lambda keys: {}))
+        self.assertFalse(resolve_wanted_words(self.cache, lambda keys: {}, 0.0))
 
-    def test_a_failed_look_up_is_tried_again_a_few_times(self) -> None:
-        for turn in range(3):
-            self.assertNotIn('$A;', self.cache.words)
+    def test_a_failed_look_up_is_tried_again_later_and_never_kept(self) -> None:
+        tries = []
+
+        def fail(keys):
+            tries.append(keys)
+        for turn in range(200):  # one reading every 30 ms
             self.cache.words_wanted.add('$A;')
-            self.assertFalse(resolve_wanted_words(self.cache, lambda keys: None))
-        self.assertEqual(self.cache.words['$A;'], '')
+            self.assertFalse(resolve_wanted_words(self.cache, fail, turn * 0.03))
+        self.assertTrue(3 <= len(tries) <= 12, len(tries))
+        self.assertNotIn('$A;', self.cache.words)
+        self.cache.words_wanted.add('$A;')
+        self.assertTrue(resolve_wanted_words(self.cache, lambda keys: {'$A;': 'Alpha'}, 100.0))
+        self.assertEqual(self.cache.words['$A;'], 'Alpha')
+
+
+class OpenCardTests(unittest.TestCase):
+    """The card on the right while the pointer is on the map."""
+
+    def test_it_is_read_again_soon_and_at_once_for_another_page(self) -> None:
+        cache, read = UISessionCache(0x140000000), []
+
+        def lines(name):
+            return lambda: read.append(name) or (name,)
+        self.assertEqual(open_card(cache, 1, lines('A'), 0.0), ('A',))
+        self.assertEqual(open_card(cache, 1, lines('A2'), 0.1), ('A',))
+        self.assertEqual(open_card(cache, 2, lines('B'), 0.15), ('B',))
+        self.assertEqual(open_card(cache, 2, lines('B2'), 0.6), ('B2',))
+        self.assertEqual(open_card(cache, None, lines('x'), 0.7), ())
+        self.assertEqual(read, ['A', 'B', 'B2'])
+
+    def test_a_card_that_can_not_be_read_leaves_the_pointer_alone(self) -> None:
+        def broken():
+            raise ValueError
+        self.assertEqual(open_card(UISessionCache(0x140000000), 1, broken, 0.0), ())
+
+        def moved():
+            raise PacketAnchorChanged(1, 'x')
+        with self.assertRaises(PacketAnchorChanged):  # the whole reading is worth nothing then
+            open_card(UISessionCache(0x140000000), 1, moved, 0.0)
 
 
 if __name__ == '__main__':

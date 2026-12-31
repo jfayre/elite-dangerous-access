@@ -16,24 +16,22 @@ EXTERNAL_PANEL = 2  # GuiFocus
 HUMAN_SHIPS_EVERY_S = 1.0  # our own choice
 
 
-WORD_TRIES = 3
-
-
-def resolve_wanted_words(cache, look_up) -> bool:
+def resolve_wanted_words(cache, look_up, now: float) -> bool:
     """Look up the keys that the last reading had no words for. Returns whether there are new ones, so that it is worth reading again.
 
-    It has to wait until after the reading, because the look-up is a reading of its own. ``look_up`` gives None when that failed."""
+    It has to wait until after the reading, because the look-up is a reading of its own. ``look_up`` gives None when that failed.
+    Then it is tried again, at first soon and later every few seconds, so that one bad moment does not cost a name for good."""
     wanted, cache.words_wanted = cache.words_wanted, set()
-    if not wanted:
+    if not wanted or now < cache.words_again_at:
         return False
     found = look_up(wanted)
     if found is None:
         cache.words_failed += 1
-        if cache.words_failed < WORD_TRIES:
-            return False
-    cache.words_failed = 0
-    cache.words.update({key: ' '.join(((found or {}).get(key) or '').replace('\0', ' ').split()) for key in wanted})
-    return found is not None
+        cache.words_again_at = now + min(0.1 * 2 ** cache.words_failed, 5.0)
+        return False
+    cache.words_failed, cache.words_again_at = 0, float('-inf')
+    cache.words.update({key: ' '.join((found.get(key) or '').replace('\0', ' ').split()) for key in wanted})
+    return True
 
 
 class _DefaultScaleformReader:
@@ -111,7 +109,7 @@ class _DefaultScaleformReader:
         snapshot = handler.read_active_ui_focus(
             session, game=game, gui_focus=gui_focus, cache=cache, should_abort=should_abort,
         )
-        if cache.words_wanted and resolve_wanted_words(cache, lambda keys: self._look_up_words(session, {**game, 'build_id': context.build_id}, keys)):
+        if cache.words_wanted and resolve_wanted_words(cache, lambda keys: self._look_up_words(session, {**game, 'build_id': context.build_id}, keys), time.monotonic()):
             snapshot = handler.read_active_ui_focus(session, game=game, gui_focus=gui_focus, cache=cache, should_abort=should_abort)
         if snapshot is None:
             return None
@@ -121,7 +119,8 @@ class _DefaultScaleformReader:
         from native.component_lists import packet
 
         words = self._ensure_root_hub().localisation
-        return packet(session, lambda: {key: words.resolve_text(session, game, key, drop_unresolved=True) for key in keys})
+        return packet(session, lambda: {key: words.resolve_text(session, game, key, drop_unresolved=True) for key in keys}
+                      if words.ensure_loaded(session, game) is not None else None)
 
     def read_nav_list(self, context: ProductContext):
         """Every row of the open Navigation tab with the focused one, or the name of the place in its Details window."""

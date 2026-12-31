@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from typing import Any
 
 from elite_access.native_client import NativeReadError
@@ -45,8 +46,7 @@ from native.scaleform.resources import (
     _sort_resources_for_class,
     _validate_group_non_target_holders,
 )
-from native.scaleform.screens._batch import panel_details
-from native.scaleform.screens.map_card import card_lines, spoken_card
+from native.scaleform.screens.map_card import card_lines, open_card, spoken_card
 from native.scaleform.screens.map_panels import (
     _MAP_LHS_PANEL_CLASSES,
     _MAP_POPUP_CLASSES,
@@ -715,14 +715,11 @@ def _read_galaxy_map_labels_overlay(
 
 def _open_card_lines(graph: DiscoveryPacket, content_obj: dict, cache: UISessionCache) -> tuple[str, ...]:
     """The card on the right, for the arrows while the pointer is still on the map."""
-    def read() -> dict[str, Any]:
-        side = _read_reference_fast(graph, content_obj, 'rightHandPanel', cache)
-        page = _read_reference_fast(graph, side, '_currentDisplayedPanel', cache) if side is not None and side.get('own_visible') is not False else None
-        if page is None or page.get('own_visible') is False or page.get('display') not in graph.nodes:
-            return {}
-        return {'lines': card_lines(graph, _display_node_with_name(graph, page['display'], path=[]), cache)}
-
-    return tuple(panel_details(cache, ('map_pointer',), quick=dict, full=read).get('lines') or ())
+    side = _read_reference_fast(graph, content_obj, 'rightHandPanel', cache)
+    page = _read_reference_fast(graph, side, '_currentDisplayedPanel', cache) if side is not None and side.get('own_visible') is not False else None
+    if page is None or page.get('own_visible') is False or page.get('display') not in graph.nodes:
+        return open_card(cache, None, tuple, 0.0)
+    return open_card(cache, page['display'], lambda: card_lines(graph, _display_node_with_name(graph, page['display'], path=[]), cache), time.monotonic())
 
 
 def _read_map_selection_fallback(

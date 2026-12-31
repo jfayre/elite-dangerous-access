@@ -21,7 +21,8 @@ EMPTY_S = 0.4  # how long the pointer is over nothing before that is said
 QUIET_AFTER_S = 1.0  # after a trip, so that its end is not said twice. The player's next key ends it
 ROUTE_WAIT_S = 1.5  # how long the game's line about a route waits for the name of the place
 NAME_WAIT_S = 1.3  # how long a new end of the route waits for its name, which comes with the places once a second
-CARD_WAIT_S = 1.5  # how long a card that opened waits for its texts
+CARD_WAIT_S = 2.0  # how long a card that opened waits for its texts
+CARD_SETTLED_S = 0.4  # how long they have to stay the same, because they come one after the other
 SIDE_PANELS = ('leftHandPanel', 'rightHandPanel')
 ROUTE_KEY = 'ship:nav_route_plotted'
 WAYS = {'walk_right': 'out', 'walk_left': 'in', 'walk_rim': 'down', 'walk_centre': 'up', 'walk_down': 'next_star', 'walk_up': 'previous_star'}
@@ -43,6 +44,8 @@ class SystemWalkMixin:
     _system_held: tuple[Any, float] | None = None  # a menu line that waits for a newer reading of the pointer, and since when
     _system_route: tuple[Any, float] | None = None  # the game's line about a route, and since when it waits
     _system_card: tuple[int, float] | None = None  # the place whose card opened and is not said yet, and since when
+    _system_card_lines: tuple[tuple[str, ...], float] = ((), 0.0)  # the lines of the open card, and since when they are the same
+    _system_card_before: tuple[str, ...] = ()  # those of the card before it
     _system_end: tuple[int, int] = (0, 0)  # the end of the route that was said last
     _system_end_since: float | None = None  # since when a new one waits for its name
     _system_named_at = -1e9  # when the mod last named the place where the route ends
@@ -146,19 +149,23 @@ class SystemWalkMixin:
     def _judge_card(self, before: Any, new: Any, now: float) -> None:
         """Say that a card opened. The pointer keeps the focus then, so the menu reader has nothing new to say."""
         if new.opened != before.opened:
-            self._system_card = (new.opened, now) if new.opened else None
+            self._system_card, self._system_card_before = (new.opened, now) if new.opened else None, self._system_card_lines[0]
+        focus = self.provider.focus_now()
+        lines = tuple(getattr(focus, 'reader_lines', None) or ()) if focus is not None else self._system_card_lines[0]
+        if lines != self._system_card_lines[0]:
+            self._system_card_lines = lines, now
         if self._system_card is None:
             return
-        place, focus = self._system_walk.place(self._system_card[0]), self.provider.focus_now()
+        place = self._system_walk.place(self._system_card[0])
         if focus is not None and focus.control_name != 'map_selection':  # the buttons beside it say more
             self._system_card = None
             return
-        lines = tuple(getattr(focus, 'reader_lines', None) or ())
-        ready = bool(lines) and (place is None or not place.name or lines[0] == place.name)
+        ours = lines[0] == place.name if lines and place is not None and place.name else lines != self._system_card_before
+        ready = bool(lines) and ours and now - self._system_card_lines[1] >= CARD_SETTLED_S
         if not ready and now - self._system_card[1] < CARD_WAIT_S:
             return
         self._system_card = None
-        said = lines if ready else (place.name,) if place is not None and place.name else ()
+        said = lines if lines and ours else (place.name,) if place is not None and place.name else ()
         self._say_walk(', '.join([t('카드 열림', 'Card open'), *said]))
 
     def _judge_end_of_route(self, new: Any, now: float) -> None:

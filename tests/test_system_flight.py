@@ -28,7 +28,7 @@ class Map:
         self.open, self.human, self.menu, self.stuck = True, (False, 0), False, False
         self.at_time: list[tuple[float, object]] = []
         self.let_go: float | None = None
-        self.layers, self.panel = 0, True
+        self.layers, self.panel, self.slow = 0, True, 0.05
 
     def step(self) -> None:
         dt = 0.01
@@ -63,7 +63,7 @@ class Map:
         self.pressed.append(key)
         if key == 'Key_Backspace':
             self.layers -= 1
-            self.menu = self.layers > 0
+            self.at_time.append((self.now + self.slow, lambda left=self.layers: setattr(self, 'menu', left > 0)))
             return True
         self.key, end = key, self.now + seconds
         while self.now < end and not until():
@@ -171,6 +171,12 @@ class SystemFlightTests(unittest.TestCase):
             game.menu, game.layers = True, layers
             self.assertTrue(game.go(10).startswith('Place 10, tap Space'))
             self.assertEqual(game.pressed[:layers + 1], ['Key_Backspace'] * layers + ['Key_D'])
+
+    def test_a_slow_game_gets_no_second_key_that_would_close_the_map(self) -> None:
+        game = Map()
+        game.menu, game.layers, game.slow = True, 1, 0.8
+        self.assertTrue(game.go(10).startswith('Place 10, tap Space'))
+        self.assertEqual(game.pressed.count('Key_Backspace'), 1)
 
     def test_a_panel_that_stays_is_said_with_the_way_out(self) -> None:
         game = Map()

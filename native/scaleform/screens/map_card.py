@@ -8,7 +8,7 @@ The panels on the left are read the same way since 2026-12-30: Factions, Points 
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from native.scaleform._i18n import _pick, _t
 from native.scaleform.cuts import note_limit
@@ -16,7 +16,7 @@ from native.scaleform.dom import _find_ancestor, _find_visible_child
 from native.scaleform.focus_format import _clean_text_token
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
-from native.scaleform.screens._batch import _children, panel_details
+from native.scaleform.screens._batch import _LIVE_ERRORS, _children, panel_details
 from native.scaleform.screens.map_powerplay import powerplay_lines, powerplay_parts
 
 # The skin of a label holds its text, so only the parts for scrolling and focus are left out, and one button.
@@ -131,6 +131,29 @@ def open_left_panel(graph: Any, side: dict, cache: UISessionCache | None) -> dic
     return _find_active_lhs_panel(graph, None, side, cache)[1]
 
 
+CARD_EVERY_S = 0.3  # our own choice: how long the lines of an open card count before they are read again
+
+
+def open_card(cache: UISessionCache | None, page: int | None, read: Callable[[], tuple[str, ...]], now: float) -> tuple[str, ...]:
+    """The lines of the open page, read again soon because its texts come one after the other, and at once for another page."""
+    if page is None:
+        if cache is not None:
+            cache.open_card = None
+        return ()
+    kept = cache.open_card if cache is not None else None
+    if kept is not None and kept[0] == page and now - kept[1] < CARD_EVERY_S:
+        return kept[2]
+    try:
+        lines = tuple(read())
+    except _LIVE_ERRORS:
+        raise
+    except Exception:  # a text that can't be read must not silence what has the focus
+        lines = ()
+    if cache is not None:
+        cache.open_card = page, now, lines
+    return lines
+
+
 def map_card(focus: Focus, reading: Reading) -> None:
     """The open page, for the arrows, while the focus is on the buttons beside it."""
     right = focus.short_cls == 'RHSMenuButton'
@@ -139,16 +162,16 @@ def map_card(focus: Focus, reading: Reading) -> None:
     if side is None:
         return
 
-    def read() -> dict[str, Any]:
-        card = (_find_visible_child(focus.graph, side[0], ('panelsContainer',), max_depth=4) if right
-                else open_left_panel(focus.graph, side[0], focus.cache))
-        if card is None:
-            return {}
-        name, lines = page_name(focus.graph, card), card_lines(focus.graph, card, focus.cache)
-        if lines and name and name not in reading.texts:
-            lines = (_t('열린 페이지: {name}', 'Open page: {name}', name=name), *lines)
-        return {'lines': lines}
+    card = (_find_visible_child(focus.graph, side[0], ('panelsContainer',), max_depth=4) if right
+            else open_left_panel(focus.graph, side[0], focus.cache))
+    page = next((kid for kid in _children(focus.graph, card) if kid.get('own_visible') is not False), card) if right and card is not None else card
 
-    page = panel_details(focus.cache, ('map_card', focus.short_cls, reading.texts), quick=dict, full=read)
+    def read() -> dict[str, Any]:
+        def lines() -> tuple[str, ...]:
+            name, found = page_name(focus.graph, card), card_lines(focus.graph, card, focus.cache)
+            return (_t('열린 페이지: {name}', 'Open page: {name}', name=name), *found) if found and name and name not in reading.texts else found
+        return {'lines': open_card(None, page['address'], lines, 0.0)} if card is not None else {}
+
+    page = panel_details(focus.cache, ('map_card', focus.short_cls, reading.texts, page and page['address']), quick=dict, full=read)
     # On the right a page is always open, and its texts come a moment later. On the left there may be none.
     reading.lines = tuple(page.get('lines') or ()) or ((_pick('아직 정보 없음', 'No details shown yet'),) if right else ())

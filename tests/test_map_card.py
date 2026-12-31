@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from elite_access.i18n import use_language
 from native.scaleform.cuts import more_and_lines
+from native.scaleform.models import UISessionCache
 from native.scaleform.screens.map_card import card_lines, spoken_card, map_card
 from reader_calls import read
 from scaleform_tree import Tree
@@ -73,6 +74,22 @@ class MapCardTests(unittest.TestCase):
         self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('Stored Ships', '0')).lines,
                          ('Open page: System Information', *self.LINES))
         self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('System Information', 'Madngela')).lines, self.LINES)
+
+    def test_another_page_is_read_at_once(self):
+        cache = UISessionCache(0x140000000)
+        clock = [100.0]
+        with mock.patch('time.monotonic', lambda: clock[0]):
+            for page, wanted in ((self.card, self.LINES), (self.tree.part(None, [self.tree.heading('Other')]), ('Other',))):
+                side = self.tree.part('rightHandPanel', [self.tree.part(None, [self.tree.part('panelsContainer', [page])])])
+                for _look in range(3):
+                    clock[0] += 0.5
+                    found = read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('System Information',), cache=cache)
+                self.assertEqual(found.lines, wanted)
+
+    def test_a_page_that_can_not_be_read_keeps_the_button(self):
+        side = self.tree.part('rightHandPanel', [self.tree.part(None, [self.tree.part('panelsContainer', [self.card])])])
+        with mock.patch('native.scaleform.screens.map_card.card_lines', side_effect=ValueError):
+            self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('Description',)).lines, ('No details shown yet',))
 
     def test_the_market_page(self):
         tree = self.tree

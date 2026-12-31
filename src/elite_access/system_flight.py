@@ -30,7 +30,7 @@ STILL = 0.01
 THERE = 0.03  # on the globe. The game picks the nearest place, so nothing better comes after this
 MOST_ZOOMS = 4
 MOST_BACKS = 3  # a page inside a panel needs two
-BACK_S = 0.3
+BACK_S = 1.0  # how long the game has for each. A second key too early would close the map
 
 
 @dataclass(frozen=True)
@@ -101,7 +101,11 @@ class SystemFlight(MapFlight):
             if not self._in_panel() or keys.get('back') is None:
                 break
             self._hold('back', keys, 0.08, lambda _now: False)
-            self._sleep(BACK_S)
+            pressed = self._clock()
+            while self._in_panel() and self._clock() - pressed < BACK_S:
+                self._check()
+                self._sleep(0.03)
+            self._sleep(SETTLE_S)
         if self._menu():
             raise Stopped(t('메뉴에 포커스가 있음. 백스페이스로 지도로 돌아감', 'a menu has the focus. Backspace leads back to the map'))
 
