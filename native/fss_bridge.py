@@ -47,15 +47,17 @@ _FIRST = 0x80         # first object inside a slab
 _PROGRESS = (0x17C, 4)
 _TUNER = (0x18C, 4)
 _NOT_CALIBRATED = -1.0  # the tuner until the discovery scan was done in this system
-# In a signal object: id, state (first byte 1 while it exists, second byte 1 once found), position in metres from the
+# In a signal object: id, state (first byte 1 while it is in view, second byte 1 once found), position in metres from the
 # camera, place on the tuning bar, half width, lower and upper end of its type's band.
 _NO_ID = 0xFFFFFFFF
 _CLUSTER_BAND = (0.32, 0.35)  # asteroid clusters. The game does not count them as bodies.
 _OBJECT_STATE, _OBJECT_POSITION = 0x1C, 0x20
 _OBJECT_ID, _OBJECT_TUNING, _OBJECT_SIZE = 0x10, 0xA8, 0xB8
-# The scanner points to an object that lists every signal of the system, in view or not, found or not: number of
-# signals, then a pointer to an array of pointers to their objects.
-_SYSTEM, _SYSTEM_COUNT, _SYSTEM_LIST, _SYSTEM_SIZE, _SYSTEM_ROOM = (0x138, 8), 0x290, 0x298, 0x2A0, 1024
+# The scanner points to an object with two tables, which hold every signal of the system, in view or not, found or not: one
+# has the bodies and asteroid clusters, the other the rest. Each is a number of signals, a number of places and a pointer to
+# one bit for each place, set while it is in use, followed by the places: a key and a pointer to the signal. A place that is
+# not in use can still hold an old pointer. (The plain list at +0x290 has only what is in view, so it changes with each turn.)
+_SYSTEM, _SYSTEM_TABLES, _SYSTEM_SIZE, _SYSTEM_ROOM = (0x138, 8), (0x168, 0x1A8), 0x1C0, 1024
 # The ship moves on, and zoomed in thousands of times that shows, so the positions are read often.
 _OBJECTS_PER_PACKET, _REFRESH_SECONDS = 16, 0.3
 _MATRIX = 0x1A0       # in the camera object: rows right, up, forward, each 3 floats padded to 16 bytes
@@ -83,7 +85,7 @@ class FssSnapshot:
     unfound: tuple[tuple[int, Vec3], ...] | None = None
     # Place on the tuning bar, 0.0 to 1.0, by id, for the same signals.
     tunings: dict[int, float] = field(default_factory=dict)
-    bodies: int = 0  # stars, planets and moons seen in the list since the scanner was opened, found or not
+    bodies: int = 0  # stars, planets and moons in the list, found or not
     unreadable: tuple[str, ...] = ()  # signals still to be found that cannot be used, and why
     calibrated: bool = True  # False until the discovery scan. Then only the view is known, and no signal is read.
     hidden: frozenset[int] = frozenset()  # ids of signals that the star or planet beside the ship covers
@@ -125,13 +127,13 @@ class FssSignal:
 
 
 def parse_signal(raw: bytes, body_vtable: int, other_vtable: int) -> FssSignal | str | None:
-    """One object of the list. None for an unused one, and for one that cannot be used the reason why.
+    """One object of the list. None for one without a number, and for one that cannot be used the reason why.
 
     What an object is, is decided by its type and not by how likely its values look: a limit for the width once hid
     every gas giant. Only what the guide cannot work with is refused, and the caller reports it.
     """
     vtable, ident = struct.unpack_from('<Q', raw)[0], struct.unpack_from('<I', raw, _OBJECT_ID)[0]
-    if ident == _NO_ID or raw[_OBJECT_STATE] == 0:
+    if ident == _NO_ID:
         return None
     if vtable not in (body_vtable, other_vtable):
         return f'{ident}: unknown type'
@@ -164,7 +166,7 @@ class FssSignals:
         self._last = self._tried = 0.0
         self.unfound: tuple[tuple[int, Vec3], ...] | None = None
         self.tunings: dict[int, float] = {}
-        self.bodies: set[int] = set()  # one can drop out of the list for a while, so they are collected
+        self.bodies = 0
         self.unreadable: tuple[str, ...] = ()
         self._cover: tuple[int, float, str] | None = None  # id, radius and kind of the body beside the ship
         self.hidden: frozenset[int] = frozenset()
@@ -176,7 +178,7 @@ class FssSignals:
     def update(self, session: Any, system: int, system_slot: int, recipe: FssRecipe, near: Any = None) -> None:
         now = time.monotonic()
         if now - self._last > _REOPENED_SECONDS:  # ids can stand for other signals now
-            self._tried, self.unfound, self.tunings, self.bodies, self.unreadable = 0.0, None, {}, set(), ()
+            self._tried, self.unfound, self.tunings, self.bodies, self.unreadable = 0.0, None, {}, 0, ()
             self._cover, self.hidden = None, frozenset()
         self._last = now
         if now - self._tried < _REFRESH_SECONDS:
@@ -188,7 +190,7 @@ class FssSignals:
         rows = [parse_signal(raw, base + recipe.body_vtable_rva, base + recipe.other_vtable_rva) for raw in objects]
         signals = {row.ident: row for row in rows if isinstance(row, FssSignal)}
         self.unreadable = tuple(row for row in rows if isinstance(row, str))
-        self.bodies |= {ident for ident, row in signals.items() if row.is_body}
+        self.bodies = sum(row.is_body for row in signals.values())
         self.unfound = tuple((ident, row.direction) for ident, row in signals.items() if not row.found)
         self.tunings = {ident: signals[ident].tuning for ident, _direction in self.unfound}
         self._cover = self._cover or self._body_beside(signals.values(), near, now)
@@ -211,13 +213,26 @@ class FssSignals:
             return {}
         try:
             session.begin(4, 200, fast=True)
-            head = session.read(system, _SYSTEM_SIZE, slot, system, _SYSTEM_SIZE)
-            count, array = struct.unpack_from('<Q', head, _SYSTEM_COUNT)[0], struct.unpack_from('<Q', head, _SYSTEM_LIST)[0]
-            if struct.unpack_from('<Q', head)[0] != vtable or not 0 < count <= _SYSTEM_ROOM or not _heap(array):
+            head, slots = session.read(system, _SYSTEM_SIZE, slot, system, _SYSTEM_SIZE), {}
+            if struct.unpack_from('<Q', head)[0] != vtable:
                 return {}
-            pointers = struct.unpack(f'<{count}Q', session.read(array, count * 8, system + _SYSTEM_LIST, array, count * 8))
+            for at in _SYSTEM_TABLES:
+                count, room, table = struct.unpack_from('<3Q', head, at)
+                if not count:
+                    continue
+                if not count <= room <= _SYSTEM_ROOM or room & room - 1 or not _heap(table):
+                    return {}
+                places = (room + 63) // 64 * 8  # after the bits, which come in groups of 64
+                size = places + room * 16
+                raw = session.read(table, size, system + at + 16, table, size)
+                used = int.from_bytes(raw[:places], 'little') & (1 << room) - 1
+                found = {struct.unpack_from('<Q', raw, place)[0]: table + place
+                         for place in (places + i * 16 + 8 for i in range(room) if used >> i & 1)}
+                if len(found) != count or not all(map(_heap, found)):
+                    return {}  # half a list would look like signals that were found
+                slots |= found
             _finish_packet(session, discard_only=True)
-            return {pointer: array + i * 8 for i, pointer in enumerate(pointers) if _heap(pointer)}
+            return slots
         except PacketAnchorChanged:
             return {}
         finally:
@@ -282,7 +297,7 @@ def read_fss_state(session: Any, signals: FssSignals | None = None, near: Any = 
             return FssSnapshot(tuner, *rows, zoom, calibrated=tuner != _NOT_CALIBRATED)
         signals.update(session, struct.unpack('<Q', fields[_SYSTEM])[0], ctrl + _SYSTEM[0], recipe, near)
         return FssSnapshot(tuner, *rows, zoom, signals.unfound, signals.tunings,
-                           len(signals.bodies), signals.unreadable, hidden=signals.hidden, hidden_by=signals.hidden_by)
+                           signals.bodies, signals.unreadable, hidden=signals.hidden, hidden_by=signals.hidden_by)
     except PacketAnchorChanged:
         return None  # something moved while it was read; the next poll tries again
     finally:

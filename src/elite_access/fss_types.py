@@ -51,14 +51,7 @@ def describe_types(tunings: Iterable[float]) -> str:
 def same_type(tuner: float, tuning: float) -> bool:
     """Whether the tuner is on the type of the signal with this place on the bar."""
     row = _find(tuner)
-    # The gas giants are several types. Which ones is not known here, so only close ones count.
-    return row is not None and row is _find(tuning) and (row is not _TYPES[-1] or abs(tuner - tuning) <= 0.03)
-
-
-def none_of_type(tuner: float, tunings: Iterable[float]) -> bool:
-    """Whether nothing is left of the type the tuner is on. False when the type is not certain."""
-    row = _find(tuner)
-    return row is not None and all(_find(tuning) is not row for tuning in tunings)
+    return row is not None and row is _find(tuning)
 
 
 def describe_left(tunings: Iterable[float]) -> str:

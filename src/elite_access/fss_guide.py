@@ -12,7 +12,7 @@ import time
 from typing import Any, Callable
 
 from .fine_aim import SignalDirection, View, direction_for_beacon
-from .fss_types import FIRST_BODY_TUNING, describe_left, describe_types, none_of_type, same_type
+from .fss_types import FIRST_BODY_TUNING, describe_left, describe_types, same_type
 from .i18n import pick, plural_en, t
 
 # How close to the middle a zoom needs the signal. Measured: it worked at 0.3 and 0.4 and failed from 0.9 on.
@@ -148,7 +148,7 @@ class FssGuide:
         if tuned_type is not None and tuned_type != self._type:
             self._type = tuned_type
             if tuned_type:
-                said.append(('fss:tuned', self._tuned_words(tuned_type, view, snapshot)))
+                said.append(('fss:tuned', self._tuned_words(tuned_type, snapshot)))
         if found is not None:
             # Spoken once two readings agree, so a panel that is still filling in is not read out half done.
             if found == self._found and found != self._found_spoken:
@@ -163,16 +163,15 @@ class FssGuide:
             said.append(('fss:aim', text))
         return said
 
-    def _tuned_words(self, tuned_type: str, view: View, snapshot: Any) -> str:
+    def _tuned_words(self, tuned_type: str, snapshot: Any) -> str:
         """The type with how many are left. Without a number when that is not certain."""
-        # Zoomed in, the game's list was about twice as long and shrank again with the zoom, so it is not counted then.
-        if snapshot.unfound is None or not view.wide:
+        if snapshot.unfound is None or not describe_types([self._tuner]):
             return tuned_type
         left = sum(same_type(self._tuner, tuning) for tuning in self._tunings.values())
         if left:
             return t('{type}, {n}개 남음', '{type}, {n} left', type=tuned_type, n=left)
         body_missing = self._incomplete[0] and self._tuner >= FIRST_BODY_TUNING
-        if snapshot.unreadable or body_missing or not none_of_type(self._tuner, self._tunings.values()):
+        if snapshot.unreadable or body_missing:
             return tuned_type
         return t('{type}, 남은 신호 없음', '{type}, none left', type=tuned_type)
 
