@@ -48,18 +48,31 @@ def _is_locked(nav_target: Any) -> bool:
     return type(locked_id) is int and locked_id >= 0
 
 
-def is_cleared(nav_target: Any) -> bool:
-    """True when game memory lists this system's targets and none of them is locked."""
+def _next_hop(system: Any, nav_route: Any, current_system: str | None) -> dict | None:
+    """The entry of the plotted route for this system address, unless the ship is already there."""
+    hop = next((e for e in _route_entries(nav_route) if system is not None and e.get('SystemAddress') == system), None)
+    name = _text(hop.get('StarSystem')) if hop is not None else ''
+    return hop if name and current_system and name.casefold() != current_system.casefold() else None
+
+
+def is_cleared(nav_target: Any, status_destination: Any, nav_route: Any, current_system: str | None) -> bool:
+    """True when game memory lists this system's targets, none of them is locked, and no plotted route leads on.
+
+    Clearing a nearby target also takes the lock off the next system. The route stays, and the game locks the system again
+    in supercruise (recorded on 2026-12-31).
+    """
     count = getattr(nav_target, 'system_target_count', 0)
-    return (type(count) is int and count > 0 and not _is_locked(nav_target)
-            and not _text(getattr(nav_target, 'target_name', '')))
+    if type(count) is not int or count <= 0 or _is_locked(nav_target) or _text(getattr(nav_target, 'target_name', '')):
+        return False
+    system = status_destination.get('System') if isinstance(status_destination, dict) else None
+    return _next_hop(system, nav_route, current_system) is None
 
 
 def resolve_destination(
     nav_target: Any, status_destination: Any, nav_route: Any, current_system: str | None,
 ) -> Destination | None:
     """Name the locked destination, using the official files when game memory gives only its address."""
-    if is_cleared(nav_target):
+    if is_cleared(nav_target, status_destination, nav_route, current_system):
         return None  # Status.json can still hold the destination that was just cleared.
     status = status_destination if isinstance(status_destination, dict) else {}
     name, system = '', None
@@ -78,7 +91,7 @@ def resolve_destination(
     entries = _route_entries(nav_route)
     hop = next((e for e in entries if system is not None and e.get('SystemAddress') == system), None)
     hop_name = _text(hop.get('StarSystem')) if hop is not None else ''
-    if hop_name and current_system and hop_name.casefold() != current_system.casefold():
+    if _next_hop(system, nav_route, current_system) is not None:
         here = next((e for e in entries if _text(e.get('StarSystem')).casefold() == current_system.casefold()), None)
         return Destination(name or hop_name, True, _light_years(here, hop))
     name = name or hop_name
@@ -122,15 +135,19 @@ def is_the_planet(body_name: Any, destination_name: Any) -> bool:
     return bool(here) and here.casefold() == there.casefold()
 
 
+def route_and_system(worker: Any) -> tuple[dict | None, str | None]:
+    """The plotted route and the name of the system the ship is in."""
+    snapshot = getattr(getattr(worker, 'engine', None), 'companion_snapshot', None)
+    system = worker._read_valid_state('location.system')
+    return snapshot('NavRoute') if callable(snapshot) else None, system if isinstance(system, str) else None
+
+
 def current_destination(worker: Any) -> tuple[Destination | None, bool]:
     """Return the worker's destination, and whether None really means that there is none."""
     ship = worker._latest_ship_state_snapshot()
     nav_target = getattr(ship, 'nav_target', None) if ship is not None else None
     readable, status, _body = read_status_place(worker)
-    snapshot = getattr(getattr(worker, 'engine', None), 'companion_snapshot', None)
-    route = snapshot('NavRoute') if callable(snapshot) else None
-    system = worker._read_valid_state('location.system')
-    destination = resolve_destination(nav_target, status, route, system if isinstance(system, str) else None)
+    destination = resolve_destination(nav_target, status, *route_and_system(worker))
     # A locked destination that cannot be named is unknown, not absent.
     return destination, (nav_target is not None or readable) and (destination is not None or not _is_locked(nav_target))
 

@@ -14,7 +14,7 @@ from ..accessibility import AccessibilityEngine
 from ..assistive_controls import AssistiveController
 from ..dashboard import ShipDashboard
 from ..dashboard_input import DashboardKeyGate
-from ..destination import is_cleared, read_status_place
+from ..destination import is_cleared, read_status_place, route_and_system
 from ..desktop import Desktop, DesktopCancelled, is_live_horizons_product
 from ..eddn_contributor import EddnContributor
 from ..environment import discover_install, journal_directory, read_bindings
@@ -558,7 +558,7 @@ class SessionBootstrapMixin:
                     dest['Body'] = raw_bid
             extra['Destination'] = dest
         _readable, file_destination, file_body = read_status_place(self)
-        if not dest_name and file_destination is not None and not is_cleared(nav_t):
+        if not dest_name and file_destination is not None and not is_cleared(nav_t, file_destination, *route_and_system(self)):
             extra['Destination'] = file_destination
 
         body_name = ''
