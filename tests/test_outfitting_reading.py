@@ -378,6 +378,15 @@ class PanelTests(unittest.TestCase):
                     later = screen.hit(tile, browser, cache=cache, index=0)
                 self.assertEqual(later.texts, first.texts)  # the same line, so it is not spoken again
 
+    def test_a_module_stored_elsewhere_is_not_refused(self):
+        """The game counts no slots for it until it is here, and shows no refusal either."""
+        for status, last in ((0, 'Incompatible slot'), (1, 'Fits (slot 1)')):
+            screen, browser, tile = self._shop()
+            screen.objects[tile['address']]['values'].update(
+                _availableItemSlots=0, _isEquipped=False, _isStored=True, _storageStatus=status)
+            with self.subTest(status=status), use_language('en'):
+                self.assertEqual(screen.hit(tile, browser, index=0).texts[-1], last)
+
     def test_what_the_panel_adds_later_is_spoken_alone_and_cuts_nothing(self):
         def tile(*more, index=0):
             return UIFocusSnapshot('station_service', 'Outfitting3App', 'Outfitting', None, None, None, None,
