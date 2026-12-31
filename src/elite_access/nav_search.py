@@ -10,11 +10,9 @@ import re
 from typing import Any, Iterable
 import unicodedata
 
-from native.ship_state.constants import format_nav_distance
-
 from .i18n import t
+from .object_list import distance_text
 
-LIGHT_YEAR_M = 9.4607304725808e15
 NEWEST_JOURNALS = 3  # our own choice. A system tells its signals on every arrival, so the words are in the newest files.
 # What the game draws for a body that nobody scanned. Seen on build b1e9c86c on 2026-12-30.
 SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored'}
@@ -81,15 +79,6 @@ def rank(typed: str, name: str, kind: str) -> int | None:
     return 3 if all(word in name or word in kind for word in words) else None
 
 
-def distance_text(metres: float | None) -> str:
-    if metres is None:
-        return ''
-    if metres >= 0.1 * LIGHT_YEAR_M:
-        far = metres / LIGHT_YEAR_M
-        return f'{far:.2f} Ly' if far < 10 else f'{far:.1f} Ly'
-    return format_nav_distance(metres)
-
-
 class NavSearch:
     """What was typed and which of the matches is chosen. The chosen place stays chosen while the rows move."""
 
@@ -143,6 +132,6 @@ class NavSearch:
         name = self.words.name(row.name)
         kind = row.kind if row.kind and row.kind.casefold() not in name.casefold() else ''
         return ', '.join(filter(None, (
-            name, kind, distance_text(row.metres), t('임무 목표', 'mission objective') if row.mission else '',
+            name, kind, distance_text(row.metres) if row.metres is not None else '', t('임무 목표', 'mission objective') if row.mission else '',
             t('현재 목적지', 'locked') if row.locked else '',
             t('{n}개 중 {i}', '{i} of {n}', i=self.matches.index(row) + 1, n=len(self.matches)))))

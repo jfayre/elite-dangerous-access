@@ -13,6 +13,7 @@ from .star_avoidance import format_radar_distance
 # These numbers are our own choices.
 RANGES_M: tuple[float | None, ...] = (1_000.0, 3_000.0, 10_000.0, None)  # None is everything
 LIGHT_SECOND_M = 299_792_458.0
+LIGHT_YEAR_M = 9.4607304725808e15
 FAR_RANGES_M: tuple[float | None, ...] = (10 * LIGHT_SECOND_M, 100 * LIGHT_SECOND_M, 1_000 * LIGHT_SECOND_M, None)  # in supercruise
 SORT_AGAIN_S = 5.0  # without a key for this long, the nearest comes first again, as the owner chose
 SIDE = 0.26  # an object counts as right, above or behind from about 15 degrees on
@@ -26,7 +27,10 @@ def range_name(most: float) -> str:
 
 
 def distance_text(distance_m: float) -> str:
-    """A distance in the units that the game uses for it: megameters below a tenth of a light second, and light seconds above."""
+    """A distance in the units that the game uses for it: megameters below a tenth of a light second, light seconds above, and light years to other stars."""
+    if distance_m >= 0.1 * LIGHT_YEAR_M:
+        years = distance_m / LIGHT_YEAR_M
+        return t('{n}광년', '{n} light years', n=f'{years:.{2 if years < 10 else 1}f}')
     if distance_m < 1_000_000:
         return format_radar_distance(distance_m)
     seconds = distance_m / LIGHT_SECOND_M

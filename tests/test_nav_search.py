@@ -11,8 +11,9 @@ import unittest
 from unittest import mock
 
 from elite_access.dashboard_input import DashboardKeyGate
-from elite_access.nav_search import LIGHT_YEAR_M, NavSearch, SignalWords, distance_text
+from elite_access.nav_search import NavSearch, SignalWords
 from elite_access.nav_walk import NavWalk, panel_keys, shorter_way
+from elite_access.object_list import LIGHT_YEAR_M
 from elite_access.runtime.nav_search_keys import NavSearchMixin
 from native.scaleform.screens.navigation import NavList, NavRow
 
@@ -60,13 +61,12 @@ class Matching(unittest.TestCase):
 
     def test_what_is_said(self):
         s = search('step')
-        self.assertEqual(s.say(), "Stephan Depot, O'Neill station, 792 m, 1 of 2")
-        self.assertEqual(s.step(1), 'Stephens Terminal, outpost, 600 Ls, locked, 2 of 2')
-        self.assertEqual(s.step(1), 'Stephens Terminal, outpost, 600 Ls, locked, 2 of 2')
-        self.assertEqual(search('pla').say(), 'Pladset, star system, 3.49 Ly, mission objective, 1 of 1')
+        self.assertEqual(s.say(), "Stephan Depot, O'Neill station, 790 m, 1 of 2")
+        self.assertEqual(s.step(1), 'Stephens Terminal, outpost, 600 light seconds, locked, 2 of 2')
+        self.assertEqual(s.step(1), 'Stephens Terminal, outpost, 600 light seconds, locked, 2 of 2')
+        self.assertEqual(search('pla').say(), 'Pladset, star system, 3.49 light years, mission objective, 1 of 1')
         self.assertEqual(search('zzz').say(), 'Nothing found for zzz')
         self.assertEqual(search('').say(), 'Search')
-        self.assertEqual(distance_text(None), '')
 
     def test_says_when_a_name_is_not_known(self):
         s = search('zzz', (*ROWS, NavRow(10, '$NEW_THING;'), NavRow(None, '')))

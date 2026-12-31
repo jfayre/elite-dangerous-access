@@ -134,7 +134,7 @@ The Navigation tab of the External Panel can have more than 100 rows. A search t
 
 1. Open the panel with `1` and go to any row of the Navigation tab.
 2. Press `Ctrl + F`. You hear "Search". The game gets none of the letters you type from here on.
-3. Type a part of the name. After a short pause you hear the first match with its kind, its distance and how many matches there are, such as "Stephens Terminal, outpost, 601 Ls, 1 of 3". `Backspace` takes back a letter.
+3. Type a part of the name. After a short pause you hear the first match with its kind, its distance and how many matches there are, such as "Stephens Terminal, outpost, 601 light seconds, 1 of 3". `Backspace` takes back a letter.
 4. `Down Arrow` and `Up Arrow` go through the matches only.
 5. `Enter` moves the focus of the game to that row and opens its Details window. You hear the name and then "Lock destination". The mod presses neither this button nor **Supercruise Assist** next to it. You choose with `Space`, or go back with `Backspace`.
 
