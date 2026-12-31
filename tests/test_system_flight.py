@@ -13,7 +13,7 @@ from elite_access.system_flight import Goal, LATE_S, SystemFlight
 PLACES = {1: (0, .93, .35), 2: (1.34, .93, .15), 3: (1.91, .93, .12), 4: (2.26, .93, .15), 5: (2.26, .59, .12), 6: (2.61, .93, .12), 7: (2.96, .93, .15),
           8: (2.96, .58, .12), 9: (2.96, .23, .12), 10: (3.54, .93, .12), 11: (0, -1.11, .3), 12: (1.13, 0, .15), 13: (1.13, -.37, .12)}
 KEYS = {'left': ('Key_A', ()), 'right': ('Key_D', ()), 'forward': ('Key_W', ()), 'backward': ('Key_S', ()), 'up': ('Key_R', ()), 'down': ('Key_F', ()),
-        'in': ('Key_Z', ()), 'out': ('Key_X', ())}
+        'in': ('Key_Z', ()), 'out': ('Key_X', ()), 'back': ('Key_Backspace', ())}
 MOVES = {'Key_D': (1, 0), 'Key_A': (-1, 0), 'Key_W': (0, 1), 'Key_S': (0, -1)}
 
 
@@ -28,6 +28,7 @@ class Map:
         self.open, self.human, self.menu, self.stuck = True, (False, 0), False, False
         self.at_time: list[tuple[float, object]] = []
         self.let_go: float | None = None
+        self.layers, self.panel = 0, True
 
     def step(self) -> None:
         dt = 0.01
@@ -60,6 +61,10 @@ class Map:
 
     def press(self, key, modifiers, seconds, until) -> bool:
         self.pressed.append(key)
+        if key == 'Key_Backspace':
+            self.layers -= 1
+            self.menu = self.layers > 0
+            return True
         self.key, end = key, self.now + seconds
         while self.now < end and not until():
             self.step()
@@ -67,7 +72,7 @@ class Map:
         return True
 
     def flight(self) -> SystemFlight:
-        return SystemFlight(look=self.look, may_press=lambda: self.open, menu=lambda: self.menu, on_map=lambda: self.open, press=self.press,
+        return SystemFlight(look=self.look, may_press=lambda: self.open, menu=lambda: self.menu, in_panel=lambda: self.menu and self.panel, on_map=lambda: self.open, press=self.press,
                             human=lambda: self.human, clock=lambda: self.now, sleep=self.sleep)
 
     def go(self, key: int) -> str:
@@ -160,10 +165,23 @@ class SystemFlightTests(unittest.TestCase):
         self.assertEqual(game.go(10), 'Did not reach Place 10, cancelled')
         self.assertLess(game.let_go, 0.63)
 
-    def test_in_a_menu_nothing_is_pressed(self) -> None:
+    def test_it_leaves_the_buttons_of_a_panel_first(self) -> None:
+        for layers in (1, 2):
+            game = Map()
+            game.menu, game.layers = True, layers
+            self.assertTrue(game.go(10).startswith('Place 10, tap Space'))
+            self.assertEqual(game.pressed[:layers + 1], ['Key_Backspace'] * layers + ['Key_D'])
+
+    def test_a_panel_that_stays_is_said_with_the_way_out(self) -> None:
         game = Map()
-        game.menu = True
-        self.assertEqual(game.go(10), 'Not going to Place 10, a menu has the focus')
+        game.menu, game.layers = True, 9
+        self.assertEqual(game.go(10), 'Did not reach Place 10, a menu has the focus. Backspace leads back to the map')
+        self.assertEqual(game.pressed, ['Key_Backspace'] * 3)
+
+    def test_in_another_menu_nothing_is_pressed(self) -> None:
+        game = Map()
+        game.menu, game.panel = True, False
+        self.assertEqual(game.go(10), 'Not going to Place 10, a menu has the focus. Backspace leads back to the map')
         self.assertEqual(game.pressed, [])
 
     def test_a_pointer_that_does_not_move_ends_it(self) -> None:

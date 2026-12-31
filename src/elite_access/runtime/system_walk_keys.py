@@ -21,6 +21,9 @@ EMPTY_S = 0.4  # how long the pointer is over nothing before that is said
 QUIET_AFTER_S = 1.0  # after a trip, so that its end is not said twice. The player's next key ends it
 ROUTE_WAIT_S = 1.5  # how long the game's line about a route waits for the name of the place
 NAME_WAIT_S = 1.3  # how long a new end of the route waits for its name, which comes with the places once a second
+CARD_WAIT_S = 1.5  # how long a card that opened waits for its texts
+CARD_LINES = 3  # how many of them are said. The arrows read the rest
+SIDE_PANELS = ('leftHandPanel', 'rightHandPanel')
 ROUTE_KEY = 'ship:nav_route_plotted'
 WAYS = {'walk_right': 'out', 'walk_left': 'in', 'walk_rim': 'down', 'walk_centre': 'up', 'walk_down': 'next_star', 'walk_up': 'previous_star'}
 
@@ -40,6 +43,7 @@ class SystemWalkMixin:
     _system_quiet: tuple[float, int] = (0.0, 0)  # until when, and the player's last key before it began
     _system_held: tuple[Any, float] | None = None  # a menu line that waits for a newer reading of the pointer, and since when
     _system_route: tuple[Any, float] | None = None  # the game's line about a route, and since when it waits
+    _system_card: tuple[int, float] | None = None  # the place whose card opened and is not said yet, and since when
     _system_end: tuple[int, int] = (0, 0)  # the end of the route that was said last
     _system_end_since: float | None = None  # since when a new one waits for its name
     _system_named_at = -1e9  # when the mod last named the place where the route ends
@@ -121,6 +125,7 @@ class SystemWalkMixin:
             self.record('system', 'system_map', {'text': walk.opened(), 'cut': new.cut})
             return
         self._judge_end_of_route(new, now)
+        self._judge_card(before, new, now)
         flight = self._system_flight
         if flight is not None and flight.running:
             self._system_empty_said = True
@@ -138,6 +143,25 @@ class SystemWalkMixin:
         message, self._system_held = self._system_held[0], None
         if new.under or focus is not None and focus.control_name != 'map_selection':
             self.deliver([message])
+
+    def _judge_card(self, before: Any, new: Any, now: float) -> None:
+        """Say that a card opened. The pointer keeps the focus then, so the menu reader has nothing new to say."""
+        if new.opened != before.opened:
+            self._system_card = (new.opened, now) if new.opened else None
+        if self._system_card is None:
+            return
+        place, focus = self._system_walk.place(self._system_card[0]), self.provider.focus_now()
+        if focus is not None and focus.control_name != 'map_selection':  # the buttons beside it say more
+            self._system_card = None
+            return
+        lines = tuple(getattr(focus, 'reader_lines', None) or ())
+        ready = bool(lines) and (place is None or not place.name or lines[0] == place.name)
+        if not ready and now - self._system_card[1] < CARD_WAIT_S:
+            return
+        self._system_card = None
+        more = len(lines) - CARD_LINES if ready else 0
+        said = [*(lines[:CARD_LINES] if ready else [place.name] if place is not None and place.name else []), *([t('외 {n}개', 'and {n} more', n=more)] if more > 0 else [])]
+        self._say_walk(', '.join([t('카드 열림', 'Card open'), *said]))
 
     def _judge_end_of_route(self, new: Any, now: float) -> None:
         end = new.destination, new.destination_record
@@ -187,6 +211,10 @@ class SystemWalkMixin:
         elif not self._system_empty_said and now - self._system_empty_since >= EMPTY_S and self._pointer_has_focus():
             self._system_empty_said = True
             self._say_walk(t('아무것도 없음', 'Nothing here'))
+
+    def _side_panel_has_focus(self) -> bool:
+        focus = self.provider.focus_now()
+        return focus is not None and focus.control_name != 'map_selection' and focus.section_name in SIDE_PANELS and not focus.popup_label
 
     def _pointer_has_focus(self) -> bool:
         focus = self.provider.focus_now()
@@ -257,7 +285,7 @@ class SystemWalkMixin:
             goal = Goal(stop.around.key, there, stop.around.x, stop.around.y)
         if self._system_flight is None:
             self._system_flight = SystemFlight(
-                look=self._system_answer, may_press=self._may_move_pointer, menu=lambda: not self._pointer_soon(), press=self._send_align_key,
+                look=self._system_answer, may_press=self._may_move_pointer, menu=lambda: not self._pointer_soon(), in_panel=self._side_panel_has_focus, press=self._send_align_key,
                 on_map=lambda: self._system_answer() is not None, human=self._human_input_probe, note=lambda d: self.record('system', 'system_flight', d))
         self._say_walk(t('{name}(으)로 이동 중', 'Going to {name}', name=goal.name))
         self._system_flight.start(goal, map_keys(self.bindings))

@@ -182,6 +182,9 @@ class SystemWalk:
         """Go to a place, or to the group that this carrier is in."""
         return self._find(lambda p: p.key == key or any(c.key == key for c in p.inside))
 
+    def place(self, key: int) -> Any:
+        return next((s.place for s in (Stop(self._map.top), *_below(self._map.top)) if s.place.key == key), None)
+
     def unknown(self) -> list[str]:
         """The types of the places that the mod doesn't know, for the log."""
         return sorted({s.place.type for s in (Stop(self._map.top), *_below(self._map.top)) if s.place.type})

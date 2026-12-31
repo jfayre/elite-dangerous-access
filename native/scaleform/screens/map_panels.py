@@ -254,6 +254,16 @@ def _humanize_map_icon_token(raw: str | None) -> str | None:
     return _clean_text_token(s)
 
 
+def button_name(graph: DiscoveryPacket, btn_obj: dict | None, cache: UISessionCache | None) -> str | None:
+    """The game's own name of a map button. The button carries the key to it, also while its panel covers the tooltip."""
+    raw = _read_dynamic_object_strings(graph, btn_obj, '_data', ('label',), cache, raw_text=True).get('label') or ''
+    if '$' not in raw or cache is None:
+        return None
+    if raw not in cache.words:
+        cache.words_wanted.add(raw)
+    return cache.words.get(raw) or None
+
+
 def _peek_map_button_details(
     graph: DiscoveryPacket,
     ancestors: tuple[tuple[dict, str | None], ...],

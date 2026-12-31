@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -60,12 +61,68 @@ class MapCardTests(unittest.TestCase):
 
     def test_the_buttons_beside_the_card_read_it_too(self):
         side = self.tree.part('rightHandPanel', [self.tree.part(None, [self.tree.part('panelsContainer', [self.card])])])
-        self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('Add to bookmarks',)).lines, self.LINES)
+        self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('Add to bookmarks',)).lines, ('Open page: System Information', *self.LINES))
         self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', (), ('Bookmarks',)).lines, ())
 
     def test_two_values_below_each_other(self):
         self.assertEqual(card_lines(self.tree, self.tree.part(None, [self.tree.fact('Economies: ', 'Agriculture\rIndustrial\r')])),
                          ('Economies: Agriculture, Industrial',))
+
+    def test_a_button_of_another_page_says_which_page_is_read(self):
+        side = self.tree.part('rightHandPanel', [self.tree.part(None, [self.tree.part('panelsContainer', [self.card])])])
+        self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('Stored Ships', '0')).lines,
+                         ('Open page: System Information', *self.LINES))
+        self.assertEqual(read(map_card, self.tree, {}, 'RHSMenuButton', ((side, None),), ('System Information', 'Madngela')).lines, self.LINES)
+
+    def test_the_market_page(self):
+        tree = self.tree
+        page = tree.part(None, [
+            tree.heading('Trade data'), tree.part(None, [tree.text('textField', 'Economies:'), tree.part('economies', [tree.text('textField', 'Extraction\nRefinery')])]),
+            tree.heading('Select a commodity'), tree.part('nestedComboBoxLvl0', [tree.text('currentSelectionTF', 'Chemicals')]),
+            tree.part('nestedComboBoxLvl1', [tree.text('currentSelectionTF', 'Agronomic Treatment')]),
+            tree.part('importExportLabel', [tree.text('textField', 'Import')]), tree.part('priceLabel', [tree.text('textField', '3,540 Cr')]),
+            tree.fact('Imports: ', 'Uraninite\nLepidolite')])
+        self.assertEqual(card_lines(tree, page), ('Trade data', 'Economies: Extraction, Refinery', 'Select a commodity',
+                                                  'Agronomic Treatment, Chemicals, Import, 3,540 Cr', 'Imports: Uraninite, Lepidolite'))
+
+    def left(self, *parts, name='SMFactionDisplayComponent'):
+        tree = self.tree
+        header = tree.part('lhsHeader', [tree.part('headingLabel', [tree.text('textField', 'System Information')]),
+                                         tree.part('mainHeadingLabel', [tree.text('textField', 'Factions')])])
+        return tree.part(None, [header, *parts], f'x::{name}')
+
+    def test_the_factions_are_one_line_each(self):
+        tree = self.tree
+
+        def row(share, who, what):
+            return tree.part(None, [tree.text('influenceLabel', share), tree.text('factionNameLabel', who),
+                                    tree.part('allegianceLabelContainer', [tree.text('labelField', what)])])
+        panel = self.left(tree.part('descriptionLabel', [tree.text('textField', 'All the factions.')]),
+                          row('23.7%', 'Progressive Party', 'Federation | Democracy'), row('20.9%', 'Hollatja Shared', 'Independent | Cooperative'))
+        self.assertEqual(card_lines(tree, panel), ('Factions', 'All the factions.', 'Progressive Party, 23.7%, Federation, Democracy',
+                                                   'Hollatja Shared, 20.9%, Independent, Cooperative'))
+
+    def test_points_of_interest_are_one_line_each(self):
+        tree = self.tree
+
+        def row(who, far, name, kind):
+            return tree.part(None, [tree.text('interestFaction', who), tree.text('interestDistance', far), tree.text('interestName', name), tree.text('interestType', kind)])
+        panel = self.left(row('Local Branch', '19.63Ls', 'Farkas Dock', 'Coriolis Starport'), row('Local Branch', '20Ls', 'Other Dock', 'Outpost'))
+        self.assertEqual(card_lines(tree, panel)[1:], ('Farkas Dock, Coriolis Starport, 19.63Ls, Local Branch', 'Other Dock, Outpost, 20Ls, Local Branch'))
+
+    def test_a_label_without_a_value_is_left_out(self):
+        tree = self.tree
+        self.assertEqual(card_lines(tree, tree.part(None, [tree.text('textField', 'Distance:'), tree.text('textField', 'Last Updated:'), tree.text('textField', '61 minutes ago')])),
+                         ('Last Updated: 61 minutes ago',))
+
+    def test_the_buttons_of_the_left_panel_read_the_open_panel(self):
+        panel = self.left(self.tree.part('descriptionLabel', [self.tree.text('textField', 'All the factions.')]))
+        side = self.tree.part('leftHandPanel', [panel])
+        with mock.patch('native.scaleform.screens.map_card.open_left_panel', lambda graph, node, cache: panel if node is side else None):
+            for texts, first in ((('Factions',), ()), (('System Information', 'Factions'), ()), (('Powerplay Information',), ('Open page: Factions',))):
+                self.assertEqual(read(map_card, self.tree, {}, 'LHSMenuButton', ((side, None),), texts).lines, (*first, 'Factions', 'All the factions.'))
+        with mock.patch('native.scaleform.screens.map_card.open_left_panel', lambda *_: None):
+            self.assertEqual(read(map_card, self.tree, {}, 'LHSMenuButton', ((side, None),), ('Factions',)).lines, ())
 
     def powerplay(self, place):
         tree = self.tree

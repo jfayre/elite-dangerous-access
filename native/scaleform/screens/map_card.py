@@ -3,12 +3,14 @@
 Build b1e9c86c, recorded on 2026-12-26. ``rightHandPanel.panelsContainer`` holds the open card. Its header has the
 kind of card (``containerLabel``) and the name (``systemLabel``), and the facts sit up to 20 levels below it, as
 labels that end with a colon and the values after them.
+
+The panels on the left are read the same way since 2026-12-30: Factions, Points of Interest, Powerplay Information and the others.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from native.scaleform._i18n import _pick
+from native.scaleform._i18n import _pick, _t
 from native.scaleform.cuts import note_limit, spoken_part
 from native.scaleform.dom import _find_ancestor, _find_visible_child
 from native.scaleform.focus_format import _clean_text_token
@@ -21,6 +23,14 @@ from native.scaleform.screens.map_powerplay import powerplay_lines, powerplay_pa
 _SKIPPED = frozenset({'discoveryButton', 'vScrollbar', 'hScrollbar', 'focusIndicator', 'background'})
 _MAX_PARTS = 700  # a card of a system has about 180
 _SPOKEN_FACTS = 8
+_SEVERAL = frozenset({'valueLabel', 'economies'})  # values below each other in one text
+# Texts that belong together, in the order they are said. The game draws them in another one.
+_ENTRIES = (
+    ('factionNameLabel', 'influenceLabel', 'labelField'),
+    ('interestName', 'interestType', 'interestDistance', 'interestFaction'),
+    ('nestedComboBoxLvl2', 'nestedComboBoxLvl1', 'nestedComboBoxLvl0', 'importExportLabel', 'priceLabel'),
+)
+_ENTRY_OF = {owner: entry for entry in _ENTRIES for owner in entry}
 
 
 def _card_texts(graph: Any, card: dict) -> list[tuple[str, str]]:
@@ -34,11 +44,11 @@ def _card_texts(graph: Any, card: dict) -> list[tuple[str, str]]:
             note_limit('map_card', card, _MAX_PARTS)
             break
         name = node.get('name') or ''
-        if name and name != 'textField' and not name.startswith('instance'):
+        if name and name not in ('textField', 'currentSelectionTF') and not name.startswith('instance'):
             owner = name
         if node.get('kind') == 'text':
             raw = graph.menu.text(node)
-            if owner == 'valueLabel' or name == 'valueLabel':  # two economies stand below each other
+            if owner in _SEVERAL or name in _SEVERAL:  # two economies stand below each other
                 raw = ', '.join(piece.strip() for piece in raw.replace('\r', '\n').split('\n') if piece.strip())
             text = _clean_text_token(raw)
             if text:
@@ -49,14 +59,43 @@ def _card_texts(graph: Any, card: dict) -> list[tuple[str, str]]:
     return found
 
 
+def _entries_joined(texts: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """One text for each entry of a list, such as a faction with its influence."""
+    out: list[tuple[str, str]] = []
+    parts: dict[str, str] = {}
+
+    def close() -> None:
+        if parts:
+            entry = _ENTRY_OF[next(iter(parts))]
+            out.append(('entry', ', '.join(parts[owner].replace(' | ', ', ') for owner in entry if owner in parts)))
+            parts.clear()
+
+    for owner, text in texts:
+        entry = _ENTRY_OF.get(owner)
+        if owner == 'labelField' and not parts:  # many other things call their text so
+            entry = None
+        if parts and (entry is None or owner in parts or entry is not _ENTRY_OF[next(iter(parts))]):
+            close()
+        if entry is None:
+            out.append((owner, text))
+        else:
+            parts[owner] = text
+    close()
+    return out
+
+
 def card_lines(graph: Any, card: dict | None, cache: UISessionCache | None = None) -> tuple[str, ...]:
     """'Madngela', 'Distance: 169.98Ly', 'Allegiance: Empire' and so on, without the kind of card."""
     texts = _card_texts(graph, card) if card is not None else []
+    if any(owner == 'mainHeadingLabel' for owner, _text in texts):  # the heading above it is the name of the group
+        texts = [(owner, text) for owner, text in texts if owner != 'headingLabel']
     is_drawing = any(owner == 'fortifyScore' for owner, _text in texts)
     drawing = powerplay_parts(graph, card) if is_drawing else None
     if drawing is not None:  # the header stays, and the drawing below it is said in other words
         end = next((i for i, (owner, _text) in enumerate(texts) if owner == 'stateLabel'), len(texts))
         texts = texts[:end]
+    else:
+        texts = _entries_joined(texts)
     kind = next((text for owner, text in texts if owner == 'containerLabel'), None)
     lines: list[str] = [text for owner, text in texts if owner == 'systemLabel'][:1]
     label = ''
@@ -64,9 +103,7 @@ def card_lines(graph: Any, card: dict | None, cache: UISessionCache | None = Non
         if text == kind or owner in ('containerLabel', 'systemLabel'):
             continue
         if text.endswith(':'):
-            if label:
-                lines.append(label)
-            label = text
+            label = text  # one before it without a value says nothing
             continue
         line = f'{label} {text}' if label else text
         label = ''
@@ -82,15 +119,36 @@ def spoken_card(graph: Any, card: dict | None, cache: UISessionCache | None = No
     return spoken_part(graph, card_lines(graph, card, cache), _SPOKEN_FACTS)
 
 
+def page_name(graph: Any, card: dict) -> str | None:
+    """What the open page is called, as on its button."""
+    texts = _card_texts(graph, card)
+    return next((text for wanted in ('containerLabel', 'mainHeadingLabel', 'headingLabel') for owner, text in texts if owner == wanted), None)
+
+
+def open_left_panel(graph: Any, side: dict, cache: UISessionCache | None) -> dict | None:
+    from native.scaleform.screens.map_panels import _find_active_lhs_panel
+
+    return _find_active_lhs_panel(graph, None, side, cache)[1]
+
+
 def map_card(focus: Focus, reading: Reading) -> None:
-    """The open card, for the arrows, while the focus is on the buttons beside it."""
-    side = _find_ancestor(focus.ancestors, names=('rightHandPanel',)) if focus.short_cls == 'RHSMenuButton' else None
+    """The open page, for the arrows, while the focus is on the buttons beside it."""
+    right = focus.short_cls == 'RHSMenuButton'
+    side = (_find_ancestor(focus.ancestors, names=('rightHandPanel' if right else 'leftHandPanel',))
+            if focus.short_cls in ('LHSMenuButton', 'RHSMenuButton') else None)
     if side is None:
         return
 
     def read() -> dict[str, Any]:
-        card = _find_visible_child(focus.graph, side[0], ('panelsContainer',), max_depth=4)
-        return {'lines': card_lines(focus.graph, card, focus.cache)}
+        card = (_find_visible_child(focus.graph, side[0], ('panelsContainer',), max_depth=4) if right
+                else open_left_panel(focus.graph, side[0], focus.cache))
+        if card is None:
+            return {}
+        name, lines = page_name(focus.graph, card), card_lines(focus.graph, card, focus.cache)
+        if lines and name and name not in reading.texts:
+            lines = (_t('열린 페이지: {name}', 'Open page: {name}', name=name), *lines)
+        return {'lines': lines}
 
-    page = panel_details(focus.cache, ('map_card', reading.texts), quick=dict, full=read)
-    reading.lines = tuple(page.get('lines') or ()) or (_pick('아직 정보 없음', 'No details shown yet'),)
+    page = panel_details(focus.cache, ('map_card', focus.short_cls, reading.texts), quick=dict, full=read)
+    # On the right a page is always open, and its texts come a moment later. On the left there may be none.
+    reading.lines = tuple(page.get('lines') or ()) or ((_pick('아직 정보 없음', 'No details shown yet'),) if right else ())

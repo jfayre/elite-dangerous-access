@@ -148,7 +148,7 @@ class NativeSystemMapReader:
         end, record = struct.unpack('<QQ', field('PlayerRouteManager', 0x1C0, 16)) if 'PlayerRouteManager' in parts else (0, 0)
         around = pointer(field('SystemMap', 0x228)) if struct.unpack('<I', field('SystemMap', 0x2A8, 4))[0] == 1 else 0
         looks = _on_globe(tuple(-v for v in struct.unpack('<3f', field('SystemMapCamera', 0x180, 12)))) if around else None
-        now = {'captured_mono': time.monotonic(), 'pointer': (across, down), 'under': pointer(field('SystemMapUIComponent', 0x4B8)),
+        now = {'captured_mono': time.monotonic(), 'pointer': (across, down), 'under': pointer(field('SystemMapUIComponent', 0x4B8)), 'opened': pointer(field('SystemMapUIComponent', 0x4C0)),
                'destination': end, 'destination_record': record if 0 < record < 1 << 63 else 0, 'around': around, 'face': looks or (0.0, 0.0),
                'ship_system': self._ship_system(session, parts['StellarForgeLiveManager'], field('StellarForgeLiveManager', 0x5D0))
                if 'StellarForgeLiveManager' in parts else 0}

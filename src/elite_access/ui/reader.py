@@ -16,6 +16,26 @@ EXTERNAL_PANEL = 2  # GuiFocus
 HUMAN_SHIPS_EVERY_S = 1.0  # our own choice
 
 
+WORD_TRIES = 3
+
+
+def resolve_wanted_words(cache, look_up) -> bool:
+    """Look up the keys that the last reading had no words for. Returns whether there are new ones, so that it is worth reading again.
+
+    It has to wait until after the reading, because the look-up is a reading of its own. ``look_up`` gives None when that failed."""
+    wanted, cache.words_wanted = cache.words_wanted, set()
+    if not wanted:
+        return False
+    found = look_up(wanted)
+    if found is None:
+        cache.words_failed += 1
+        if cache.words_failed < WORD_TRIES:
+            return False
+    cache.words_failed = 0
+    cache.words.update({key: ' '.join(((found or {}).get(key) or '').replace('\0', ' ').split()) for key in wanted})
+    return found is not None
+
+
 class _DefaultScaleformReader:
     """Owns one read-only ModuleWatchSession + UISessionCache on the provider worker thread."""
 
@@ -91,9 +111,17 @@ class _DefaultScaleformReader:
         snapshot = handler.read_active_ui_focus(
             session, game=game, gui_focus=gui_focus, cache=cache, should_abort=should_abort,
         )
+        if cache.words_wanted and resolve_wanted_words(cache, lambda keys: self._look_up_words(session, {**game, 'build_id': context.build_id}, keys)):
+            snapshot = handler.read_active_ui_focus(session, game=game, gui_focus=gui_focus, cache=cache, should_abort=should_abort)
         if snapshot is None:
             return None
         return snapshot, time.monotonic_ns()
+
+    def _look_up_words(self, session, game, keys) -> dict[str, str] | None:
+        from native.component_lists import packet
+
+        words = self._ensure_root_hub().localisation
+        return packet(session, lambda: {key: words.resolve_text(session, game, key, drop_unresolved=True) for key in keys})
 
     def read_nav_list(self, context: ProductContext):
         """Every row of the open Navigation tab with the focused one, or the name of the place in its Details window."""

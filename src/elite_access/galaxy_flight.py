@@ -14,7 +14,7 @@ from .map_flight import Keys, MapFlight, Stopped
 from .post_jump_avoidance_helpers import _first_keyboard_entry
 
 ACTIONS = {'forward': 'CamTranslateForward', 'backward': 'CamTranslateBackward', 'left': 'CamTranslateLeft', 'right': 'CamTranslateRight',
-           'up': 'CamTranslateUp', 'down': 'CamTranslateDown', 'in': 'CamZoomIn', 'out': 'CamZoomOut'}
+           'up': 'CamTranslateUp', 'down': 'CamTranslateDown', 'in': 'CamZoomIn', 'out': 'CamZoomOut', 'back': 'UI_Back'}
 # All numbers are our own choice.
 FIRST_SPEED = 20.0  # light years a second, until the first press has shown the real one
 SHORTEST_PRESS_S, LONGEST_PRESS_S, FIRST_PRESS_S = 0.03, 0.7, 0.15

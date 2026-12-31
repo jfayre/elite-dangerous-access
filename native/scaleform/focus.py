@@ -338,6 +338,8 @@ def _read_active_ui_focus_once(
         if map_selection_fallback is not None:
             m_sec_name, m_sec_label, m_texts, m_desc = map_selection_fallback
             more, lines = more_and_lines(graph, m_texts, m_desc)
+            if m_sec_name == 'map_cursor' and cache is not None:
+                lines = lines or cache.pointer_lines
             return UIFocusSnapshot(
                 screen_kind=screen_kind,
                 root_class=cls,

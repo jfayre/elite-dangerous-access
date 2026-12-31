@@ -154,6 +154,12 @@ class UISessionCache:
         # Numbers of the ships that humans fly, for the Contacts tab, and when they were read (ui/reader.py).
         self.human_ships: frozenset[int] = frozenset()
         self.human_ships_at = float('-inf')
+        # The game's own words for keys such as "$GALAXY_MAP_INFO_Factions;", and the keys that a reading missed (ui/reader.py).
+        # A key that the game has no word for is there with an empty text.
+        self.words: dict[str, str] = {}
+        self.words_wanted: set[str] = set()
+        self.words_failed = 0
+        self.pointer_lines: tuple[str, ...] = ()  # the open card, while the pointer of the System Map has the focus (screens/map_ui.py)
         # The search on the Navigation tab (screens/navigation.py): whether the next reading is for it, and what that reading found.
         self.nav_list_wanted = False
         self.nav_list: Any = None

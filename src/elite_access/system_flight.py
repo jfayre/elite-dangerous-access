@@ -29,6 +29,8 @@ MOST_IN_VAIN = 4
 STILL = 0.01
 THERE = 0.03  # on the globe. The game picks the nearest place, so nothing better comes after this
 MOST_ZOOMS = 4
+MOST_BACKS = 3  # a page inside a panel needs two
+BACK_S = 0.3
 
 
 @dataclass(frozen=True)
@@ -48,8 +50,9 @@ def _turned(angle: float) -> float:
 
 
 class SystemFlight(MapFlight):
-    def __init__(self, *, look: Callable[[], Any], **more: Any) -> None:
+    def __init__(self, *, look: Callable[[], Any], in_panel: Callable[[], bool] = lambda: False, **more: Any) -> None:
         super().__init__(**more)
+        self._in_panel = in_panel  # whether it is certain that a side panel has the focus
         self._look_now = look  # the newest reading, without waiting
         self.arrived = False  # whether the last trip got there
 
@@ -80,8 +83,7 @@ class SystemFlight(MapFlight):
             return t('{name}: 키를 놓고 다시 시도', '{name}: let go of the keys and try again', name=name)
         self._pressed = False
         try:
-            if self._menu():
-                raise Stopped(t('메뉴에 포커스가 있음', 'a menu has the focus'))
+            self._leave_panel(keys)
             self._go(place, keys)
             self.arrived = True
             return t('{name}, 스페이스를 짧게 누르면 열기, 길게 누르면 경로 설정', '{name}, tap Space to open it, hold Space to plot', name=name)
@@ -90,6 +92,18 @@ class SystemFlight(MapFlight):
             if not self._pressed:
                 return t('{name}(으)로 이동 안 됨, {why}', 'Not going to {name}, {why}', name=name, why=why)
             return t('{name}에 도달하지 못함, {why}', 'Did not reach {name}, {why}', name=name, why=why)
+
+    def _leave_panel(self, keys: Keys) -> None:
+        """Go back from the buttons beside a card to the map. On the map itself the same key would close it."""
+        for _ in range(MOST_BACKS):
+            if not self._menu():
+                return
+            if not self._in_panel() or keys.get('back') is None:
+                break
+            self._hold('back', keys, 0.08, lambda _now: False)
+            self._sleep(BACK_S)
+        if self._menu():
+            raise Stopped(t('메뉴에 포커스가 있음. 백스페이스로 지도로 돌아감', 'a menu has the focus. Backspace leads back to the map'))
 
     def _go(self, place: Goal, keys: Keys) -> None:
         planet, seen = place.planet, self._settled()

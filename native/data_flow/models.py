@@ -225,6 +225,7 @@ class SystemMapSnapshot:
     top: MapPlace | None  # None while the map loads
     pointer: tuple[float, float]
     under: int = 0  # the key of the place under the pointer
+    opened: int = 0  # the key of the place whose card is open
     destination: int = 0  # the number of the body or station where the ship's route ends
     destination_record: int = 0  # the number of the station, settlement or carrier there, 0 for a star or planet
     destination_name: str | None = None  # its name

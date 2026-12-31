@@ -280,6 +280,14 @@ class SystemMapReaderTests(unittest.TestCase):
         with mock.patch.object(reader, '_read', once):
             self.assertEqual(reader.read(session, {}).destination_name, 'Skvortsov Landing')
 
+    def test_the_place_whose_card_is_open(self) -> None:
+        game = Game()
+        nodes = owaha(game)
+        game.show(nodes['top'])
+        self.assertEqual(game.read().opened, 0)
+        game.q(game.parts['SystemMapUIComponent'] + 0x4C0, nodes['1'])
+        self.assertEqual(game.read().opened, nodes['1'])
+
     def test_the_view_around_a_planet(self) -> None:
         game = Game()
         nodes = owaha(game)

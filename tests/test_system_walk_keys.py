@@ -22,7 +22,7 @@ VK = {topic: vk for (vk, _mod), topic in WALK_KEY_MAP.items()}
 class Provider:
     def __init__(self) -> None:
         self.map: SystemMapSnapshot | None = None
-        self.focus = SimpleNamespace(control_name='map_selection', control_class=None, popup_label=None, section_name=None, description=None)
+        self.focus = SimpleNamespace(control_name='map_selection', control_class=None, popup_label=None, section_name=None, description=None, reader_lines=())
         self.galaxy_polls, self.typing = 0, False
         self.answer = None
 
@@ -102,12 +102,12 @@ class SystemMapInTheWorker(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         for name, value in (('nav_search_keys.journal_directory', lambda: None),
-                            ('system_walk_keys.map_keys', lambda _b: {w: (w, ()) for w in ('left', 'right', 'forward', 'backward', 'in', 'out')})):
+                            ('system_walk_keys.map_keys', lambda _b: {w: (w, ()) for w in ('left', 'right', 'forward', 'backward', 'in', 'out', 'back')})):
             patch = mock.patch(f'elite_access.runtime.{name}', value)
             patch.start()
             self.addCleanup(patch.stop)
         # The same waits, only shorter.
-        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2), ('NAME_WAIT_S', 0.2)):
+        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2), ('NAME_WAIT_S', 0.2), ('CARD_WAIT_S', 0.2)):
             patch = mock.patch(f'elite_access.runtime.system_walk_keys.{name}', value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -211,6 +211,31 @@ class SystemMapInTheWorker(unittest.TestCase):
         w.provider.map = replace(w.provider.map, destination_record=6, destination_name=None)
         w.tick(0.35)
         self.assertEqual(w.spoken[1:], ['Route plotted to Soper Hub', 'Route plotted'])  # never the planet, which is only near it
+
+    def test_a_card_that_opens_is_said(self) -> None:
+        w = self.w
+        planet = find(w.provider.map.top, 'AY Indi A 2')
+        w.provider.map = replace(w.provider.map, opened=planet.key)
+        w.tick(0.05)
+        self.assertEqual(w.spoken[1:], [])  # its texts come a moment later
+        w.provider.focus = SimpleNamespace(**{**w.provider.focus.__dict__, 'reader_lines': ('AY Indi A 2', 'Distance: 19.7Ls', 'First discovered by: Bob', 'Gravity: 0.93G', 'Radius: 5,275km')})
+        w.tick(0.05)
+        self.assertEqual(w.spoken[1:], ['Card open, AY Indi A 2, Distance: 19.7Ls, First discovered by: Bob, and 2 more'])
+        w.tick(0.05)
+        self.assertEqual(len(w.spoken), 2)
+
+    def test_a_card_without_texts_is_said_by_its_name(self) -> None:
+        w = self.w
+        w.provider.map = replace(w.provider.map, opened=find(w.provider.map.top, 'Farkas Dock').key)
+        w.tick(0.35)
+        self.assertEqual(w.spoken[1:], ['Card open, Farkas Dock'])
+
+    def test_a_card_whose_buttons_have_the_focus_is_left_to_the_menu_reader(self) -> None:
+        w = self.w
+        w.provider.focus = SimpleNamespace(**{**w.provider.focus.__dict__, 'control_name': None, 'section_name': 'rightHandPanel'})
+        w.provider.map = replace(w.provider.map, opened=find(w.provider.map.top, 'Farkas Dock').key)
+        w.tick(0.35)
+        self.assertEqual(w.spoken[1:], [])
 
     def test_a_carrier_from_the_search_leads_to_its_group(self) -> None:
         w = self.w

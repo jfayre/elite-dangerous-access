@@ -31,6 +31,7 @@ from native.scaleform.labels import POPUP_LABELS, SECTION_LABELS, _short_class_n
 from native.scaleform.memory import (
     _cached_class_name,
     _display_node_with_name,
+    _read_dynamic_object_strings,
     _read_field_fast,
     _read_reference_fast,
     _read_string_field_fast,
@@ -44,7 +45,8 @@ from native.scaleform.resources import (
     _sort_resources_for_class,
     _validate_group_non_target_holders,
 )
-from native.scaleform.screens.map_card import spoken_card
+from native.scaleform.screens._batch import panel_details
+from native.scaleform.screens.map_card import card_lines, spoken_card
 from native.scaleform.screens.map_panels import (
     _MAP_LHS_PANEL_CLASSES,
     _MAP_POPUP_CLASSES,
@@ -52,6 +54,7 @@ from native.scaleform.screens.map_panels import (
     _peek_map_button_details,
     _peek_map_rhs_summary,
     _read_lhs_header_texts,
+    button_name,
 )
 from native.ui_scheduler_discovery import read_ui_scheduler_components
 
@@ -101,6 +104,9 @@ def map_screen(focus: Focus, reading: Reading) -> None:
         toggled = _read_field_fast(graph, focus.obj, '_toggled', 'boolean', focus.cache)
         texts, description = _peek_map_button_details(
             graph, focus.ancestors, short_cls, toggled, focus.cache, btn_obj=focus.obj)
+        name = button_name(graph, focus.obj, focus.cache)
+        if name and name.casefold() not in (text.casefold() for text in texts):
+            texts = (name,)  # the tooltip or the header still belongs to another button, or there was only an icon
         if texts:
             reading.texts = texts + tuple(number for number in reading.texts if number not in texts)
             reading.description = reading.description or description
@@ -122,6 +128,10 @@ def map_drawer(focus: Focus, reading: Reading) -> None:
     """
     if focus.short_cls in ('LHSMenuButton', 'RHSMenuButton'):
         reading.toggled = None
+        if _read_dynamic_object_strings(focus.graph, focus.obj, '_data', ('selectable',), focus.cache, scalars=True).get('selectable') is False:
+            said = [text for text in reading.texts if not text.isdigit()]
+            if len(said) < 2:  # with more, the button says itself why, such as "Current location"
+                reading.enabled = False
         outer = _find_ancestor(focus.ancestors, classes=('MenuButtonsAndPanelListComponent',),
                                names=('menuButtonsList', 'menuBtnsLevel1'))
         if reading.states.get('_toggled') is True and outer is None:
@@ -703,6 +713,18 @@ def _read_galaxy_map_labels_overlay(
     return None
 
 
+def _open_card_lines(graph: DiscoveryPacket, content_obj: dict, cache: UISessionCache) -> tuple[str, ...]:
+    """The card on the right, for the arrows while the pointer is still on the map."""
+    def read() -> dict[str, Any]:
+        side = _read_reference_fast(graph, content_obj, 'rightHandPanel', cache)
+        page = _read_reference_fast(graph, side, '_currentDisplayedPanel', cache) if side is not None and side.get('own_visible') is not False else None
+        if page is None or page.get('own_visible') is False or page.get('display') not in graph.nodes:
+            return {}
+        return {'lines': card_lines(graph, _display_node_with_name(graph, page['display'], path=[]), cache)}
+
+    return tuple(panel_details(cache, ('map_pointer',), quick=dict, full=read).get('lines') or ())
+
+
 def _read_map_selection_fallback(
     graph: DiscoveryPacket,
     content_node: dict,
@@ -739,6 +761,8 @@ def _read_map_selection_fallback(
             raise
         except Exception:
             pass
+        if cache is not None:
+            cache.pointer_lines = _open_card_lines(graph, content_obj, cache) if is_system_map else ()
         return 'map_cursor', _pick('지도 커서', 'Map cursor'), tuple(parts), None
 
     # 1. If a star/system/body is selected, rightHandPanel._currentDisplayedPanel holds its summary.
