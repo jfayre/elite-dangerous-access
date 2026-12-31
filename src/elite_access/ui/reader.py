@@ -95,6 +95,19 @@ class _DefaultScaleformReader:
             return None
         return snapshot, time.monotonic_ns()
 
+    def read_nav_list(self, context: ProductContext):
+        """Every row of the open Navigation tab with the focused one, or the name of the place in its Details window."""
+        handler = _loader._scaleform_handler()
+        session, cache = self._ensure_session(context)
+        game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
+        cache.nav_list_wanted, cache.nav_list = True, None
+        try:
+            handler.read_active_ui_focus(session, game=game, gui_focus=EXTERNAL_PANEL, cache=cache)
+            found = cache.nav_list
+        finally:
+            cache.nav_list_wanted, cache.nav_list = False, None
+        return None if found is None else (found, time.monotonic_ns())
+
     @staticmethod
     def _note_human_ships(session, context, cache) -> None:
         """For the Contacts tab. It is a reading of its own, so that the row is spoken also when this one fails."""

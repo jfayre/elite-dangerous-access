@@ -412,6 +412,20 @@ class SnapshotsMixin:
                 self._wake.set()
             return self._last_galaxy_map_snapshot
 
+    def request_nav_list(self, *, timeout: float = 1.0):
+        """Request every row of the open Navigation tab, or the name in its Details window, and wait for it."""
+        return self._request_fresh('nav_list', timeout)
+
+    def poll_nav_list(self, *, since: float, again: bool):
+        """The last reading of the Navigation tab made after ``since`` on the monotonic clock, without waiting. ``again`` asks for a new one."""
+        with self._lock:
+            if again and not self._nav_list_req_event.is_set():
+                self._fresh_wanted['nav_list'] = {}
+                self._nav_list_req_event.set()
+                self._wake.set()
+            made = self._last_nav_list_ns
+            return self._last_nav_list_snapshot if made is not None and made >= since * 1_000_000_000 else None
+
     def latest_survival_snapshot(self, *, max_age_s: float = 2.5):
         with self._lock:
             snap = self._last_survival_snapshot

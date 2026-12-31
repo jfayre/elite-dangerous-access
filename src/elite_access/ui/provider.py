@@ -201,6 +201,10 @@ class UIProvider(
         self._galaxy_map_done_event = threading.Event()
         self._last_galaxy_map_snapshot = None
         self._last_galaxy_map_ns: int | None = None
+        self._nav_list_req_event = threading.Event()
+        self._nav_list_done_event = threading.Event()
+        self._last_nav_list_snapshot = None
+        self._last_nav_list_ns: int | None = None
         # For _request_fresh and _serve_request, by name: what the next reading is for, how many were begun, and the last answer.
         self._fresh_wanted: dict[str, dict] = {}
         self._fresh_turns: dict[str, int] = {}
@@ -532,6 +536,7 @@ class UIProvider(
         self._combat_done_event.set()
         self._survival_done_event.set()
         self._galaxy_map_done_event.set()
+        self._nav_list_done_event.set()
         self._ui_root_done_event.set()
         self._ship_state_done_event.set()
         if self._input_gate is not None:

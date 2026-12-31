@@ -8,9 +8,10 @@ from native.scaleform._i18n import _pick
 from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor, _safe_from_display
 from native.scaleform.focus_format import _clean_text_token
-from native.scaleform.memory import _safe_short_class_name
+from native.scaleform.memory import _read_dynamic_object_strings, _safe_short_class_name
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
+from native.scaleform.screens.navigation import NavList, place_name
 
 _MAX_NODES = 160
 _MAX_DEPTH = 14
@@ -19,6 +20,10 @@ _MAX_DEPTH = 14
 def location_details(focus: Focus, reading: Reading) -> None:
     """Return the focused control's texts and the pop-up's details, with nothing in both."""
     graph, ancestors, short_cls, cache = focus.graph, focus.ancestors, focus.short_cls, focus.cache
+    if getattr(cache, 'nav_list_wanted', False):
+        popup = _find_ancestor(ancestors, classes=('InfoPopup',))
+        title = _read_dynamic_object_strings(graph, _safe_from_display(graph, popup[0]), '_data', ('title',), cache, raw_text=True) if popup else {}
+        cache.nav_list = NavList(title=place_name(title['title'])) if title.get('title') else None
     if short_cls != 'ScrollPane':
         reading.description = _peek_location_details(graph, ancestors, reading.texts, reading.description, cache)
         return

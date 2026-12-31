@@ -75,6 +75,18 @@ WALK_KEY_MAP: dict[tuple[int, str], str] = {
 }
 
 
+# The search on the Navigation tab. While it is open the letters are for the search, although the panel would use them as W, A, S and D.
+VK_BACK, VK_F = 0x08, ord('F')
+SEARCH_KEY_MAP: dict[int, str] = {VK_BACK: 'back', VK_UP: 'up', VK_DOWN: 'down', VK_RETURN: 'go', VK_ESCAPE: 'cancel'}
+SEARCH_CHARS: dict[int, str] = {
+    VK_SPACE: ' ', 0xBD: '-', 0x6D: '-', **{vk: chr(vk).lower() for vk in (*range(0x30, 0x3A), *range(0x41, 0x5B))},
+    **{0x60 + n: str(n) for n in range(10)},
+}
+# Keys that belong to Windows or the screen reader: Pause, Caps Lock, Print Screen, Insert, the Windows keys, F1 to F24, the locks, media keys.
+SEARCH_PASSES = frozenset({0x13, 0x14, 0x2C, 0x2D, 0x5B, 0x5C, 0x5D, *range(0x70, 0x92), *range(0xA6, 0xB8)})
+SEARCH_GOING_S = 25.0  # our own choice: longer than any walk, so that a fault never keeps the keyboard
+
+
 class DashboardKeyGate:
     """Thread-safe modal key filter for the '/' dashboard, flight hotkeys, and boost safety guard."""
 
@@ -89,6 +101,10 @@ class DashboardKeyGate:
         self._line_reader_active = False
         self._object_keys_active = False
         self._walk_keys_active = False
+        self._search_ready = False
+        self._search: str | None = None  # 'typing' or 'going'
+        self._search_until = 0.0
+        self.search_stop = threading.Event()  # set by any key while the mod goes to a row
         self._toggle_vk = toggle_vk
         self._require_alt = require_alt
         self._held_modifiers: set[int] = set()
@@ -120,6 +136,7 @@ class DashboardKeyGate:
                 'line_reader_active': self._line_reader_active,
                 'object_keys_active': self._object_keys_active,
                 'walk_keys_active': self._walk_keys_active,
+                'search': self._search,
                 'toggle_attempts': self._toggle_attempts,
                 'last_reject_reason': self._last_reject_reason,
                 'boost_guard_enabled': self._boost_guard_enabled,
@@ -161,6 +178,46 @@ class DashboardKeyGate:
                     self._boost_override_until = 0.0
             if text_input_blocked is not None:
                 self._text_input_blocked = bool(text_input_blocked)
+
+    def set_search(self, *, ready: bool | None = None, state: str | None = '') -> None:
+        """``ready`` lets Ctrl+F open the search. ``state`` is 'typing', 'going' or None for closed. Losing the front does not close it."""
+        with self._lock:
+            if ready is not None:
+                self._search_ready = bool(ready)
+            if state != '':
+                self._search = state
+                self._search_until = self._clock() + SEARCH_GOING_S
+
+    def _search_key(self, vk: int, alt_down: bool, ctrl_down: bool, shift_down: bool) -> bool | None:
+        """Whether the search takes this key. None when the key is none of its business."""
+        if ctrl_down and vk == VK_F and not alt_down and not shift_down and self._search != 'going' and (self._search or self._search_ready):
+            if vk not in self._suppressed_vks:
+                self._suppressed_vks.add(vk)
+                self._search = 'typing'
+                self._enqueue('hud:nav:open')
+            return True
+        if self._search is None or alt_down or ctrl_down or vk in SEARCH_PASSES:
+            return None
+        if self._search == 'going' and self._clock() > self._search_until:
+            self._search = None
+            return None
+        if vk in self._suppressed_vks:  # a held key counts once
+            return True
+        self._suppressed_vks.add(vk)
+        if self._search == 'going':
+            self.search_stop.set()
+            return True
+        what = SEARCH_KEY_MAP.get(vk)
+        if what == 'go':  # what is typed from here on would come too late
+            self._search, self._search_until = 'going', self._clock() + SEARCH_GOING_S
+            self.search_stop.clear()
+        elif what == 'cancel':
+            self._search = None
+        if what is not None:
+            self._enqueue(f'hud:nav:{what}')
+        elif vk in SEARCH_CHARS:
+            self._enqueue(f'hud:nav:char:{SEARCH_CHARS[vk]}')
+        return True
 
     def configure_boost_guard(
         self,
@@ -286,6 +343,11 @@ class DashboardKeyGate:
             else:
                 left_alt_down = _VK_LEFT_ALT in self._held_modifiers
                 right_alt_down = _VK_RIGHT_ALT in self._held_modifiers
+
+            if not self._open:
+                taken = self._search_key(vk, alt_down, ctrl_down, shift_down)
+                if taken is not None:
+                    return taken
 
             is_toggle = self._is_toggle_vk(vk)
             if is_toggle and vk in self._suppressed_vks:

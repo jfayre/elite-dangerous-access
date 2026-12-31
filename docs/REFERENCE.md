@@ -13,24 +13,25 @@ This page describes every key and feature of the mod in full. If you are new to 
 7. [Prompts of the ship](#prompts-of-the-ship)
 8. [Object list](#object-list)
 9. [Synthesis](#synthesis)
-10. [Navigation details line by line](#navigation-details-line-by-line)
-11. [Reading a mission](#reading-a-mission)
-12. [Buying and selling goods](#buying-and-selling-goods)
-13. [Fitting modules to the ship](#fitting-modules-to-the-ship)
-14. [Galaxy map and system map](#galaxy-map-and-system-map)
-15. [Arrival at a star](#arrival-at-a-star)
-16. [Supercruise by hand](#supercruise-by-hand)
-17. [A planet or star in the way](#a-planet-or-star-in-the-way)
-18. [Around a planet](#around-a-planet)
-19. [Landing on open ground](#landing-on-open-ground)
-20. [Driving an SRV](#driving-an-srv)
-21. [Docking](#docking)
-22. [Obstacles](#obstacles)
-23. [Interdictions](#interdictions)
-24. [Fire groups](#fire-groups)
-25. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-26. [Combat](#combat)
-27. [Full Spectrum Scanner](#full-spectrum-scanner)
+10. [Finding a place on the Navigation tab](#finding-a-place-on-the-navigation-tab)
+11. [Navigation details line by line](#navigation-details-line-by-line)
+12. [Reading a mission](#reading-a-mission)
+13. [Buying and selling goods](#buying-and-selling-goods)
+14. [Fitting modules to the ship](#fitting-modules-to-the-ship)
+15. [Galaxy map and system map](#galaxy-map-and-system-map)
+16. [Arrival at a star](#arrival-at-a-star)
+17. [Supercruise by hand](#supercruise-by-hand)
+18. [A planet or star in the way](#a-planet-or-star-in-the-way)
+19. [Around a planet](#around-a-planet)
+20. [Landing on open ground](#landing-on-open-ground)
+21. [Driving an SRV](#driving-an-srv)
+22. [Docking](#docking)
+23. [Obstacles](#obstacles)
+24. [Interdictions](#interdictions)
+25. [Fire groups](#fire-groups)
+26. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+27. [Combat](#combat)
+28. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -126,6 +127,24 @@ The order stays the same while you step through the list, and is sorted again af
 1. Each row says which versions you have the materials for, such as "Basic available", or "unavailable".
 2. `Space` opens a window about the recipe. Go to the part above **Back** to hear one version with everything it needs. "Carbon: 0 of 1" means that it takes one carbon and you have none. `E` and `Q` change between the Basic, Standard and Premium versions.
 3. `Left Alt + Down Arrow` reads the same facts one at a time, and then what the recipe is for.
+
+## Finding a place on the Navigation tab
+
+The Navigation tab of the External Panel can have more than 100 rows. A search takes you to the one you want.
+
+1. Open the panel with `1` and go to any row of the Navigation tab.
+2. Press `Ctrl + F`. You hear "Search". The game gets none of the letters you type from here on.
+3. Type a part of the name. After a short pause you hear the first match with its kind, its distance and how many matches there are, such as "Stephens Terminal, outpost, 601 Ls, 1 of 3". `Backspace` takes back a letter.
+4. `Down Arrow` and `Up Arrow` go through the matches only.
+5. `Enter` moves the focus of the game to that row and opens its Details window. You hear the name and then "Lock destination". The mod presses neither this button nor **Supercruise Assist** next to it. You choose with `Space`, or go back with `Backspace`.
+
+`Escape` closes the search. While the focus is moving, any key stops it, and you hear where it stopped.
+
+- "extra" finds every Resource Extraction Site, and "extra high" only the ones marked "[High]". Capitals, apostrophes and brackets don't matter.
+- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to.
+- The rows change places while you fly. The search stays on the place you chose, wherever its row goes. Should another place open all the same, you hear "Careful, another place is open" with its name.
+- Resource sites, beacons and other signals have a code in the list, and the mod takes their names from the game's journal. When nothing matches and the names of some rows are not known, it says how many.
+- The search stays open while you are in another window.
 
 ## Navigation details line by line
 

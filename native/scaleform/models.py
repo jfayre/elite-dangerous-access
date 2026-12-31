@@ -154,6 +154,9 @@ class UISessionCache:
         # Numbers of the ships that humans fly, for the Contacts tab, and when they were read (ui/reader.py).
         self.human_ships: frozenset[int] = frozenset()
         self.human_ships_at = float('-inf')
+        # The search on the Navigation tab (screens/navigation.py): whether the next reading is for it, and what that reading found.
+        self.nav_list_wanted = False
+        self.nav_list: Any = None
         self.pointer_watch = None  # hud.compass_math.PointerWatch, for the training's arrow in the SRV
         # Scoped trait-ownership tracking: root_display -> holder, traits -> {holders}, pending traits -> root.
         self._root_to_holder: dict[int, int] = {}

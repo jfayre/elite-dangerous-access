@@ -1,6 +1,10 @@
 """Rows of the External Panel: what the Navigation and Contacts tabs show only as icons and colours, or beside the list."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+import re
+from typing import Callable
+
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
@@ -10,7 +14,8 @@ from native.scaleform.cuts import note_limit
 from native.scaleform.dom import _find_ancestor, _safe_from_display
 from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import (
-    _MAX_LIST_ROWS, _array_object, _read_as3_array, _read_dynamic_object_strings, _read_plain_ref_ptr,
+    _MAX_LIST_ROWS, _SCALARS, _STRINGS, _array_object, _read_as3_array, _read_dynamic_object_strings, _read_dynamic_objects,
+    _read_plain_ref_ptr,
 )
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
@@ -62,19 +67,25 @@ _BODY_NAMES: dict[tuple[int, bool], tuple[str, str]] = {
 }
 
 
+def _list_array(graph: DiscoveryPacket, list_obj: dict, count: int | None, cache: UISessionCache | None) -> tuple[int, int, bytes] | None:
+    """The array behind the list, also with the rows that are not on screen."""
+    array = _read_plain_ref_ptr(
+        graph, list_obj['as3'], list_obj['owner_slot'], list_obj['traits'], '_filteredItems', cache,
+    )
+    if array is None:
+        return None
+    base = getattr(graph, 'base', 0) or (cache.module_base if cache is not None else 0)
+    return _read_as3_array(graph.io, base, *array, count)
+
+
 def _list_row_reader(graph: DiscoveryPacket, list_obj: dict, count: int, cache: UISessionCache | None):
     """Return a function giving (type, depth) for one of the first ``count`` list rows, or None."""
     io = getattr(graph, 'io', None)
     if io is None or not hasattr(graph, 'ensure_catalog'):
         rows = (list_obj.get('values') or {}).get('_filteredItems')
         return (lambda i: rows[i]) if isinstance(rows, list) and len(rows) >= count else None
-    array = _read_plain_ref_ptr(
-        graph, list_obj['as3'], list_obj['owner_slot'], list_obj['traits'], '_filteredItems', cache,
-    )
-    if array is None:
-        return None
     try:
-        found = _read_as3_array(io, getattr(graph, 'base', 0) or (cache.module_base if cache is not None else 0), *array, count)
+        found = _list_array(graph, list_obj, count, cache)
     except (NativeReadError, UIReadAborted, PacketAnchorChanged):
         raise
     except Exception:
@@ -97,11 +108,17 @@ def _is_moon(
     """True for a body nested under a planet, False under a star, None when the list does not say."""
     if type(index) is not int or type(depth) is not int or not 0 < index < _MAX_LIST_ROWS or depth < 1:
         return None
-    node = next((n for n, cls in reversed(ancestors) if _short_class_name(cls) == 'VLocationList'), None)
-    list_obj = _safe_from_display(graph, node) if node is not None else None
+    list_obj = _location_list(graph, ancestors)
     read_row = _list_row_reader(graph, list_obj, index, cache) if list_obj is not None else None
-    if read_row is None:
-        return None
+    return None if read_row is None else _under_a_planet(read_row, index, depth)
+
+
+def _location_list(graph: DiscoveryPacket, ancestors: tuple[tuple[dict, str | None], ...]) -> dict | None:
+    node = next((n for n, cls in reversed(ancestors) if _short_class_name(cls) == 'VLocationList'), None)
+    return _safe_from_display(graph, node) if node is not None else None
+
+
+def _under_a_planet(read_row: Callable[[int], dict], index: int, depth: int) -> bool | None:
     for i in range(index - 1, -1, -1):
         row = read_row(i)
         level = row.get('depth')
@@ -116,20 +133,80 @@ def _is_moon(
     return None
 
 
+def _kind_words(kind: object, moon: Callable[[], bool | None]) -> str | None:
+    names = _LOCATION_TYPES.get(kind) if type(kind) is int else None
+    if kind in _BODY_TYPES:
+        names = _BODY_NAMES.get((kind, moon()), names)
+    return _pick(*names) if names else None
+
+
+@dataclass(frozen=True, slots=True)
+class NavRow:
+    """One place of the Navigation tab. ``name`` is a code such as $MULTIPLAYER_SCENARIO14_TITLE; for most signals."""
+
+    id: int | None  # stays the same while the row moves through the list. None when the row can't be read
+    name: str
+    kind: str | None = None
+    metres: float | None = None
+    mission: bool = False
+    locked: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NavList:
+    """The whole list. In the Details window there are no rows, but the name of the place it is about."""
+
+    rows: tuple[NavRow, ...] = ()
+    focused: int | None = None
+    title: str | None = None
+
+
+_LIST_TEXTS, _LIST_FACTS = ('label', 'distance'), ('id', 'type', 'depth', 'isMissionObjective', 'isTargetLocation')
+_METRES = re.compile(r'\$DISTANCE:#value=(\d+(?:\.\d+)?)')
+_MARKUP = re.compile(r'[\x00-\x1f]+')  # the game switches the font inside the names of fleet carriers
+
+
+def place_name(raw: str) -> str:
+    return ' '.join(_MARKUP.sub(' ', raw).split())
+
+
+def read_navigation_list(focus: Focus, reading: Reading) -> NavList | None:
+    """Every row for the search. A row that can't be read keeps its place without a name."""
+    graph, cache = focus.graph, focus.cache
+    list_obj = _location_list(graph, focus.ancestors)
+    found = _list_array(graph, list_obj, None, cache) if list_obj is not None else None
+    if found is None:
+        return None
+    values, count, raw = found
+    refs = [_array_object(values, raw, i) for i in range(count)]
+    if None in refs:
+        return None
+    base = getattr(graph, 'base', 0) or cache.module_base
+    items = _read_dynamic_objects(graph.io, base, refs, (*_LIST_TEXTS, *_LIST_FACTS), _SCALARS | _STRINGS)
+    rows = []
+    for i, item in enumerate(items):
+        number, name, depth = item.get('id'), item.get('label'), item.get('depth')
+        if type(number) is not int or not name:
+            rows.append(NavRow(None, ''))
+            continue
+        far = _METRES.match(str(item.get('distance') or ''))
+        moon = lambda i=i, depth=depth: _under_a_planet(items.__getitem__, i, depth) if type(depth) is int and depth >= 1 else None
+        rows.append(NavRow(number, place_name(name), _kind_words(item.get('type'), moon), float(far[1]) if far else None,
+                           item.get('isMissionObjective') is True, item.get('isTargetLocation') is True))
+    return NavList(tuple(rows), reading.focused_index)
+
+
 def navigation_row(focus: Focus, reading: Reading) -> None:
     """Return the row texts with type and mission cues, and True when it is the locked destination."""
     graph, obj, cache, ancestors = focus.graph, focus.obj, focus.cache, focus.ancestors
+    if getattr(cache, 'nav_list_wanted', False):
+        cache.nav_list = read_navigation_list(focus, reading)
     data = _read_dynamic_object_strings(
         graph, obj, '_data', ('isTargetLocation', 'isMissionObjective', 'type', 'depth'),
         cache, scalars=True,
     )
     if reading.texts:
-        kind = data.get('type')
-        names = _LOCATION_TYPES.get(kind) if type(kind) is int else None
-        if kind in _BODY_TYPES:
-            moon = _is_moon(graph, ancestors, reading.focused_index, data.get('depth'), cache)
-            names = _BODY_NAMES.get((kind, moon), names)
-        label = _pick(*names) if names else None
+        label = _kind_words(data.get('type'), lambda: _is_moon(graph, ancestors, reading.focused_index, data.get('depth'), cache))
         if label and label.casefold() not in reading.texts[0].casefold():
             reading.texts = (reading.texts[0], label, *reading.texts[1:])
         if data.get('isMissionObjective') is True:

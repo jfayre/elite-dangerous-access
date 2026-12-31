@@ -812,7 +812,7 @@ class HotkeysMixin:
         """Say that there is more to read once the player rests here. It waits for the line before it, and any key ends it."""
         place = self._reader_place()
         if (getattr(getattr(self, 'controller', None), 'verbosity', 'normal') == 'quiet' or self._hotkey_out_of_game_blocked()
-                or not self._is_game_foreground()):
+                or not self._is_game_foreground() or getattr(self, '_nav_muted', False)):
             place = None
         presses = getattr(getattr(getattr(self, 'input_observer', None), 'gate', None), 'keydown_press_seq', None)
         text = self._reader_hints().offer(place, reader.count, presses() if callable(presses) else None, time.monotonic())
@@ -837,6 +837,9 @@ class HotkeysMixin:
             return
         if topic in OBJECT_TOPICS:
             self._handle_object_hotkey(topic)
+            return
+        if topic.startswith('nav:'):
+            self._handle_nav_search_hotkey(topic.partition(':')[2])
             return
         if topic in WALK_TOPICS:
             self._handle_walk_hotkey(topic)

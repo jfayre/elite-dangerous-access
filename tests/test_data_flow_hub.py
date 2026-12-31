@@ -1753,6 +1753,7 @@ class DataFlowHubTests(unittest.TestCase):
                 self._combat_req_event = threading.Event()
                 self._survival_req_event = threading.Event()
                 self._galaxy_map_req_event = threading.Event()
+                self._nav_list_req_event = threading.Event()
 
             def _has_active_ui_locked(self) -> bool:
                 return self._active_ui

@@ -47,6 +47,7 @@ from .drive_prompt import DrivePromptMixin
 from .enhanced_beacon_sync import EnhancedBeaconSyncMixin
 from .game_attach import GameAttachMixin
 from .galaxy_walk_keys import GalaxyWalkMixin
+from .nav_search_keys import NavSearchMixin
 from .hotkeys import HotkeysMixin
 from .lifecycle import LifecycleMixin
 from .landing import LandingMixin
@@ -85,6 +86,7 @@ class ProductWorker(
     OnFootMixin,
     ObjectTrackingMixin,
     GalaxyWalkMixin,
+    NavSearchMixin,
     SrvDriveMixin,
     LandingMixin,
 ):

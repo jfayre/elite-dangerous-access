@@ -190,7 +190,8 @@ class SpeechService:
 
     # Our own choice. A key press ends it at once.
     _RESULT_PROTECT_WINDOW_S = 5.0
-    _RESULT_KEYS = tuple(f'ship:module_{what}' for what in ('buy', 'sell', 'store', 'retrieve', 'swap'))
+    _RESULT_KEYS = tuple(f'ship:module_{what}' for what in ('buy', 'sell', 'store', 'retrieve', 'swap')) + (
+        'hud:nav_search_there',)  # the name of the place that the search opens
 
     @classmethod
     def _is_hud_query(cls, message: SpeechMessage) -> bool:

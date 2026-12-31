@@ -379,7 +379,8 @@ class RequestPollingMixin:
             self._combat_done_event.set()
             return True
         return (self._serve_request('survival', getattr(reader, 'read_survival_hud', None))
-                or self._serve_request('galaxy_map', getattr(reader, 'read_galaxy_map', None)))
+                or self._serve_request('galaxy_map', getattr(reader, 'read_galaxy_map', None))
+                or self._serve_request('nav_list', getattr(reader, 'read_nav_list', None)))
 
     def _serve_request(self, name: str, read) -> bool:
         """Do one reading that ``_request_fresh`` or a poll asked for. Returns whether there was one to do."""

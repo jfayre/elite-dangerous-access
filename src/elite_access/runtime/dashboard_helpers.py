@@ -619,6 +619,9 @@ class DashboardHelpersMixin:
         sync_walk = getattr(self, '_sync_walk_keys', None)
         if callable(sync_walk):
             sync_walk()
+        sync_search = getattr(self, '_sync_nav_search', None)
+        if callable(sync_search):
+            sync_search()
         self.state['dashboard_gate'] = self.dashboard_gate.status()
         while not self.stop.is_set() and not self.dashboard_gate.commands.empty():
             cmd = self.dashboard_gate.commands.get()
