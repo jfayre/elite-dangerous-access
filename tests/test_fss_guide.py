@@ -212,6 +212,48 @@ class SystemListTests(unittest.TestCase):
         self.assertIn('1000: unknown type', got.unreadable)
 
 
+    def _place(self, i, position, found, tuning=0.47):
+        raw = self.session.memory[self.OBJECTS + i * 0x1000]
+        struct.pack_into('<3B', raw, 0x1C, 1, int(found), 1)
+        struct.pack_into('<3d', raw, 0x20, *position)
+        struct.pack_into('<f', raw, 0xA8, tuning)
+        return raw
+
+    def _at_rbs_742(self):
+        """The distances and angles from the star while the game said 'Adaptive zoom blocked' (31 December 2026)."""
+        star = self._place(0, (0.0, 0.0, 602.8e6), True)
+        struct.pack_into('<4f', star, 0xA8, 0.0, 0.0, 0.0, 0.0)  # a star has no place on the bar
+        for i, (off, light_seconds) in enumerate(((23.0, 1516), (38.8, 270), (98.9, 1224), (10.0, 1.0)), 1):
+            far, a = light_seconds * 299_792_458.0, math.radians(off)
+            self._place(i, (far * math.sin(a), 0.0, far * math.cos(a)), False)
+        return SimpleNamespace(captured_mono=100.0, distance_m=602.9e6, radius_m=347_983_456.0, is_star=True, is_planet=False)
+
+    def test_what_the_star_covers_is_hidden(self):
+        near, clock = self._at_rbs_742(), [101.0]
+        with mock.patch.object(fss_bridge.time, 'monotonic', lambda: clock[0]):
+            known = fss_bridge.FssSignals()
+            got = fss_bridge.read_fss_state(self.session, known, near)
+            self.assertEqual((set(got.hidden), got.hidden_by), ({1001}, 'star'))  # and not 1004, which is in front of it
+            clock[0] += 2.0  # the ship has moved out while the scanner is open. The size stays, and the distance is the list's own
+            self._place(0, (0.0, 0.0, 1000e6), True)
+            struct.pack_into('<4f', self.session.memory[self.OBJECTS], 0xA8, 0.0, 0.0, 0.0, 0.0)
+            self.assertEqual(set(fss_bridge.read_fss_state(self.session, known, near).hidden), set())
+            clock[0] += 30.0  # opened again. The old reading of the star does not count any more
+            self._at_rbs_742()
+            self.assertEqual(set(fss_bridge.read_fss_state(self.session, known, near).hidden), set())
+
+    def test_nothing_is_hidden_when_the_body_is_not_certain(self):
+        for change in ({'distance_m': 700e6}, {'distance_m': None}, {'radius_m': None}, {'radius_m': 700e6}, {'captured_mono': 50.0}):
+            with self.subTest(change), mock.patch.object(fss_bridge.time, 'monotonic', lambda: 101.0):
+                self.setUp()
+                near = SimpleNamespace(**{**vars(self._at_rbs_742()), **change})
+                got = fss_bridge.read_fss_state(self.session, fss_bridge.FssSignals(), near)
+                self.assertEqual((len(got.unfound), set(got.hidden)), (4, set()))
+        self.setUp()
+        self._at_rbs_742()
+        self.assertEqual(set(fss_bridge.read_fss_state(self.session, fss_bridge.FssSignals()).hidden), set())
+
+
 class DirectionTests(unittest.TestCase):
     def test_sound_side_and_height(self):
         right_and_up = sound_direction(view(), view(10, 6).forward)
@@ -771,3 +813,40 @@ class OutOfViewTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HiddenSignalTests(unittest.TestCase):
+    def test_visible_signals_come_first_and_a_hidden_one_says_why(self):
+        for lang, first, last, centred, planet, free in (
+                ('en', 'Signal 1, icy body, 40 right', 'Signal 2, icy body, behind the star, 5 left', 'Centred, behind the star',
+                 'Behind the planet', 'Matches'),
+                ('ko', '신호 1, 얼음 천체, 오른쪽 40도', '신호 2, 얼음 천체, 항성 뒤에 있음, 왼쪽 5도', '중앙, 항성 뒤에 있음',
+                 '행성 뒤에 있음', '주파수 일치')):
+            with self.subTest(lang), use_language(lang):
+                now = [0.0]
+                guide = FssGuide(clock=lambda: now[0])
+                there = {1: view(-5).forward, 2: view(40).forward}
+
+                def look(where, signals, hidden=(1,), by='star'):
+                    said = []
+                    for _ in range(10):
+                        now[0] += 0.1
+                        shot = replace(snap(where, signals, 0.47), hidden=frozenset(hidden), hidden_by=by)
+                        said += [text for key, text in guide.update(shot) if key == 'fss:aim']
+                    return said
+
+                self.assertEqual(look(view(), there), [first])  # the nearer one is hidden
+                self.assertEqual(look(view(), {1: there[1]}), [last])
+                self.assertEqual(look(view(-5), {1: there[1]}), [centred])
+                self.assertEqual(look(view(-5), {1: there[1]}, by='planet'), [planet])
+                self.assertEqual(look(view(-5), {1: there[1]}, hidden=()), [free])
+
+    def test_a_target_that_gets_hidden_is_left_for_a_visible_one(self):
+        now = [0.0]
+        guide = FssGuide(clock=lambda: now[0])
+        there = {1: view(5).forward, 2: view(40).forward}
+        for hidden, target in (((), 1), ((1,), 2), ((1, 2), 2)):
+            for _ in range(5):
+                now[0] += 0.1
+                guide.update(replace(snap(view(), there, 0.47), hidden=frozenset(hidden), hidden_by='star'))
+            self.assertEqual(guide.target, target)

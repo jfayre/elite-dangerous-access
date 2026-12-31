@@ -83,6 +83,8 @@ class FssGuide:
         self._prompt = ''
         self._signals: dict[int, Vec3] = {}         # every signal that is not found yet
         self._tunings: dict[int, float] = {}
+        self._hidden: frozenset[int] = frozenset()  # signals behind the star or planet beside the ship
+        self._hidden_by = ''
         self._no_list_since: float | None = None
         self._no_list_said = self._summary_said = False
         self._incomplete: tuple[int, int] = (0, 0)  # bodies not in the list, signals that cannot be read
@@ -123,7 +125,7 @@ class FssGuide:
     def state(self) -> dict[str, Any]:
         """For the session log, to see later why a zoom failed. The log takes no tuples."""
         return {'tuner': self._tuner, 'zoom': self._zoom, 'target': self._target, 'centred': self._centred,
-                'tuning': self._tunings.get(self._target), 'where': self._where, 'left': len(self._signals),
+                'tuning': self._tunings.get(self._target), 'where': self._where, 'left': len(self._signals), 'hidden': sorted(self._hidden),
                 'not_listed': self._incomplete[0], 'unreadable': list(self._unreadable)}
 
     def update(self, snapshot: Any, tuned_type: str | None = None, found: tuple[str, ...] | None = None,
@@ -140,6 +142,7 @@ class FssGuide:
         now, said = self._clock(), []
         view = View(snapshot.right, snapshot.up, snapshot.forward, snapshot.zoom)
         self._note_movement(now, view, snapshot.tuner)
+        self._hidden, self._hidden_by = snapshot.hidden, snapshot.hidden_by
         said += self._list(now, snapshot)
         said += self._not_listed(now, view, snapshot)
         if tuned_type is not None and tuned_type != self._type:
@@ -256,7 +259,8 @@ class FssGuide:
             return  # keep the target: the tuner has only gone past it, or is on a type that has nothing left
         off = {i: angle_deg(view.forward, self._signals[i]) for i in wanted}
         exact = [i for i in wanted if self._matches(i)] or wanted
-        keep = self._target in off
+        exact = [i for i in exact if i not in self._hidden] or exact  # the game does not zoom in on a hidden one
+        keep = self._target in off and (self._target not in self._hidden or self._target in exact)
         if keep and view.wide and not self._zooming:
             here = off[self._target]
             self._target_off = min(self._target_off, here)
@@ -278,7 +282,9 @@ class FssGuide:
         self._target_off, self._centred = off[self._target], False
 
     def _tuning_words(self) -> str:
-        """Whether the target matches the tuner, or which way to tune."""
+        """Whether the target can be zoomed in on, or which way to tune."""
+        if self._target in self._hidden:
+            return self._behind()
         if self._matches(self._target):
             return pick('주파수 일치', 'matches')
         step = self._tunings[self._target] - self._tuner
@@ -286,6 +292,9 @@ class FssGuide:
             return (pick('주파수를 많이 높이세요', 'tune much higher') if step > 0
                     else pick('주파수를 많이 낮추세요', 'tune much lower'))
         return pick('주파수를 높이세요', 'tune higher') if step > 0 else pick('주파수를 낮추세요', 'tune lower')
+
+    def _behind(self) -> str:
+        return pick('행성 뒤에 있음', 'behind the planet') if self._hidden_by == 'planet' else pick('항성 뒤에 있음', 'behind the star')
 
     def _aim(self, now: float, view: View) -> str | None:
         if self._target is None:
@@ -335,5 +344,7 @@ class FssGuide:
         if not name and (resting < REST_SECONDS or where == self._where):
             return None
         self._announced, self._where, self._said_at = self._target, where, (place, now)
+        if name and self._target in self._hidden:
+            name = f'{name}, {self._behind()}'
         text = f'{name}, {where}' if name else where
         return text[0].upper() + text[1:]

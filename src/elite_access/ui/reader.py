@@ -367,7 +367,8 @@ class _DefaultScaleformReader:
         session, _cache = self._ensure_session(context)
         if self._fss_signals is None:
             self._fss_signals = fss_bridge.FssSignals()
-        snapshot = fss_bridge.read_fss_state(session, self._fss_signals)
+        ship = self._ship_hub.latest_snapshot() if self._ship_hub is not None else None
+        snapshot = fss_bridge.read_fss_state(session, self._fss_signals, getattr(ship, 'near_body', None))
         if snapshot is None or not with_text:
             return snapshot, None
         if self._fss_screen is None:

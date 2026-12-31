@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import math
 import struct
 import time
-from typing import Any
+from typing import Any, Iterable
 
 from elite_access.native_client import NativeReadError
 from native.current_menu_probe import Limits, number
@@ -63,6 +63,10 @@ _MATRIX = 0x1A0       # in the camera object: rows right, up, forward, each 3 fl
 # scanner zooms in. Compared with how far signals are drawn from the middle, from there up to a zoom of 41500.
 _COVERS = 0x380
 _ROOT_CLASS = 'FssHUDApp'
+# The star or planet beside the ship covers a part of the sky, and the game does not zoom through it. Its size is known from
+# the cockpit. The scanner's list has the body too, and there the distance tells which one it is.
+_NEAR_BODY_SECONDS = 10.0  # our own choice: the cockpit is not read while the scanner is open, so this is from right before
+_SAME_DISTANCE = 0.01      # our own choice
 _REOPENED_SECONDS = 3.0  # without a reading for this long, the screen may have been closed in between
 
 Vec3 = tuple[float, float, float]
@@ -82,6 +86,8 @@ class FssSnapshot:
     bodies: int = 0  # stars, planets and moons seen in the list since the scanner was opened, found or not
     unreadable: tuple[str, ...] = ()  # signals still to be found that cannot be used, and why
     calibrated: bool = True  # False until the discovery scan. Then only the view is known, and no signal is read.
+    hidden: frozenset[int] = frozenset()  # ids of signals that the star or planet beside the ship covers
+    hidden_by: str = ''  # 'star' or 'planet'
 
 
 @dataclass(frozen=True)
@@ -115,6 +121,7 @@ class FssSignal:
     found: bool
     tuning: float
     direction: Vec3
+    distance: float
 
 
 def parse_signal(raw: bytes, body_vtable: int, other_vtable: int) -> FssSignal | str | None:
@@ -132,12 +139,22 @@ def parse_signal(raw: bytes, body_vtable: int, other_vtable: int) -> FssSignal |
     tuning, _width, _low, high = struct.unpack_from('<4f', raw, _OBJECT_TUNING)
     position = struct.unpack_from('<3d', raw, _OBJECT_POSITION)
     size = math.hypot(*position)
-    usable = 0.0 < size < math.inf and 0.0 <= tuning <= 1.0 and high > 0.0  # a star has no place on the bar
+    placed = 0.0 < size < math.inf
+    usable = placed and 0.0 <= tuning <= 1.0 and high > 0.0  # a star has no place on the bar
     if not usable and not found:
         return f'{ident}: tuning {tuning:.4g} of {high:.4g}, distance {size:.4g}'
     is_body = vtable == body_vtable and not _CLUSTER_BAND[0] <= tuning <= _CLUSTER_BAND[1]
     return FssSignal(ident, is_body, found, tuning,
-                     tuple(part / size for part in position) if usable else (0.0, 0.0, 0.0))
+                     tuple(part / size for part in position) if placed else (0.0, 0.0, 0.0), size if placed else 0.0)
+
+
+def covered_by(body: FssSignal, radius: float, signals: Iterable[FssSignal]) -> frozenset[int]:
+    """The signals behind a body, as seen from the ship."""
+    if not 0.0 < radius < body.distance:
+        return frozenset()
+    edge = math.cos(math.asin(radius / body.distance))
+    return frozenset(row.ident for row in signals if row.distance > body.distance and row.ident != body.ident
+                     and sum(a * b for a, b in zip(row.direction, body.direction)) > edge)
 
 
 class FssSignals:
@@ -149,11 +166,18 @@ class FssSignals:
         self.tunings: dict[int, float] = {}
         self.bodies: set[int] = set()  # one can drop out of the list for a while, so they are collected
         self.unreadable: tuple[str, ...] = ()
+        self._cover: tuple[int, float, str] | None = None  # id, radius and kind of the body beside the ship
+        self.hidden: frozenset[int] = frozenset()
 
-    def update(self, session: Any, system: int, system_slot: int, recipe: FssRecipe) -> None:
+    @property
+    def hidden_by(self) -> str:
+        return self._cover[2] if self._cover is not None else ''
+
+    def update(self, session: Any, system: int, system_slot: int, recipe: FssRecipe, near: Any = None) -> None:
         now = time.monotonic()
         if now - self._last > _REOPENED_SECONDS:  # ids can stand for other signals now
             self._tried, self.unfound, self.tunings, self.bodies, self.unreadable = 0.0, None, {}, set(), ()
+            self._cover, self.hidden = None, frozenset()
         self._last = now
         if now - self._tried < _REFRESH_SECONDS:
             return
@@ -167,6 +191,18 @@ class FssSignals:
         self.bodies |= {ident for ident, row in signals.items() if row.is_body}
         self.unfound = tuple((ident, row.direction) for ident, row in signals.items() if not row.found)
         self.tunings = {ident: signals[ident].tuning for ident, _direction in self.unfound}
+        self._cover = self._cover or self._body_beside(signals.values(), near, now)
+        body = signals.get(self._cover[0]) if self._cover is not None else None
+        self.hidden = covered_by(body, self._cover[1], signals.values()) & self.tunings.keys() if body is not None else frozenset()
+
+    @staticmethod
+    def _body_beside(signals: Iterable[FssSignal], near: Any, now: float) -> tuple[int, float, str] | None:
+        """Which entry of the list is the body that the cockpit was near. None when that is not certain."""
+        far, radius = getattr(near, 'distance_m', None), getattr(near, 'radius_m', None)
+        if not far or not radius or now - near.captured_mono > _NEAR_BODY_SECONDS:
+            return None
+        same = [row for row in signals if row.is_body and abs(row.distance - far) <= _SAME_DISTANCE * far]
+        return (same[0].ident, radius, 'star' if near.is_star else 'planet') if len(same) == 1 else None
 
     @staticmethod
     def _system_slots(session: Any, system: int, slot: int, vtable: int) -> dict[int, int]:
@@ -212,7 +248,8 @@ def _discard(session: Any) -> None:
             pass
 
 
-def read_fss_state(session: Any, signals: FssSignals | None = None) -> FssSnapshot | None:
+def read_fss_state(session: Any, signals: FssSignals | None = None, near: Any = None) -> FssSnapshot | None:
+    """``near`` is the star or planet beside the ship, as the cockpit's reader had it last (``NearBodyView``)."""
     recipe = KNOWN_FSS_RECIPES_BY_BUILD.get(session.build_id)
     ctrl_vt = KNOWN_SINGLETON_VTABLES_BY_BUILD.get(session.build_id, {}).get('FSSCtrl')
     if recipe is None or ctrl_vt is None or session.packet_id is not None:
@@ -243,9 +280,9 @@ def read_fss_state(session: Any, signals: FssSignals | None = None) -> FssSnapsh
         zoom = 1.0 / covers
         if tuner == _NOT_CALIBRATED or signals is None:
             return FssSnapshot(tuner, *rows, zoom, calibrated=tuner != _NOT_CALIBRATED)
-        signals.update(session, struct.unpack('<Q', fields[_SYSTEM])[0], ctrl + _SYSTEM[0], recipe)
+        signals.update(session, struct.unpack('<Q', fields[_SYSTEM])[0], ctrl + _SYSTEM[0], recipe, near)
         return FssSnapshot(tuner, *rows, zoom, signals.unfound, signals.tunings,
-                           len(signals.bodies), signals.unreadable)
+                           len(signals.bodies), signals.unreadable, hidden=signals.hidden, hidden_by=signals.hidden_by)
     except PacketAnchorChanged:
         return None  # something moved while it was read; the next poll tries again
     finally:
