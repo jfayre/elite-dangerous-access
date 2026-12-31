@@ -57,6 +57,7 @@ _OBJECT_ID, _OBJECT_TUNING, _OBJECT_SIZE = 0x10, 0xA8, 0xB8
 # has the bodies and asteroid clusters, the other the rest. Each is a number of signals, a number of places and a pointer to
 # one bit for each place, set while it is in use, followed by the places: a key and a pointer to the signal. A place that is
 # not in use can still hold an old pointer. (The plain list at +0x290 has only what is in view, so it changes with each turn.)
+# A table is its count, then its room at 0x170 or 0x1B0 and its list at 0x178 or 0x1B8.
 _SYSTEM, _SYSTEM_TABLES, _SYSTEM_SIZE, _SYSTEM_ROOM = (0x138, 8), (0x168, 0x1A8), 0x1C0, 1024
 # The ship moves on, and zoomed in thousands of times that shows, so the positions are read often.
 _OBJECTS_PER_PACKET, _REFRESH_SECONDS = 16, 0.3
