@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
 import time
 from typing import Any
 
@@ -20,6 +21,7 @@ from .datastore_views import (
 )
 from .entity_readers import NativeEntityContext, NativeEntityContextReader
 from .galaxy_map_reader import NativeGalaxyMapReader
+from .route_end import RouteEndReader
 from .system_map_reader import NativeSystemMapReader
 from .loadout_readers import NativeLoadoutCargoReader
 from .mission_reader import NativeActiveMissionsReader
@@ -84,6 +86,7 @@ class DataFlowHub:
         self.route_reader = route_reader or NativeRouteReader()
         self.galaxy_map_reader = galaxy_map_reader or NativeGalaxyMapReader()
         self.system_map_reader = NativeSystemMapReader()
+        self.route_end_reader = RouteEndReader()
         self._identity: tuple[int | None, str | None, str, int] | None = None
         self._generation: int = 0
         self._latest: DataFlowSnapshot | None = None
@@ -106,6 +109,7 @@ class DataFlowHub:
         self.route_reader.invalidate()
         self.galaxy_map_reader.invalidate()
         self.system_map_reader.invalidate()
+        self.route_end_reader.invalidate()
         self._identity = None
         self._latest = None
         self._cached_subtrees.clear()
@@ -460,6 +464,7 @@ class DataFlowHub:
         native_cargo_items: tuple[CargoItemView, ...] | None = None
         native_missions: tuple[MissionItemView, ...] | None = None
         native_route_hops: tuple[RouteHop, ...] | None = None
+        route_end: tuple[int, int] | None = None
         ship_ent_addr = getattr(ship_snapshot, 'ship_entity_addr', 0) if ship_snapshot is not None else 0
         packet_open = False
         try:
@@ -526,6 +531,8 @@ class DataFlowHub:
             native_route_hops = self.route_reader.read_in_packet(
                 session, game, build_id=build_id,
             )
+            if native_route_hops:
+                route_end = self.route_end_reader.read_in_packet(session, game, build_id=build_id)
 
             end_fn = getattr(session, 'end_retry', None) or getattr(session, 'end', None)
             end_res = end_fn() if callable(end_fn) else None
@@ -574,6 +581,8 @@ class DataFlowHub:
             native_route_hops=native_route_hops,
             prev=(prev.location_route if prev is not None else None),
         )
+        location_route = replace(location_route, route_end=self.route_end_reader.judge(
+            route_end, location_route.route_hops, prev.location_route.route_end if prev is not None else None))
         inventory_modules = parse_inventory_modules_view(
             _cached('PlayerData'),
             _cached('Spaceship'),
@@ -619,7 +628,9 @@ class DataFlowHub:
     def read_system_map(self, session, game: dict[str, Any] | None):
         """Read the open System Map (fail-closed by build)."""
         ok, bid = self._ensure_identity(session, game)
-        return self.system_map_reader.read(session, {**(game or {}), 'build_id': bid}) if ok else None
+        shown = self.system_map_reader.read(session, {**(game or {}), 'build_id': bid}) if ok else None
+        self.route_end_reader.learn_from_map(shown)
+        return shown
 
     def read_galaxy_map(self, session, game: dict[str, Any] | None, **wanted) -> GalaxyMapSnapshot | None:
         """Read the Galaxy Map's camera and the stars around a place (fail-closed by build)."""

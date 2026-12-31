@@ -35,6 +35,17 @@ def _route_entries(nav_route: Any) -> list[dict]:
     return [e for e in route if isinstance(e, dict)] if isinstance(route, list) else []
 
 
+def route_goal(nav_route: Any) -> str | None:
+    """Where the plotted route ends: the last system, or the place in it that the player plotted to."""
+    last = next(reversed(_route_entries(nav_route)), {})
+    system, end = _text(last.get('StarSystem')), nav_route.get('End') if isinstance(nav_route, dict) else None
+    if not system or not isinstance(end, dict) or end.get('SystemAddress') != last.get('SystemAddress'):
+        return system or None
+    if name := _text(end.get('Name')):
+        return t('{sys}의 {name}', '{name} in {sys}', name=name, sys=system)
+    return t('{sys}의 이름을 알 수 없는 장소', 'a place in {sys}, name not known', sys=system)
+
+
 def _light_years(a: dict | None, b: dict) -> float | None:
     try:
         distance = math.dist(a['StarPos'], b['StarPos'])

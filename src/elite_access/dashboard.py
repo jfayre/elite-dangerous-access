@@ -15,6 +15,7 @@ from typing import Any, Mapping
 from .accessibility import AccessibilityEngine, FOCUS, GUI_FOCUS, INFO
 from .approach_speed import TOO_FAST_S
 from .docking_reasons import docking_denied_reason
+from .destination import route_goal
 from .i18n import format_credits, format_tons, is_korean, join_names, pick, plural_en, position_text, t
 from .protocol import SpeechMessage
 from .state_catalog import (
@@ -1158,7 +1159,7 @@ class ShipDashboard:
             route_text = pick('설정된 항로 없음', 'No plotted route')
             if route_snap and isinstance(route_snap.get('Route'), list) and route_snap['Route']:
                 route = route_snap['Route']
-                dest_name = route[-1].get('StarSystem') or pick('알 수 없음', 'Unknown')
+                dest_name = route_goal(route_snap) or pick('알 수 없음', 'Unknown')
                 hops = len(route) - 1
                 route_text = t(
                     '{hops}회 경유, 최종 목적지 {dest}',
