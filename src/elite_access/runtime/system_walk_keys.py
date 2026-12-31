@@ -11,81 +11,157 @@ from ..system_flight import SystemFlight
 from ..system_walk import GROUND, SystemWalk, describe, rows
 from ..ui import UIProvider
 
-MAPS = (6, 7)  # GuiFocus. It stays on the Galaxy Map for some seconds after the System Map opened, so the map itself is asked.
+SYSTEM_MAP = 7
+MAPS = (6, SYSTEM_MAP)  # GuiFocus. It stays on the Galaxy Map for some seconds after the System Map opened, so the map itself is asked.
 # All numbers are our own choice.
-POLL_OPEN_S, POLL_CLOSED_S = 0.1, 0.4
-OLD_S = 1.0  # a reading older than this does not show that the map is open
+POLL_OPEN_S, POLL_CLOSED_S = 0.1, 0.2
+OLD_S = 1.0  # a reading older than this says nothing about now
+GRACE_S = 0.8  # how long the last reading counts when one is missed. A missing reading means "not known" and not "closed"
+UNREADABLE_S = 3.0  # how long there may be no reading at all before the map counts as unreadable
 EMPTY_S = 0.4  # how long the pointer is over nothing before that is said
-QUIET_AFTER_S = 1.0  # after a trip, so that the line about its end is not said twice
+QUIET_AFTER_S = 1.0  # after a trip, so that its end is not said twice. The player's next key ends it
+ROUTE_WAIT_S = 1.5  # how long the game's line about a route waits for the name of the place
+ROUTE_KEY = 'ship:nav_route_plotted'
 WAYS = {'walk_right': 'out', 'walk_left': 'in', 'walk_rim': 'down', 'walk_centre': 'up', 'walk_down': 'next_star', 'walk_up': 'previous_star'}
 
 
 class SystemWalkMixin:
     """Belongs to the worker. It comes before the mixins of the Galaxy Map and of the search, which ask it what is open."""
 
-    _system_map: Any = None  # the newest reading of the open map
+    _system_map: Any = None  # the last good reading of the open map
+    _system_busy = ''  # 'loading' or 'unreadable' while the map is open without a reading
+    _system_unread_since: float | None = None
     _system_walk: SystemWalk | None = None
     _system_flight: SystemFlight | None = None
     _system_poll_due = 0.0
     _system_rows: tuple[Any, tuple] = (None, ())
     _system_empty_since: float | None = None
     _system_empty_said = True
-    _system_quiet_until = 0.0
+    _system_quiet: tuple[float, int] = (0.0, 0)  # until when, and the player's last key before it began
+    _system_held: tuple[Any, float] | None = None  # a menu line that waits for a newer reading of the pointer, and since when
+    _system_route: tuple[Any, float] | None = None  # the game's line about a route, and since when it waits
+    _system_named_at = -1e9  # when the mod last named the place where the route ends
+    _system_follow = False  # after a trip the walk goes to what the pointer is on
 
     def _on_system_map(self) -> bool:
         return self._system_map is not None
 
-    def _system_answer(self) -> Any:
-        """The newest reading, or None when the map is closed."""
+    def _system_map_in_front(self) -> bool:
+        """Also while it loads or can't be read. The keys of the Galaxy Map rest then."""
+        return self._system_map is not None or bool(self._system_busy)
+
+    def _system_look(self) -> Any:
+        """The newest reading, which has no places while the map loads. None when the map is closed or was not read."""
         if self._read_valid_state('navigation.gui_focus') not in MAPS:
             return None
         seen = self.provider.poll_system_map()
         return seen if seen is not None and time.monotonic() - seen.captured_mono <= OLD_S else None
 
+    def _system_answer(self) -> Any:
+        """The newest reading with places, for the trips. These stop at once when one is missing."""
+        seen = self._system_look()
+        return seen if seen is not None and not seen.loading else None
+
     def _sync_system_map(self) -> None:
-        now = time.monotonic()
-        if not isinstance(self.provider, UIProvider) or now < self._system_poll_due:
+        if not isinstance(self.provider, UIProvider):
             return
-        before, self._system_map = self._system_map, self._system_answer()
-        self._system_poll_due = now + (POLL_OPEN_S if self._system_map is not None else POLL_CLOSED_S)
+        now = time.monotonic()
+        self._end_of_trip(now)
+        if now >= self._system_poll_due:
+            before, seen = self._system_map, self._system_look()
+            self._take_reading(before, seen, now)
+            self._system_poll_due = now + (POLL_OPEN_S if self._system_map_in_front() else POLL_CLOSED_S)
+            if self._system_map is not None and self._system_map is not before:
+                self._see_system_map(before, self._system_map, now)
+        if self._system_route is not None and (not self._on_system_map() or now - self._system_route[1] >= ROUTE_WAIT_S):
+            self._release_route_line()
+
+    def _take_reading(self, before: Any, seen: Any, now: float) -> None:
+        gui = self._read_valid_state('navigation.gui_focus')
+        if seen is not None and not seen.loading:
+            self._system_map, self._system_busy, self._system_unread_since = seen, '', None
+        elif seen is None and gui in MAPS and before is not None and now - before.captured_mono <= GRACE_S:
+            pass
+        else:
+            self._system_map = self._system_held = None
+            self._system_unread_since = (self._system_unread_since or now) if seen is None and gui == SYSTEM_MAP else None
+            if seen is not None:
+                self._system_busy = 'loading'  # the map itself says so, however long it takes
+            elif self._system_unread_since is not None:
+                self._system_busy = 'loading' if now - self._system_unread_since < UNREADABLE_S else 'unreadable'
+            else:
+                self._system_busy = ''
+
+    def _end_of_trip(self, now: float) -> None:
         flight = self._system_flight
         said = flight.take_result() if flight is not None else None
-        if said:
-            self._system_quiet_until = now + QUIET_AFTER_S
-            self._say_walk(said)
-        new = self._system_map
-        if new is None:
+        if not said:
             return
+        self._say_walk(said)
+        self._system_follow = True
+        if flight.arrived:  # the menu's own line about the place would say the same again
+            self._system_held, self._system_quiet = None, (now + QUIET_AFTER_S, self._human_input_probe()[1])
+        elif self._system_held is not None:
+            self._system_held = self._system_held[0], now
+
+    def _see_system_map(self, before: Any, new: Any, now: float) -> None:
         walk = self._system_walk = self._system_walk or SystemWalk()
         walk.see(new)
         if before is None or before.system != new.system:
             self._system_empty_since, self._system_empty_said = None, True
-            walk.first()
             self._say_walk(walk.opened())
             self.record('system', 'system_map', {'text': walk.opened(), 'cut': new.cut})
             return
         if new.destination != before.destination and new.destination:
-            self._say_destination(new)
+            self._say_destination(new, now)
+        flight = self._system_flight
         if flight is not None and flight.running:
             self._system_empty_said = True
-        else:
-            self._follow_pointer(before, new, now)
+            return
+        self._follow_pointer(before, new, now)
+        self._judge_held_line(new, now)
 
-    def _say_destination(self, new: Any) -> None:
-        name = self._system_walk.name_of(new.destination)
-        if new.ship_system == new.system:
+    def _judge_held_line(self, new: Any, now: float) -> None:
+        """Say the line that waited, now that a reading from after it tells whether the pointer is on something."""
+        if self._system_held is None or new.captured_mono <= self._system_held[1]:  # the clock of Windows moves in steps of 16 ms
+            return
+        focus = self.provider.focus_now()
+        if focus is None and now - self._system_held[1] < 1.0:  # it is not known for a moment after every key
+            return
+        message, self._system_held = self._system_held[0], None
+        if new.under or focus is not None and focus.control_name != 'map_selection':
+            self.deliver([message])
+
+    def _say_destination(self, new: Any, now: float) -> None:
+        name, here = self._system_walk.name_of(new.destination), new.ship_system == new.system
+        if name is None and self._system_route is not None:  # the game's line says more
+            self._release_route_line()
+            return
+        if here:
             text = t('{name} 목표로 설정됨', 'Target set, {name}', name=name) if name else t('목표 설정됨', 'Target set')
         else:
             text = t('{name}까지 경로 설정 완료', 'Route plotted to {name}', name=name) if name else t('경로 설정 완료', 'Route plotted')
+        if name:
+            self._system_route, self._system_named_at = None, now
         self._say_walk(text)
         self.record('system', 'system_map', {'text': text, 'destination': f'{new.destination:#x}'})
+
+    def _release_route_line(self) -> None:
+        message, self._system_route = self._system_route[0], None
+        self._system_route_free = True
+        try:
+            self.deliver([message])
+        finally:
+            self._system_route_free = False
+
+    _system_route_free = False
 
     def _follow_pointer(self, before: Any, new: Any, now: float) -> None:
         """The walk goes on from what the pointer is on. The menu reader names that, but over nothing it would read the open card again."""
         if new.under:
-            if new.under != before.under:
+            if new.under != before.under or self._system_follow:
                 self._system_walk.go_to(new.under)
-            self._system_empty_since, self._system_empty_said = None, False
+            self._system_empty_since, self._system_empty_said, self._system_follow = None, False, False
         elif self._system_empty_since is None:
             self._system_empty_since = now
         elif not self._system_empty_said and now - self._system_empty_since >= EMPTY_S and self._pointer_has_focus():
@@ -101,17 +177,38 @@ class SystemWalkMixin:
             return True
         if not self._on_system_map() or getattr(getattr(message, 'lease', None), 'scope', None) != 'current_menu':
             return False
-        flight = self._system_flight
-        if flight is not None and flight.running or time.monotonic() < self._system_quiet_until:
+        focus = self.provider.focus_now()
+        if focus is not None and focus.control_name != 'map_selection':  # a menu, a card or a small window
+            return False
+        flight, now = self._system_flight, time.monotonic()
+        moving = flight is not None and flight.running
+        if not moving and now < self._system_quiet[0] and self._human_input_probe()[1] <= self._system_quiet[1]:
             return True
-        return not self._system_map.under and self._pointer_has_focus()
+        if not moving and self._system_map.under:
+            return False
+        self._system_held = message, now  # the reading of the pointer is a little older than the line
+        return True
 
     def _said_by_the_map(self, message: Any) -> bool:
-        """Whether this line says less than what the open map says itself."""
-        return self._on_system_map() and str(getattr(message, 'key', '')).startswith(('status:gui_focus', 'ship:nav_route_plotted'))
+        """Whether this line says less than what the open map says itself. The game's line about a route waits for that."""
+        key = str(getattr(message, 'key', ''))
+        if not self._on_system_map() or self._system_route_free:
+            return False
+        if key.startswith('status:gui_focus'):
+            return self._read_valid_state('navigation.gui_focus') == SYSTEM_MAP
+        if not key.startswith(ROUTE_KEY):
+            return False
+        now = time.monotonic()
+        if now - self._system_named_at > 2 * ROUTE_WAIT_S:
+            self._system_route = message, now
+        return True
 
     def _handle_system_walk(self, topic: str) -> None:
         walk, flight = self._system_walk, self._system_flight
+        if self._system_map is None:
+            self._say_walk(t('성계 지도 로딩 중', 'The System Map is still loading') if self._system_busy == 'loading'
+                           else t('성계 지도를 읽을 수 없음', 'The System Map can not be read'))
+            return
         if flight is not None and flight.running:  # the key ends the flight, which says so
             return
         if topic == 'walk_go':
@@ -124,6 +221,9 @@ class SystemWalkMixin:
     def _go_on_system_map(self) -> None:
         stop = self._system_walk.stop
         place, name = stop.place, stop.place.name or describe(stop)
+        if place.kind == 'centre':  # nothing is drawn there
+            self._say_walk(t('포인터가 {name}(으)로 갈 수 없음', 'The pointer can not go to {name}', name=name))
+            return
         if place.kind in GROUND:  # these lie on the planet itself, too close together to point at
             place = stop.around
             name = t('{site}이(가) 있는 {planet}', '{planet}, where {site} is', planet=place.name, site=stop.place.name) if stop.place.name else place.name

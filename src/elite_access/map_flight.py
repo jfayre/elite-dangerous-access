@@ -85,5 +85,7 @@ class MapFlight:
             raise Stopped(t('취소됨', 'cancelled'))
         if self._clock() > self._until:
             raise Stopped(t('시간이 너무 오래 걸림', 'it took too long'))
+        if not self._on_map():
+            raise Stopped(t('지도가 닫혔거나 읽을 수 없음', 'the map is closed or can not be read'))
         if not self._may_press():
             raise Stopped(t('입력 중이거나 다른 화면이 열려 있음', 'you are typing or another window is open'))

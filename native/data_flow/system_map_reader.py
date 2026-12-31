@@ -85,11 +85,13 @@ class NativeSystemMapReader:
         build = str(getattr(session, 'build_id', '') or (game or {}).get('build_id') or '') if session is not None else ''
         if build not in KNOWN_SYSTEM_MAP_POOLS_BY_BUILD:
             return None
-        for _ in range(ATTEMPTS):  # the pointer may move in the middle of a reading
-            found = packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build))
+        for attempt in range(ATTEMPTS):  # the pointer may move in the middle of a reading
+            # The last try goes without the names, because one address that can't be read spoils the whole reading.
+            with_names = attempt < ATTEMPTS - 1
+            found = packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build, with_names))
             if found is not None:
                 self._kept = found
-                return found[2] if found[2].top is not None else None
+                return found[2] if found[2].top is not None or found[2].loading else None
         self._kept = None
         return None
 
@@ -100,7 +102,7 @@ class NativeSystemMapReader:
         slab = cached[0] if cached is not None else at - spec.instance_offset
         return session.module_base + spec.pool_rva + spec.slab_offset, slab, at - slab + offset
 
-    def _read(self, session: Any, game: dict[str, Any], build: str) -> tuple[int, float, SystemMapSnapshot] | None:
+    def _read(self, session: Any, game: dict[str, Any], build: str, with_names: bool) -> tuple[int, float, SystemMapSnapshot] | None:
         """The top of the tree, when the tree was read, and the reading, which has no top while the map is closed. None to try again."""
         closed = 0, 0.0, SystemMapSnapshot(captured_mono=time.monotonic(), system=0, name='', top=None, pointer=(0.0, 0.0))
         # Alone first, because it is asked for all the time while the Galaxy Map is open.
@@ -116,7 +118,7 @@ class NativeSystemMapReader:
 
         top = pointer(field('SystemMap', 0x218))
         if not top:
-            return closed
+            return 0, 0.0, replace(closed[2], loading=True)
         across, _, down = struct.unpack('<3f', field('SystemMapCamera', 0x110, 12))
         if not (math.isfinite(across) and math.isfinite(down)):
             return None
@@ -129,7 +131,7 @@ class NativeSystemMapReader:
             return top, kept[1], replace(kept[2], **now)
         nodes, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
         places = self._places(session, session.module_base, build, nodes, below, ground)
-        if 'LocationInformationComponent' in parts:
+        if with_names and 'LocationInformationComponent' in parts:
             names = self._names(session, parts['LocationInformationComponent'], field('LocationInformationComponent', 0x200))
             self._name(places, names)
         tree = self._assemble(top, None, places, below, ground)
@@ -228,7 +230,8 @@ class NativeSystemMapReader:
             if place.name is None:
                 nameless[place.number, place.kind].append(at)
         for key, found in names.items():
-            if len(found) <= len(nameless.get(key, ())):
+            # The pointer goes to an installation itself, so its name has to be certain. On the ground it only goes to the planet.
+            if len(found) <= len(nameless.get(key, ())) and (key[1] != 'installation' or len(nameless[key]) == 1):
                 for at, name in zip(nameless[key], found):
                     places[at] = replace(places[at], name=name)
 

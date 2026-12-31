@@ -29,6 +29,7 @@ class SystemFlight(MapFlight):
     def __init__(self, *, look: Callable[[], Any], **more: Any) -> None:
         super().__init__(**more)
         self._look_now = look  # the newest reading, without waiting
+        self.arrived = False  # whether the last trip got there
 
     def _name(self, place: Any) -> str:
         return place.name
@@ -51,7 +52,7 @@ class SystemFlight(MapFlight):
 
     def run(self, place: Any, keys: Keys) -> str:
         """Go there and return what to say."""
-        name, moved = place.name, False
+        name, self.arrived = place.name, False
         self._until = self._clock() + MOST_SECONDS
         if not self._hands_off():
             return t('{name}: 키를 놓고 다시 시도', '{name}: let go of the keys and try again', name=name)
@@ -60,6 +61,7 @@ class SystemFlight(MapFlight):
             if self._menu():
                 raise Stopped(t('메뉴에 포커스가 있음', 'a menu has the focus'))
             self._go(place, keys)
+            self.arrived = True
             return t('{name}, 스페이스를 짧게 누르면 열기, 길게 누르면 경로 설정', '{name}, tap Space to open it, hold Space to plot', name=name)
         except Stopped as why:
             self._note({'step': 'stopped', 'why': str(why)})

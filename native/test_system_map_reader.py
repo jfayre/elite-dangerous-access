@@ -168,7 +168,8 @@ class SystemMapReaderTests(unittest.TestCase):
         self.assertIsNone(game.read())
         loading = Game()
         loading.show(0)
-        self.assertIsNone(loading.read())
+        got = loading.read()
+        self.assertEqual((got.loading, got.top), (True, None))
 
     def test_the_tree_is_kept_while_only_the_pointer_moves(self) -> None:
         game = Game()
@@ -206,6 +207,18 @@ class SystemMapReaderTests(unittest.TestCase):
         game.show(owaha(game)['top'])
         game.q(game.parts['LocationInformationComponent'] + 0x200, 0x1234567)
         self.assertEqual(len(game.read().top.children), 4)
+        info = game.put(bytes(0x3C0))
+        game.q(info + 0x388, 3)
+        game.q(info + 0x390, 0x30000000000)  # the rows are gone
+        game.q(game.parts['LocationInformationComponent'] + 0x200, info)
+        self.assertEqual(len(game.read().top.children), 4)
+
+    def test_an_installation_is_named_only_when_there_is_no_other(self) -> None:
+        for names in (('One', 'Two'), ('One',)):
+            game = Game()
+            game.show(game.node('star', 'S', 0, children=(game.node('planet', 'P', 1, children=tuple(game.node('installation', None, 1) for _ in range(2))),)))
+            game.location(*((name, 1, 'InstallationBodySite', '') for name in names))
+            self.assertEqual([p.name for p in game.read().top.children[0].children], [None, None])
 
 
 if __name__ == '__main__':

@@ -21,11 +21,15 @@ VK = {topic: vk for (vk, _mod), topic in WALK_KEY_MAP.items()}
 class Provider:
     def __init__(self) -> None:
         self.map: SystemMapSnapshot | None = None
-        self.focus = SimpleNamespace(control_name='map_selection', control_class=None, popup_label=None)
-        self.galaxy_polls = 0
+        self.focus = SimpleNamespace(control_name='map_selection', control_class=None, popup_label=None, section_name=None, description=None)
+        self.galaxy_polls, self.typing = 0, False
+        self.answer = None
 
     def poll_system_map(self):
-        return replace(self.map, captured_mono=time.monotonic()) if self.map is not None else None
+        """The answer to the look before this one, as the real provider gives it."""
+        before = self.answer
+        self.answer = replace(self.map, captured_mono=time.monotonic()) if self.map is not None else None
+        return before
 
     def poll_galaxy_map(self, **_wanted):
         self.galaxy_polls += 1
@@ -34,21 +38,23 @@ class Provider:
         return self.focus
 
     def in_text_input(self):
-        return False
+        return self.typing
 
 
 class Worker(SystemWalkMixin, GalaxyWalkMixin, NavSearchMixin):
     def __init__(self) -> None:
         self.provider, self.dashboard_gate, self.bindings = Provider(), DashboardKeyGate(), {}
         self.states, self.front, self.spoken, self.pressed = {'navigation.gui_focus': 7}, True, [], []
+        self.last_key = 0
         self.engine = SimpleNamespace(make_message=lambda text, _p, key, scope: (text, key))
 
-    def deliver(self, messages): self.spoken += [m[0] for m in messages]
+    def deliver(self, messages):
+        self.spoken += [m[0] if isinstance(m, tuple) else m.text for m in messages if isinstance(m, tuple) or not self._said_by_the_map(m)]
     def record(self, *_a): pass
     def _read_valid_state(self, key): return self.states.get(key)
     def _is_game_foreground(self): return self.front
     def _is_in_game_cockpit(self): return True
-    def _human_input_probe(self): return False, 0
+    def _human_input_probe(self): return False, self.last_key
 
     def _send_align_key(self, key, _modifiers, _seconds, until=None):
         self.pressed.append(key)
@@ -96,12 +102,17 @@ class SystemMapInTheWorker(unittest.TestCase):
             patch = mock.patch(f'elite_access.runtime.{name}', value)
             patch.start()
             self.addCleanup(patch.stop)
+        # The same waits, only shorter.
+        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2)):
+            patch = mock.patch(f'elite_access.runtime.system_walk_keys.{name}', value)
+            patch.start()
+            self.addCleanup(patch.stop)
         self.w = Worker()
         self.w.provider.map = ay_indi()
-        self.w.tick()
+        self.w.tick(0.04)
 
     def line(self, key: str = 'menu', scope: str = 'current_menu'):
-        return SimpleNamespace(key=key, lease=SimpleNamespace(scope=scope))
+        return SimpleNamespace(key=key, text=key, lease=SimpleNamespace(scope=scope))
 
     def test_opening_is_said_once(self) -> None:
         self.w.tick(0.05)
@@ -110,7 +121,7 @@ class SystemMapInTheWorker(unittest.TestCase):
 
     def test_the_keys_walk_the_system_also_while_the_game_still_says_galaxy_map(self) -> None:
         self.w.states['navigation.gui_focus'] = 6
-        self.w.tick()
+        self.w.tick(0.04)
         self.assertTrue(self.w.key(VK['walk_right'], ctrl=True))
         self.assertEqual(self.w.spoken[-1], 'AY Indi A A Belt, belt')
         self.w.key(VK['walk_down'], ctrl=True)
@@ -119,7 +130,7 @@ class SystemMapInTheWorker(unittest.TestCase):
 
     def test_the_galaxy_map_gets_its_keys_back(self) -> None:
         self.w.provider.map, self.w.states['navigation.gui_focus'] = None, 6
-        self.w.tick()
+        self.w.tick(0.5)
         self.assertFalse(self.w._on_system_map())
         self.assertTrue(self.w._on_galaxy_map())
 
@@ -140,20 +151,19 @@ class SystemMapInTheWorker(unittest.TestCase):
     def test_ctrl_enter_on_a_settlement_goes_to_its_planet(self) -> None:
         w = self.w
         w.provider.map = owaha()
-        w.tick()
+        w.tick(0.04)
         w._system_walk.go_to(next(g.key for g in find(w.provider.map.top, 'Owaha 2').ground if g.name))
         w.target = find(w.provider.map.top, 'Owaha 2')
         w.key(VK['walk_go'], ctrl=True)
-        w.tick(1.0)
+        w.tick(0.5)
         self.assertEqual(w.spoken[-2], 'Going to Owaha 2, where Bloom Biological Institution is')
 
     def test_the_destination_is_named_once(self) -> None:
         w = self.w
         top = w.provider.map.top
         dock = find(top, 'Farkas Dock')
-        self.assertTrue(w._said_by_the_map(self.line('ship:nav_route_plotted', 'journal_event')))
         w.provider.map = replace(w.provider.map, top=replace(top, children=(replace(dock, number=77), *top.children)))
-        w.tick()
+        w.tick(0.04)
         w.provider.map = replace(w.provider.map, destination=77)
         w.tick(0.05)
         self.assertEqual(w.spoken[1:], ['Route plotted to Farkas Dock'])
@@ -168,7 +178,8 @@ class SystemMapInTheWorker(unittest.TestCase):
         w = self.w
         dock = find(w.provider.map.top, 'Farkas Dock').key
         w.provider.map = replace(w.provider.map, under=dock)
-        w.tick()
+        w.tick(0.04)
+        w.tick(0.04)
         self.assertFalse(w._nav_quiet(self.line()))
         self.assertEqual(w._system_walk.at.name, 'Farkas Dock')  # the walk follows the pointer
         w.provider.map = replace(w.provider.map, under=0)
@@ -182,18 +193,135 @@ class SystemMapInTheWorker(unittest.TestCase):
     def test_nothing_is_claimed_in_another_window_or_when_the_map_is_closed(self) -> None:
         w = self.w
         w.front = False
-        w.tick()
+        w.tick(0.04)
         self.assertFalse(w.dashboard_gate.status()['walk_keys_active'])
-        w.front, w.provider.map = True, None
-        w.tick()
+        w.front, w.provider.map, w.states['navigation.gui_focus'] = True, None, 0
+        w.tick(0.04)
         self.assertFalse(w.dashboard_gate.status()['walk_keys_active'])
         self.assertFalse(w.key(ord('F'), ctrl=True))
 
     def test_an_old_answer_does_not_count_as_an_open_map(self) -> None:
         w = self.w
         w.provider.poll_system_map = lambda: replace(ay_indi(), captured_mono=time.monotonic() - 5)
-        w.tick()
+        w.tick(0.5)
         self.assertFalse(w._on_system_map())
+
+    # --- found by the review ---
+    def test_a_name_that_comes_before_the_reading_is_said_a_moment_later(self) -> None:
+        w = self.w
+        w.provider.map = replace(w.provider.map, under=find(w.provider.map.top, 'Farkas Dock').key)
+        self.assertTrue(w._nav_quiet(self.line('Map cursor, Farkas Dock')))  # the last reading still had nothing under the pointer
+        w.tick(0.1)
+        self.assertEqual(w.spoken[1:], ['Map cursor, Farkas Dock'])
+
+    def test_a_held_line_over_nothing_is_thrown_away(self) -> None:
+        w = self.w
+        self.assertTrue(w._nav_quiet(self.line('the open card')))
+        w.tick(0.1)
+        w.provider.map = replace(w.provider.map, under=find(w.provider.map.top, 'Farkas Dock').key)
+        w.tick(0.05)
+        self.assertNotIn('the open card', w.spoken)
+
+    def go(self, name: str) -> None:
+        self.w.target = find(self.w.provider.map.top, name)
+        self.w._system_walk.go_to(self.w.target.key)
+        self.w.key(VK['walk_go'], ctrl=True)
+
+    def test_the_card_opened_right_after_a_trip_is_said(self) -> None:
+        w = self.w
+        self.go('Farkas Dock')
+        w.tick(0.5)
+        self.assertTrue(w.spoken[-1].startswith('Farkas Dock, tap Space'))
+        self.assertTrue(w._nav_quiet(self.line()))  # the menu's own line about the place
+        w.last_key += 1
+        self.assertFalse(w._nav_quiet(self.line()))
+        w.last_key -= 1
+        w.provider.focus.control_name = 'closeButton'
+        self.assertFalse(w._nav_quiet(self.line()))
+
+    def test_after_a_trip_that_stopped_the_line_about_the_place_is_said(self) -> None:
+        w = self.w
+        w.provider.map = replace(w.provider.map, under=find(w.provider.map.top, 'AY Indi B').key)
+        w.tick(0.04)
+        w._system_walk.go_to(find(w.provider.map.top, 'Farkas Dock').key)
+        results = [None]
+        w._system_flight = SimpleNamespace(running=True, arrived=False, take_result=lambda: results.pop() if results else None)
+        self.assertTrue(w._nav_quiet(self.line('Map cursor, AY Indi B')))
+        w.tick(0.05)
+        self.assertEqual(len(w.spoken), 1)
+        w._system_flight.running = False
+        results.append('Did not reach Farkas Dock, cancelled')
+        w.tick(0.1)
+        self.assertEqual(w.spoken[1:], ['Did not reach Farkas Dock, cancelled', 'Map cursor, AY Indi B'])
+        self.assertEqual(w._system_walk.at.name, 'AY Indi B')
+
+    def test_the_line_about_what_opened_after_the_map_is_said(self) -> None:
+        for gui in (0, 6):
+            self.w.states['navigation.gui_focus'] = gui
+            self.assertFalse(self.w._said_by_the_map(self.line('status:gui_focus', 'status')))
+
+    def test_a_missed_reading_changes_nothing(self) -> None:
+        w = self.w
+        w._system_walk.go_to(find(w.provider.map.top, 'Farkas Dock').key)
+        w.key(ord('F'), ctrl=True)
+        shown, w.provider.map = w.provider.map, None
+        w.tick(0.1)
+        w.provider.map = shown
+        w.tick(0.1)
+        self.assertEqual(w.spoken[1:], ['Search'])
+        self.assertEqual(w._system_walk.at.name, 'Farkas Dock')
+
+    def test_the_place_is_kept_when_the_map_is_opened_again(self) -> None:
+        w = self.w
+        w._system_walk.go_to(find(w.provider.map.top, 'Farkas Dock').key)
+        shown, w.provider.map, w.states['navigation.gui_focus'] = w.provider.map, None, 0
+        w.tick(0.05)
+        w.provider.map, w.states['navigation.gui_focus'] = shown, 7
+        w.tick(0.05)
+        self.assertEqual((len(w.spoken), w._system_walk.at.name), (2, 'Farkas Dock'))
+
+    def test_while_the_map_loads_the_keys_do_not_walk_the_galaxy(self) -> None:
+        w = self.w
+        w.provider.map = replace(w.provider.map, top=None, loading=True)
+        w.states['navigation.gui_focus'] = 6
+        w.tick(0.5)
+        self.assertFalse(w._on_galaxy_map())
+        self.assertTrue(w.key(VK['walk_right'], ctrl=True))
+        self.assertEqual((w.spoken[-1], w.provider.galaxy_polls), ('The System Map is still loading', 0))
+        self.assertFalse(w.key(ord('F'), ctrl=True))
+
+    def test_a_map_that_can_not_be_read_is_said(self) -> None:
+        w = self.w
+        w.provider.map = None
+        w.tick(0.35)
+        self.assertTrue(w.key(VK['walk_right'], ctrl=True))
+        self.assertEqual(w.spoken[-1], 'The System Map is still loading')
+        w.tick(0.3)
+        self.assertTrue(w.key(VK['walk_right'], ctrl=True))
+        self.assertEqual(w.spoken[-1], 'The System Map can not be read')
+
+    def test_the_games_own_route_line_is_said_when_the_map_has_nothing_better(self) -> None:
+        w = self.w
+        line = self.line('ship:nav_route_plotted', 'journal_event')
+        w.deliver([line])
+        self.assertEqual(len(w.spoken), 1)
+        w.tick(0.35)
+        self.assertEqual(w.spoken[1:], ['ship:nav_route_plotted'])
+        w.deliver([line])
+        w.provider.map = replace(w.provider.map, destination=99)
+        w.tick(0.35)
+        self.assertEqual(w.spoken[2:], ['ship:nav_route_plotted'])  # it says more than "Route plotted"
+
+    def test_no_search_while_somebody_types_and_no_trip_to_the_middle_of_two_stars(self) -> None:
+        w = self.w
+        w.provider.typing = True
+        w.tick(0.04)
+        self.assertFalse(w.key(ord('F'), ctrl=True))
+        w.provider.typing = False
+        w.tick(0.05)
+        w._system_walk.go_to(w.provider.map.top.key)
+        w.key(VK['walk_go'], ctrl=True)
+        self.assertEqual((w.spoken[-1], w.pressed), ('The pointer can not go to AY Indi AB', []))
 
 
 if __name__ == '__main__':

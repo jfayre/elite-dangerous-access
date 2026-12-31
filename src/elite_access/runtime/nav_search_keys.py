@@ -53,7 +53,7 @@ class NavSearchMixin:
         if not open_:
             self._nav_on_row = False
         elif self._on_system_map():
-            self._nav_on_row = True
+            self._nav_on_row = not self.provider.in_text_input()
         elif now >= self._nav_focus_due:  # asking wakes the reader, so not in every round
             self._nav_focus_due = now + FOCUS_POLL_S
             focus = self.provider.focus_now()
