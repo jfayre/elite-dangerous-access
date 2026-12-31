@@ -102,7 +102,7 @@ class SystemMapInTheWorker(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         for name, value in (('nav_search_keys.journal_directory', lambda: None),
-                            ('system_walk_keys.map_keys', lambda _b: {w: (w, ()) for w in ('left', 'right', 'forward', 'backward')})):
+                            ('system_walk_keys.map_keys', lambda _b: {w: (w, ()) for w in ('left', 'right', 'forward', 'backward', 'in', 'out')})):
             patch = mock.patch(f'elite_access.runtime.{name}', value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -172,6 +172,27 @@ class SystemMapInTheWorker(unittest.TestCase):
         w.key(VK['walk_go'], ctrl=True)
         w.tick(0.5)
         self.assertEqual(w.spoken[-2:], ['Going to P', 'P, tap Space to open it, hold Space to plot'])
+
+    def test_ctrl_enter_on_a_settlement_picks_it(self) -> None:
+        w = self.w
+        site = MapPlace(9010, 'port', 'Soper Hub', face=(2.51, .09))
+        planet = MapPlace(9011, 'planet', 'P', x=2.0, ground=(site,))
+        w.provider.map = replace(w.provider.map, top=replace(w.provider.map.top, children=(MapPlace(9012, 'star', 'S', children=(planet,)),)), around=9011, face=(1.0, .09))
+        w.tick(0.04)
+        w._system_walk.go_to(9010)
+        w.target = site
+        w.key(VK['walk_go'], ctrl=True)
+        w.tick(1.5)
+        self.assertEqual(w.spoken[-2:], ['Going to Soper Hub', 'Soper Hub, tap Space to open it, hold Space to plot'])
+        self.assertEqual(w._system_walk.at.name, 'Soper Hub')
+
+    def test_the_game_names_the_end_of_the_route(self) -> None:
+        w = self.w
+        planet = find(w.provider.map.top, 'AY Indi A 2')
+        for record, name in ((5, 'Soper Hub'), (6, 'Stewart Settlement')):  # both on the same planet
+            w.provider.map = replace(w.provider.map, destination=planet.number or 88, destination_record=record, destination_name=name)
+            w.tick(0.05)
+        self.assertEqual(w.spoken[1:], ['Route plotted to Soper Hub', 'Route plotted to Stewart Settlement'])
 
     def test_a_carrier_from_the_search_leads_to_its_group(self) -> None:
         w = self.w

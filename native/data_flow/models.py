@@ -211,6 +211,7 @@ class MapPlace:
     children: tuple[MapPlace, ...] = ()
     ground: tuple[MapPlace, ...] = ()
     inside: tuple[MapPlace, ...] = ()  # the carriers of a group, which the map draws as one
+    face: tuple[float, float] | None = None  # on the ground: how far east and north on the globe, in radians, as the view around the planet turns
     type: str = ''  # the game's type of an unknown place, for the log
 
 
@@ -225,6 +226,10 @@ class SystemMapSnapshot:
     pointer: tuple[float, float]
     under: int = 0  # the key of the place under the pointer
     destination: int = 0  # the number of the body or station where the ship's route ends
+    destination_record: int = 0  # the number of the station, settlement or carrier there, 0 for a star or planet
+    destination_name: str | None = None  # its name
+    around: int = 0  # the key of the planet that the view turns around after zooming in. The keys then turn the view and move no pointer
+    face: tuple[float, float] = (0.0, 0.0)  # where the view stands around it, east and north. The game picks what is within 8 degrees
     ship_system: int = 0  # the number of the system the ship is in
     cut: bool = False  # there were more places than the reader takes
     loading: bool = False  # the map is open and has no places yet

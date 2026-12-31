@@ -110,11 +110,18 @@ class Game:
         self.q(self.parts['SystemMapObjectStore'] + 0x230, about)
         return about
 
-    def show(self, top: int, pointer=(0.0, 0.0), under: int = 0, destination: int = 0) -> None:
+    def show(self, top: int, pointer=(0.0, 0.0), under: int = 0, destination: int = 0, record: int = (1 << 64) - 1) -> None:
         self.q(self.parts['SystemMap'] + 0x218, top)
         self.mem.write(self.parts['SystemMapCamera'] + 0x110, struct.pack('<3f', pointer[0], 0.0, pointer[1]))
         self.q(self.parts['SystemMapUIComponent'] + 0x4B8, under)
         self.q(self.parts['PlayerRouteManager'] + 0x1C0, destination)
+        self.q(self.parts['PlayerRouteManager'] + 0x1C8, record)
+
+    def zoom_in(self, planet: int, camera=(0.0, 1.0, 0.0)) -> None:
+        """The view around a planet. The camera stands on this side of it and looks at its middle."""
+        self.q(self.parts['SystemMap'] + 0x228, planet)
+        self.mem.write(self.parts['SystemMap'] + 0x2A8, struct.pack('<I', 1))
+        self.mem.write(self.parts['SystemMapCamera'] + 0x180, struct.pack('<3f', *(-c for c in camera)))
 
     def read(self, build: str = BUILD_ID):
         return NativeSystemMapReader().read(_FakeGalMapSession(self.mem, build_id=build), {'build_id': build})
@@ -247,6 +254,33 @@ class SystemMapReaderTests(unittest.TestCase):
         game = Game()
         game.show(game.node('star', 'S', 0, children=(game.node('planet', 'P', 1, ground=(game.slot(0, 4, 1),)),)))
         self.assertEqual([p.name for p in game.read().top.children[0].ground], ['P Slot 4'])
+
+    def test_the_end_of_the_route_has_its_own_name(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'], destination=body(1), record=0xC1)
+        game.location(('Grushevsky Expedition', 0xC1))
+        got = game.read()
+        self.assertEqual((got.destination, got.destination_record, got.destination_name), (body(1), 0xC1, 'Grushevsky Expedition'))
+        game.show(owaha(game)['top'], destination=body(1))
+        self.assertEqual((game.read().destination_record, game.read().destination_name), (0, None))
+
+    def test_the_view_around_a_planet(self) -> None:
+        game = Game()
+        nodes = owaha(game)
+        game.mem.write(nodes['port'] + 0xA0, struct.pack('<3f', 0.1, 0.0, 0.0))  # a quarter of the way around to the east
+        game.mem.write(nodes['works'] + 0xA0, struct.pack('<3f', 0.0, 0.1, 0.1))  # in front, half way to the north
+        game.show(nodes['top'])
+        self.assertEqual(game.read().around, 0)
+        game.zoom_in(nodes['1'], (0.0, 0.6, 0.8))
+        got = game.read()
+        self.assertEqual(got.around, nodes['1'])
+        self.assertAlmostEqual(got.face[0], 0.0)
+        self.assertAlmostEqual(got.face[1], 0.9273, places=3)
+        port, works = got.top.children[1].ground
+        self.assertAlmostEqual(port.face[0], 1.5708, places=3)
+        self.assertAlmostEqual(works.face[1], 0.7854, places=3)
+        self.assertIsNone(got.top.children[2].ground[0].face)  # it has no place on the globe
+        self.assertIsNone(got.top.children[1].face)
 
     def test_a_loop_ends_and_a_huge_tree_is_cut(self) -> None:
         game = Game()

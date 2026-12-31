@@ -5,11 +5,15 @@ Worked out on build ``b1e9c86c`` on 2026-12-30 in Owaha and AY Indi. ``SystemMap
 - +0x10: the game's description of a star, planet, moon, belt or station, with the kind at +0x20 and the name at +0x28.
 - +0x40, +0x48: how many places belong to it, and the list of them. +0x60, +0x68: the same for what stands on the ground.
 - +0xB0, +0xB8: where it is on the map, across and down, in the units of the pointer.
+- +0xA0: on the ground, the way there from the middle of the planet: east, towards the player, north.
 - +0x140: the system's number with the body's number from bit 55 on.
 
 The rest depends on the type of the place, see ``_MORE``. Installations have their name at +0x8B0, and at +0x8C4 what they are, because
 megaships, Titans and construction sites share their type. Carriers and the ground have the number of their record at +0x600.
 A group of carriers has its number of carriers at +0x1F8 and the list of them at +0x200.
+
+After zooming in on a planet, ``SystemMap`` +0x2A8 is 1 and +0x228 leads to the planet. ``SystemMapCamera`` +0x180 is then the way the view
+looks, and the game picks the place on the ground that lies straight ahead.
 
 ``SystemMapObjectStore`` +0x230 leads to what the game knows about the shown system. +0x1C8 there is a number of groups and +0x1D0 their
 list. A group has at +0xC0 the first of its records, which hang together as a binary tree: +0x0 and +0x8 lead to the next ones, +0x20 is
@@ -74,6 +78,13 @@ def _texts(session: Any, slots: dict[Any, tuple[int, int]]) -> dict[Any, str]:
     return {key: raw.decode('utf-8', 'replace').strip('\0') for (key, *_rest), raw in zip(long, letters)}
 
 
+def _on_globe(way: tuple[float, float, float]) -> tuple[float, float] | None:
+    """How far east and north this way out of the middle of a planet leads."""
+    x, front, y = way
+    long = math.sqrt(x * x + front * front + y * y)
+    return (math.atan2(x, front), math.asin(max(-1.0, min(1.0, y / long)))) if math.isfinite(long) and long > 1e-6 else None
+
+
 def _system_name(top: MapPlace) -> str:
     """The common centre of several stars is called like the system with their letters behind it, such as "AY Indi AB"."""
     name, _, letters = (top.name or '').rpartition(' ')
@@ -133,22 +144,29 @@ class NativeSystemMapReader:
         across, _, down = struct.unpack('<3f', field('SystemMapCamera', 0x110, 12))
         if not (math.isfinite(across) and math.isfinite(down)):
             return None
+        end, record = struct.unpack('<QQ', field('PlayerRouteManager', 0x1C0, 16)) if 'PlayerRouteManager' in parts else (0, 0)
+        around = pointer(field('SystemMap', 0x228)) if struct.unpack('<I', field('SystemMap', 0x2A8, 4))[0] == 1 else 0
+        looks = _on_globe(tuple(-v for v in struct.unpack('<3f', field('SystemMapCamera', 0x180, 12)))) if around else None
         now = {'captured_mono': time.monotonic(), 'pointer': (across, down), 'under': pointer(field('SystemMapUIComponent', 0x4B8)),
-               'destination': _q(field('PlayerRouteManager', 0x1C0), 0) if 'PlayerRouteManager' in parts else 0,
+               'destination': end, 'destination_record': record if 0 < record < 1 << 63 else 0, 'around': around, 'face': looks or (0.0, 0.0),
                'ship_system': self._ship_system(session, parts['StellarForgeLiveManager'], field('StellarForgeLiveManager', 0x5D0))
                if 'StellarForgeLiveManager' in parts else 0}
         kept = self._kept
         if kept is not None and kept[0] == top and now['captured_mono'] - kept[1] < TREE_EVERY_S:
-            return top, kept[1], replace(kept[2], **now)
+            return top, kept[1], replace(kept[2], destination_name=self._record_name(now['destination_record']), **now)
         nodes, slots, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
         names = (self._names(session, parts['SystemMapObjectStore'] + 0x230, pointer(field('SystemMapObjectStore', 0x230)))
                  if with_names and 'SystemMapObjectStore' in parts else {})
         places = self._places(session, build, nodes, slots, (below, ground), names, with_names, guess)
+        now['destination_name'] = names.get(now['destination_record'])
         tree = self._assemble(top, None, places, below, ground)
         if len(tree) != 1:
             return closed
         tree = kept[2].top if kept is not None and kept[2].top == tree[0] else tree[0]  # the same object while nothing changed
         return top, now['captured_mono'], SystemMapSnapshot(system=tree.number & (1 << 55) - 1, name=_system_name(tree), top=tree, cut=cut, **now)
+
+    def _record_name(self, record: int) -> str | None:
+        return self._names_kept[1].get(record) if self._names_kept is not None else None
 
     @staticmethod
     def _ship_system(session: Any, manager: int, raw: bytes) -> int:
@@ -210,9 +228,10 @@ class NativeSystemMapReader:
         groups = {at: (number(at, 0x200, '<Q'), number(at, 0x1F8, '<Q'), 'squadron' if number(at, 0x1E0, '<B') else 'carrier', _q(nodes[at], 0x140))
                   for at in more if kinds[at] == 'carriers'}
         inside = NativeSystemMapReader._carriers(session, groups, names) if with_names else {}
-        out = {}
+        out, on_ground = {}, {child for children in lists[1].values() for child in children}
         for at, raw in nodes.items():
             kind, name, count, strange, hidden = kinds[at], texts.get(at), 0, '', False
+            face = _on_globe(struct.unpack_from('<3f', raw, 0xA0)) if at in on_ground else None
             if kind == 'unknown':
                 strange = f'{types[at]:#x}'
             elif kind == 'planet' and at in moons:
@@ -238,7 +257,7 @@ class NativeSystemMapReader:
             across, _, down = struct.unpack_from('<3f', raw, 0xB0)
             if not hidden and math.isfinite(across) and math.isfinite(down):
                 out[at] = MapPlace(key=at, kind=kind, name=clean_frontier_text(name or '') or None, x=across, y=down, number=_q(raw, 0x140), count=count,
-                                   inside=tuple(inside.get(at, ())), type=strange)
+                                   inside=tuple(inside.get(at, ())), face=face, type=strange)
         return out
 
     @staticmethod

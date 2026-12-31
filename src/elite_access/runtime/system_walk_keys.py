@@ -1,13 +1,12 @@
 """The System Map in the worker: its walk, its search, moving the pointer, and what is said there."""
 from __future__ import annotations
 
-from dataclasses import replace
 import time
 from typing import Any
 
 from ..galaxy_flight import map_keys
 from ..i18n import t
-from ..system_flight import SystemFlight
+from ..system_flight import Goal, SystemFlight
 from ..system_walk import SystemWalk, describe, rows
 from ..ui import UIProvider
 
@@ -117,7 +116,7 @@ class SystemWalkMixin:
             self._say_walk(walk.opened())
             self.record('system', 'system_map', {'text': walk.opened(), 'cut': new.cut})
             return
-        if new.destination != before.destination and new.destination:
+        if (new.destination, new.destination_record) != (before.destination, before.destination_record) and new.destination:
             self._say_destination(new, now)
         flight = self._system_flight
         if flight is not None and flight.running:
@@ -138,7 +137,7 @@ class SystemWalkMixin:
             self.deliver([message])
 
     def _say_destination(self, new: Any, now: float) -> None:
-        name, here = self._system_walk.name_of(new.destination), new.ship_system == new.system
+        name, here = new.destination_name or self._system_walk.name_of(new.destination), new.ship_system == new.system
         if name is None and self._system_route is not None:  # the game's line says more
             self._release_route_line()
             return
@@ -233,15 +232,19 @@ class SystemWalkMixin:
         if place.kind == 'centre':  # nothing is drawn there
             self._say_walk(t('포인터가 {name}(으)로 갈 수 없음', 'The pointer can not go to {name}', name=name))
             return
-        if stop.on_ground:  # these lie on the planet itself, too close together to point at
-            place = stop.around
-            name = t('{site}이(가) 있는 {planet}', '{planet}, where {site} is', planet=place.name, site=stop.place.name) if stop.place.name else place.name
+        goal = Goal(place.key, name, place.x, place.y)
+        if stop.on_ground and place.face is not None:
+            goal = Goal(place.key, name, face=place.face, planet=stop.around)
+        elif stop.on_ground:
+            planet = stop.around.name or describe(stop)
+            there = t('{site}이(가) 있는 {planet}', '{planet}, where {site} is', planet=planet, site=place.name) if place.name else planet
+            goal = Goal(stop.around.key, there, stop.around.x, stop.around.y)
         if self._system_flight is None:
             self._system_flight = SystemFlight(
                 look=self._system_answer, may_press=self._may_move_pointer, menu=lambda: not self._pointer_soon(), press=self._send_align_key,
                 on_map=lambda: self._system_answer() is not None, human=self._human_input_probe, note=lambda d: self.record('system', 'system_flight', d))
-        self._say_walk(t('{name}(으)로 이동 중', 'Going to {name}', name=name))
-        self._system_flight.start(replace(place, name=name), map_keys(self.bindings))
+        self._say_walk(t('{name}(으)로 이동 중', 'Going to {name}', name=goal.name))
+        self._system_flight.start(goal, map_keys(self.bindings))
 
     def _pointer_soon(self) -> bool:
         """Whether the pointer has the focus. It is not known for a moment after every key."""

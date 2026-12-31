@@ -2,9 +2,13 @@
 
 The map pulls the pointer back to the nearest place as soon as no key is down, and the pointer glides on a little. So a key is held for the
 whole way, and it goes up as far before the place as the pointer glided the last time.
+
+What stands on the ground can only be picked after zooming in on its planet. The same keys then turn the view around the planet, and the game
+picks what lies straight ahead. So the way there is the same, only on a globe.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 from typing import Any, Callable
 
@@ -12,7 +16,7 @@ from .i18n import t
 from .map_flight import Keys, MapFlight, Stopped
 
 # All numbers are our own choice. The first trip in the game took 2.4 seconds on 2026-12-30, with 2 to 4 units a second.
-MOST_SECONDS = 20.0
+MOST_SECONDS = 30.0
 MOST_PRESSES = 40
 LONGEST_PRESS_S = 1.9  # InputGuard takes no more than 2
 SHORTEST_PRESS_S = 0.03
@@ -23,6 +27,24 @@ SETTLE_S = 0.15
 LATE_S = 0.35  # a reading older than this does not count, and the key goes up
 MOST_IN_VAIN = 4
 STILL = 0.01
+THERE = 0.03  # on the globe. The game picks the nearest place, so nothing better comes after this
+MOST_ZOOMS = 4
+
+
+@dataclass(frozen=True)
+class Goal:
+    """Where to go. A place on the ground also has its planet, and how far east and north it is there."""
+
+    key: int
+    name: str
+    x: float = 0.0
+    y: float = 0.0
+    face: tuple[float, float] | None = None
+    planet: Any = None
+
+
+def _turned(angle: float) -> float:
+    return (angle + math.pi) % (2 * math.pi) - math.pi
 
 
 class SystemFlight(MapFlight):
@@ -69,49 +91,78 @@ class SystemFlight(MapFlight):
                 return t('{name}(으)로 이동 안 됨, {why}', 'Not going to {name}, {why}', name=name, why=why)
             return t('{name}에 도달하지 못함, {why}', 'Did not reach {name}, {why}', name=name, why=why)
 
-    def _go(self, place: Any, keys: Keys) -> None:
-        in_vain, glide, speed = 0, 0.0, 0.0
+    def _go(self, place: Goal, keys: Keys) -> None:
+        planet, seen = place.planet, self._settled()
+        if seen.around and seen.around != (planet.key if planet is not None else 0):
+            self._zoom('out', keys, lambda now: not now.around)
+        if planet is None:
+            self._steer(place.key, keys, lambda now: (place.x - now.pointer[0], place.y - now.pointer[1]))
+            return
+        if not self._settled().around:
+            self._steer(planet.key, keys, lambda now: (planet.x - now.pointer[0], planet.y - now.pointer[1]))
+            self._zoom('in', keys, lambda now: now.around == planet.key)
+        self._steer(place.key, keys, lambda now: (_turned(place.face[0] - now.face[0]), place.face[1] - now.face[1]), on_globe=True)
+
+    def _hold(self, way: str, keys: Keys, seconds: float, done: Callable[[Any], bool]) -> Any:
+        """Hold a key until ``done``. Returns the reading from when it went up."""
+        if keys.get(way) is None:
+            raise Stopped(t('지도를 움직이는 키가 없음', 'a key that moves the map has no keyboard binding'))
+
+        def enough() -> bool:
+            if self._let_go():
+                return True
+            now = self._fresh()
+            return now is None or done(now)
+
+        self._check()
+        self._pressed = True
+        if not self._press(*keys[way], seconds, enough):
+            raise Stopped(t('게임이 앞에 있지 않음', 'the game is not in front'))
+        up = self._fresh()
+        if up is None and not self._player_acted() and self._on_map():
+            raise Stopped(t('지도를 읽을 수 없음', 'the map can not be read'))
+        self._check()
+        return up
+
+    def _zoom(self, way: str, keys: Keys, done: Callable[[Any], bool]) -> None:
+        for _ in range(MOST_ZOOMS):
+            self._hold(way, keys, LONGEST_PRESS_S, done)
+            self._sleep(SETTLE_S)
+            if done(self._settled()):
+                self._note({'step': f'zoom {way}'})
+                return
+        raise Stopped(t('지도가 확대/축소되지 않음', 'the map does not zoom'))
+
+    def _steer(self, key: int, keys: Keys, away_from: Callable[[Any], tuple[float, float]], on_globe: bool = False) -> None:
+        """Press until the game has this place. ``away_from`` says how far it still is, to the right and up, or east and north."""
+        in_vain, glide, speed = 0, [0.0, 0.0], 0.0
         for _ in range(MOST_PRESSES):
             seen = self._settled()
-            if seen.under == place.key:
+            away = away_from(seen)
+            if seen.under == key:
                 self._sleep(SETTLE_S)
-                if self._settled().under == place.key:
-                    self._note({'step': 'there', 'at': list(seen.pointer)})
+                if self._settled().under == key:
+                    self._note({'step': 'there', 'away': [round(v, 2) for v in away]})
                     return
                 continue
-            away = place.x - seen.pointer[0], place.y - seen.pointer[1]
+            if on_globe and math.hypot(*away) < THERE:
+                raise Stopped(t('다른 장소가 너무 가까움', 'another place is too close to it') if seen.under else t('게임이 선택하지 않음', 'the game does not pick it'))
             axis = 0 if abs(away[0]) >= abs(away[1]) else 1
             left, sign = abs(away[axis]), 1 if away[axis] > 0 else -1
             way = ('right' if sign > 0 else 'left') if axis == 0 else ('forward' if sign > 0 else 'backward')
-            if keys.get(way) is None:
-                raise Stopped(t('지도를 움직이는 키가 없음', 'a key that moves the map has no keyboard binding'))
-            goal, early = (place.x, place.y)[axis], max(NEAR, min(glide, 0.7 * left))
-
-            def far_enough() -> bool:
-                if self._let_go():
-                    return True
-                now = self._fresh()
-                return now is None or (goal - now.pointer[axis]) * sign <= early
-
+            early = max(NEAR, min(glide[axis], 0.7 * left)) if not on_globe else min(glide[axis], 0.7 * left)
             # On a short way the readings come too late to stop in time, so the time decides. On a long one it is only a limit.
             enough = left / speed * (SHARE if left < SHORT_WAY else 1.5) if speed else LONGEST_PRESS_S
-            longest = min(LONGEST_PRESS_S, max(SHORTEST_PRESS_S, enough))
-            self._check()
-            self._pressed, began = True, self._clock()
-            if not self._press(*keys[way], longest, far_enough):
-                raise Stopped(t('게임이 앞에 있지 않음', 'the game is not in front'))
+            began = self._clock()
+            up = self._hold(way, keys, min(LONGEST_PRESS_S, max(SHORTEST_PRESS_S, enough)), lambda now: away_from(now)[axis] * sign <= early)
             held = max(self._clock() - began, 0.01)
-            if self._fresh() is None and not self._player_acted() and self._on_map():
-                raise Stopped(t('지도를 읽을 수 없음', 'the map can not be read'))
-            up = self._fresh()
-            self._check()
             self._sleep(SETTLE_S)
-            after = self._settled()
-            moved = (after.pointer[axis] - seen.pointer[axis]) * sign
-            glide = min(0.8, max(0.0, (after.pointer[axis] - up.pointer[axis]) * sign)) if up is not None else glide
+            after = away_from(self._settled())
+            moved = left - after[axis] * sign
+            glide[axis] = min(0.8, max(0.0, (away_from(up)[axis] - after[axis]) * sign)) if up is not None else glide[axis]
             speed = moved / held if moved > STILL else speed
-            self._note({'step': way, 'away': round(left, 2), 'held': round(held, 3), 'moved': round(moved, 2), 'glide': round(glide, 2)})
-            in_vain = in_vain + 1 if math.dist(after.pointer, seen.pointer) < STILL else 0
+            self._note({'step': way, 'away': round(left, 2), 'held': round(held, 3), 'moved': round(moved, 2), 'glide': round(glide[axis], 2)})
+            in_vain = in_vain + 1 if math.dist(after, away) < STILL else 0
             if in_vain >= MOST_IN_VAIN:
                 raise Stopped(t('포인터가 움직이지 않음', 'the pointer does not move'))
         raise Stopped(t('시간이 너무 오래 걸림', 'it took too long'))
