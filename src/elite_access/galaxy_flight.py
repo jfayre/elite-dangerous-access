@@ -7,14 +7,12 @@ follows ``galaxy_map_snap.py`` of the main project.
 from __future__ import annotations
 
 import math
-import threading
-import time
 from typing import Any, Callable
 
 from .i18n import t
+from .map_flight import Keys, MapFlight, Stopped
 from .post_jump_avoidance_helpers import _first_keyboard_entry
 
-Keys = dict[str, tuple[str, tuple[str, ...]] | None]
 ACTIONS = {'forward': 'CamTranslateForward', 'backward': 'CamTranslateBackward', 'left': 'CamTranslateLeft', 'right': 'CamTranslateRight',
            'up': 'CamTranslateUp', 'down': 'CamTranslateDown'}
 # All numbers are our own choice.
@@ -26,10 +24,6 @@ STILL_LY = 0.02
 MOST_SECONDS = 25.0  # without getting nearer. A star 300 light years away takes most of a minute.
 SAY_EVERY_S = 10.0  # how far it still is, because the game also clicks at the stars on the way
 MOST_IN_VAIN = 5  # presses in a row that did not move the map, or moved it the wrong way
-
-
-class Stopped(Exception):
-    """Ends the flight. The text says why and is spoken."""
 
 
 def map_keys(bindings: Any) -> Keys:
@@ -50,53 +44,22 @@ def way_to(camera: Any, place: tuple[float, float, float]) -> dict[str, float]:
 OTHER_WAY = {'forward': 'backward', 'right': 'left', 'up': 'down'}
 
 
-class GalaxyFlight:
-    """One flight at a time, on a thread of its own. The worker collects what there is to say with ``take_result``, also on the way."""
+class GalaxyFlight(MapFlight):
+    """To a star, press by press."""
 
-    def __init__(self, *, camera: Callable[[], Any], may_press: Callable[[], bool], menu: Callable[[], bool],
-                 on_map: Callable[[], bool], press: Callable[[str, tuple[str, ...], float, Callable[[], bool]], bool],
-                 human: Callable[[], tuple[bool, int]], note: Callable[[dict], None] = lambda _d: None,
-                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
-        self._camera, self._may_press, self._menu, self._on_map, self._press, self._human = camera, may_press, menu, on_map, press, human
-        self._note, self._clock, self._sleep = note, clock, sleep
-        self._thread: threading.Thread | None = None
-        self._result: str | None = None
-        self._lock = threading.Lock()
+    def __init__(self, *, camera: Callable[[], Any], **more: Any) -> None:
+        super().__init__(**more)
+        self._camera = camera
 
-    @property
-    def running(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
-
-    def start(self, star: Any, keys: Keys) -> bool:
-        if self.running:
-            return False
-        self._thread = threading.Thread(target=self._work, args=(star, keys), name='galaxy-flight', daemon=True)
-        self._thread.start()
-        return True
-
-    def take_result(self) -> str | None:
-        with self._lock:
-            result, self._result = self._result, None
-        return result
-
-    def _work(self, star: Any, keys: Keys) -> None:
-        try:
-            text = self.run(star, keys)
-        except Exception as error:  # the game may close or lose the front in the middle of a key
-            self._note({'step': 'error', 'error': type(error).__name__})
-            text = t('{name}(으)로 이동 중단됨', 'Going to {name} stopped', name=star.star_system)
-        with self._lock:
-            self._result = text
+    def _name(self, star: Any) -> str:
+        return star.star_system
 
     def run(self, star: Any, keys: Keys) -> str:
         """Fly there and return what to say."""
         name, start = star.star_system, self._clock()
         self._until, self._say_due, self._nearest = start + MOST_SECONDS, start + SAY_EVERY_S, math.inf
-        while self._human()[0]:  # the keys that started this are still down
-            if self._clock() - start > 2.0:
-                return t('{name}: 키를 놓고 다시 시도', '{name}: let go of the keys and try again', name=name)
-            self._sleep(0.03)
-        self._began = self._human()[1]
+        if not self._hands_off():
+            return t('{name}: 키를 놓고 다시 시도', '{name}: let go of the keys and try again', name=name)
         self._left: float | None = None
         try:
             self._fly(star, keys)
@@ -109,22 +72,6 @@ class GalaxyFlight:
                 return t('{name}(으)로 이동 안 됨, {why}', 'Not going to {name}, {why}', name=name, why=why)
             return t('{name}에 도달하지 못함, {why}, {left:.1f}광년 남음', 'Did not reach {name}, {why}, {left:.1f} light years left',
                      name=name, why=why, left=self._left)
-
-    def _player_acted(self) -> bool:
-        held, last = self._human()
-        return held or last > self._began
-
-    def _let_go(self) -> bool:
-        """Asked many times while a key is down. The same key flies the ship, so it must not stay down when the map closes."""
-        return self._player_acted() or not self._on_map()
-
-    def _check(self) -> None:
-        if self._player_acted():
-            raise Stopped(t('취소됨', 'cancelled'))
-        if self._clock() > self._until:
-            raise Stopped(t('시간이 너무 오래 걸림', 'it took too long'))
-        if not self._may_press():
-            raise Stopped(t('입력 중이거나 다른 화면이 열려 있음', 'you are typing or another window is open'))
 
     def _look(self) -> Any:
         """The camera once it stands still. The map can glide on after a press."""
