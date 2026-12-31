@@ -56,7 +56,7 @@ class SystemWalkTests(unittest.TestCase):
 
     def test_owaha_4_a_is_seven_presses_away(self) -> None:
         self.walk.see(owaha())
-        self.assertEqual(self.go('out'), '14 fleet carriers')
+        self.assertEqual(self.go('out'), '14 fleet carriers at Owaha')  # so that it is clear whether they circle the star or a planet
         self.go('out', 'out', 'out', 'out')
         self.assertEqual(self.go('down'), 'Stevenson Landing, station')
         self.assertEqual(self.go('down'), 'Owaha 4 a, moon, last')
@@ -66,7 +66,7 @@ class SystemWalkTests(unittest.TestCase):
         self.assertEqual(self.walk.at.name, 'AY Indi A')
         self.go('out', 'out', 'out', 'out')
         self.assertEqual(self.go('out'), 'AY Indi A 2, planet, 14 fleet carriers and Farkas Dock')
-        self.go('down')
+        self.assertEqual(self.go('down'), '14 fleet carriers at AY Indi A 2')
         self.assertEqual(self.go('down'), 'Farkas Dock, station, last')
 
     def test_what_stands_on_the_ground_is_named_as_far_as_it_is_known(self) -> None:
@@ -76,6 +76,18 @@ class SystemWalkTests(unittest.TestCase):
         self.go('down', 'down', 'down')
         self.assertEqual(self.go('down'), 'Bloom Biological Institution, settlement on Owaha 2')
         self.assertEqual(self.go('down'), 'Settlement on Owaha 2, name not known')
+
+    def test_many_places_on_the_ground_are_counted_and_named_one_by_one(self) -> None:
+        ground = (place('settlement', 'Hub'), place('port', 'Soper Hub'), place('outpost', 'Stewart'), place('settlement', 'Silo'), place('settlement', 'Rigs'))
+        self.walk.see(map_of(place('star', 'S', place('planet', 'P', ground=ground))))
+        self.assertEqual(self.go('out'), 'P, planet, 1 port on the ground and 4 settlements on the ground, last')
+        self.assertEqual(self.go('down', 'down'), 'Soper Hub, planetary port on P')
+        self.assertEqual({r.name for r in rows(map_of(place('star', 'S', place('planet', 'P', ground=ground)))) if 'P' in (r.kind or '')}, {'Hub', 'Soper Hub', 'Stewart', 'Silo', 'Rigs'})
+
+    def test_a_carrier_with_a_name(self) -> None:
+        self.walk.see(map_of(place('star', 'S', place('planet', 'P', place('squadron', 'RPAC'), place('carrier', 'VHM-30X')))))
+        self.assertEqual(self.go('out'), 'P, planet, squadron carrier RPAC and fleet carrier VHM-30X, last')
+        self.assertEqual(self.go('down'), 'RPAC, squadron carrier')
 
     def test_the_things_of_a_moon_follow_the_moon(self) -> None:
         self.walk.see(owaha())

@@ -9,6 +9,7 @@ from unittest import mock
 
 from elite_access.dashboard_input import DashboardKeyGate, WALK_KEY_MAP
 from elite_access.i18n import use_language
+from elite_access.protocol import Observation
 from elite_access.runtime.galaxy_walk_keys import GalaxyWalkMixin
 from elite_access.runtime.nav_search_keys import NavSearchMixin
 from elite_access.runtime.system_walk_keys import SystemWalkMixin
@@ -50,7 +51,10 @@ class Worker(SystemWalkMixin, GalaxyWalkMixin, NavSearchMixin):
 
     def deliver(self, messages):
         self.spoken += [m[0] if isinstance(m, tuple) else m.text for m in messages if isinstance(m, tuple) or not self._said_by_the_map(m)]
-    def record(self, *_a): pass
+    def record(self, source, kind, payload):
+        # The real check of the log. An entry that it refuses ends a trip that got there.
+        Observation(build_id='b', session_id='s', seq=1, observed_at='2026-12-30T00:00:00Z', source=source, kind=kind, payload=payload)
+
     def _read_valid_state(self, key): return self.states.get(key)
     def _is_game_foreground(self): return self.front
     def _is_in_game_cockpit(self): return True

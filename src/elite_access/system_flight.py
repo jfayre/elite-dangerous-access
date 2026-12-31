@@ -76,7 +76,7 @@ class SystemFlight(MapFlight):
             if seen.under == place.key:
                 self._sleep(SETTLE_S)
                 if self._settled().under == place.key:
-                    self._note({'step': 'there', 'at': seen.pointer})
+                    self._note({'step': 'there', 'at': list(seen.pointer)})
                     return
                 continue
             away = place.x - seen.pointer[0], place.y - seen.pointer[1]

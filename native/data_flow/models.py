@@ -200,7 +200,7 @@ class MapPlace:
     """One place on the System Map, with what belongs to it and what stands on its ground."""
 
     key: int  # stays the same while the map is open
-    kind: str  # star, centre, planet, moon, belt, station, installation, carrier or carriers, and port, outpost or settlement on the ground
+    kind: str  # star, centre, planet, moon, belt, station, installation, carrier, squadron or carriers, and port, outpost or settlement on the ground
     name: str | None = None
     x: float = 0.0
     y: float = 0.0

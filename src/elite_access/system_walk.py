@@ -14,6 +14,7 @@ from .i18n import pick, t
 
 STARS = ('star', 'centre')
 GROUND = ('port', 'outpost', 'settlement')
+MOST_NAMED = 3  # our own choice: with more on the ground, the line of a planet only counts them
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ def kind_name(kind: str) -> str:
     return {
         'star': pick('항성', 'star'), 'centre': pick('항성들의 중심', 'centre of the stars'), 'planet': pick('행성', 'planet'), 'moon': pick('위성', 'moon'),
         'belt': pick('소행성대', 'belt'), 'station': pick('정거장', 'station'), 'installation': pick('시설', 'installation'),
-        'carrier': pick('플릿 캐리어', 'fleet carrier'), 'port': pick('행성 항구', 'planetary port'),
+        'carrier': pick('플릿 캐리어', 'fleet carrier'), 'squadron': pick('비행대 캐리어', 'squadron carrier'), 'port': pick('행성 항구', 'planetary port'),
     }.get(kind, pick('정착지', 'settlement'))
 
 
@@ -60,11 +61,14 @@ def _belongs(place: Any) -> str:
     """What hangs directly on a planet or moon, in the order of the map."""
     said = []
     for p in place.children:
-        said.append(p.name or (_carriers(p.count) if p.kind == 'carriers' else pick('플릿 캐리어 1대', 'a fleet carrier') if p.kind == 'carrier'
-                               else pick('시설 1개', 'an installation') if p.kind == 'installation' else kind_name(p.kind)))
-    said += [p.name for p in place.ground if p.name]
-    known = any(p.name for p in place.ground)
-    for port, n in Counter(p.kind == 'port' for p in place.ground if not p.name).items():
+        if p.kind in ('carrier', 'squadron'):  # their names are only letters and digits
+            said.append(t('{kind} {name}', '{kind} {name}', kind=kind_name(p.kind), name=p.name) if p.name else t('{kind} 1대', 'a {kind}', kind=kind_name(p.kind)))
+        else:
+            said.append(p.name or (_carriers(p.count) if p.kind == 'carriers' else pick('시설 1개', 'an installation') if p.kind == 'installation' else kind_name(p.kind)))
+    known = len(place.ground) <= MOST_NAMED and any(p.name for p in place.ground)
+    if known:
+        said += [p.name for p in place.ground if p.name]
+    for port, n in sorted(Counter(p.kind == 'port' for p in place.ground if not (known and p.name)).items(), reverse=True):  # ports first
         if port:
             what = t('지상 항구 {n}개', '{n} ports on the ground', n=n) if n > 1 else pick('지상 항구 1개', '1 port on the ground')
         elif known:
@@ -83,7 +87,7 @@ def describe(stop: Stop) -> str:
     place, kind = stop.place, kind_name(stop.place.kind)
     around = stop.around.name if stop.around is not None else None
     if place.kind == 'carriers':
-        return _carriers(place.count)
+        return t('{around}의 {what}', '{what} at {around}', what=_carriers(place.count), around=around) if around else _carriers(place.count)
     if place.kind in GROUND:
         if place.name:
             return t('{name}, {around}의 {kind}', '{name}, {kind} on {around}', name=place.name, kind=kind, around=around or '?')
