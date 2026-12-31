@@ -85,6 +85,7 @@ SEARCH_CHARS: dict[int, str] = {
 # Keys that belong to Windows or the screen reader: Pause, Caps Lock, Print Screen, Insert, the Windows keys, F1 to F24, the locks, media keys.
 SEARCH_PASSES = frozenset({0x13, 0x14, 0x2C, 0x2D, 0x5B, 0x5C, 0x5D, *range(0x70, 0x92), *range(0xA6, 0xB8)})
 SEARCH_GOING_S = 25.0  # our own choice: longer than any walk, so that a fault never keeps the keyboard
+SEARCH_CLOSING_S = 1.0  # our own choice: when the panel closes by itself, the player goes on typing until "Search closed" is heard
 
 
 class DashboardKeyGate:
@@ -102,7 +103,8 @@ class DashboardKeyGate:
         self._object_keys_active = False
         self._walk_keys_active = False
         self._search_ready = False
-        self._search: str | None = None  # 'typing' or 'going'
+        self._search: str | None = None  # 'typing', 'going' or 'closing'
+        self._passed_down: set[int] = set()  # held keys that the game got, so it has to get their repeats and their release too
         self._search_until = 0.0
         self.search_stop = threading.Event()  # set by any key while the mod goes to a row
         self._toggle_vk = toggle_vk
@@ -180,13 +182,13 @@ class DashboardKeyGate:
                 self._text_input_blocked = bool(text_input_blocked)
 
     def set_search(self, *, ready: bool | None = None, state: str | None = '') -> None:
-        """``ready`` lets Ctrl+F open the search. ``state`` is 'typing', 'going' or None for closed. Losing the front does not close it."""
+        """``ready`` lets Ctrl+F open the search. ``state`` is 'typing', 'going', 'closing' or None. Losing the front does not close it."""
         with self._lock:
             if ready is not None:
                 self._search_ready = bool(ready)
             if state != '':
                 self._search = state
-                self._search_until = self._clock() + SEARCH_GOING_S
+                self._search_until = self._clock() + (SEARCH_CLOSING_S if state == 'closing' else SEARCH_GOING_S)
 
     def _search_key(self, vk: int, alt_down: bool, ctrl_down: bool, shift_down: bool) -> bool | None:
         """Whether the search takes this key. None when the key is none of its business."""
@@ -196,9 +198,9 @@ class DashboardKeyGate:
                 self._search = 'typing'
                 self._enqueue('hud:nav:open')
             return True
-        if self._search is None or alt_down or ctrl_down or vk in SEARCH_PASSES:
+        if self._search is None or alt_down or ctrl_down or vk in SEARCH_PASSES or vk in self._passed_down:
             return None
-        if self._search == 'going' and self._clock() > self._search_until:
+        if self._search != 'typing' and self._clock() > self._search_until:
             self._search = None
             return None
         if vk in self._suppressed_vks:  # a held key counts once
@@ -206,6 +208,7 @@ class DashboardKeyGate:
         self._suppressed_vks.add(vk)
         if self._search == 'going':
             self.search_stop.set()
+        if self._search != 'typing':
             return True
         what = SEARCH_KEY_MAP.get(vk)
         if what == 'go':  # what is typed from here on would come too late
@@ -285,6 +288,7 @@ class DashboardKeyGate:
             self._held_modifiers.clear()
             self._suppressed_vks.clear()
             self._held_flight_repeat_vks.clear()
+            self._passed_down.clear()
             self._flight_repeat_active = False
             self._line_reader_active = False
             self._object_keys_active = self._walk_keys_active = False
@@ -316,6 +320,15 @@ class DashboardKeyGate:
                    live_modifiers: tuple[bool, bool, bool] | None = None,
                    alt_sides: tuple[bool, bool] | None = None) -> bool:
         """Return True iff the key event should be consumed by the dashboard or flight hotkeys."""
+        taken = self._takes(vk, is_down, live_modifiers, alt_sides)
+        with self._lock:
+            if is_down and not taken:
+                self._passed_down.add(vk)
+            elif not is_down:
+                self._passed_down.discard(vk)
+        return taken
+
+    def _takes(self, vk: int, is_down: bool, live_modifiers: tuple[bool, bool, bool] | None, alt_sides: tuple[bool, bool] | None) -> bool:
         with self._lock:
             if vk in _VK_MODIFIERS:
                 if is_down:

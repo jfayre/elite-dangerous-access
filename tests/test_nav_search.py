@@ -151,6 +151,24 @@ class Keys(unittest.TestCase):
         self.now = 60.0
         self.assertFalse(self.press('W'))
 
+    def test_letters_do_not_reach_the_ship_right_after_the_panel_closed(self):
+        self.gate.set_search(state='closing')
+        self.assertTrue(self.press('W') and self.press(0x20))
+        self.assertEqual(self.said(), [])
+        self.now = 1.1
+        self.assertFalse(self.press('W'))
+
+    def test_a_key_that_the_game_got_is_also_released_there(self):
+        plain, ctrl = (False,) * 3, (False, True, False)
+        self.gate.set_search(ready=True)
+        self.assertFalse(self.gate.handle_key(ord('W'), True, live_modifiers=plain))  # held when the search opens
+        self.press('F', ctrl=True)
+        self.assertFalse(self.gate.handle_key(ord('S'), True, live_modifiers=ctrl))
+        for vk in 'WS':
+            self.assertFalse(self.gate.handle_key(ord(vk), True, live_modifiers=plain))
+            self.assertFalse(self.gate.handle_key(ord(vk), False, live_modifiers=plain))
+            self.assertTrue(self.press(vk))
+
     def test_escape_closes(self):
         self.gate.set_search(state='typing')
         self.assertTrue(self.press(0x1B))
@@ -360,7 +378,22 @@ class InTheWorker(unittest.TestCase):
         w.type('F', 'P')
         w.gui = 0
         w.tick()
-        self.assertEqual((w.spoken[-1], w.dashboard_gate.status()['search'], w._nav_muted), ('Search closed', None, False))
+        self.assertEqual((w.spoken[-1], w.dashboard_gate.status()['search'], w._nav_muted), ('Search closed', 'closing', False))
+
+    def test_escape_and_ctrl_f_in_one_round_open_a_new_search(self):
+        w = self.w
+        w.type('F', 'P')
+        w.type(0x1B, 'F', 'Q')
+        self.assertEqual((w._nav_search.text, w.dashboard_gate.status()['search']), ('q', 'typing'))
+        w.type('F', 0x1B)
+        self.assertEqual((w._nav_search, w.dashboard_gate.status()['search'], w._nav_muted), (None, None, False))
+
+    def test_a_lost_command_gives_the_keyboard_back(self):
+        w = self.w
+        w.dashboard_gate.handle_key(ord('F'), True, live_modifiers=(False, True, False))
+        w.dashboard_gate.commands.get()
+        w.tick()
+        self.assertIsNone(w.dashboard_gate.status()['search'])
 
     def test_not_on_other_tabs(self):
         w = self.w

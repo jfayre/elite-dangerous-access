@@ -51,7 +51,7 @@ def shorter_way(at: int, to: int, count: int) -> int:
 
 
 class NavWalk:
-    """One walk at a time, on a thread of its own. The worker collects what there is to say with ``take``.
+    """One walk, on a thread of its own. The worker collects what there is to say with ``take``.
 
     ``stop`` is set by any key. The key gate clears it at Enter and not the walk, so that a key pressed before the first step counts too.
     """
@@ -66,17 +66,9 @@ class NavWalk:
         self._news: list[tuple[str, str]] = []
         self.may_open = threading.Event()  # set once the worker has said the name, so that the game's line comes after it
 
-    @property
-    def running(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
-
-    def start(self, row: Any, keys: dict[str, Key | None]) -> bool:
-        if self.running:
-            return False
-        self.may_open.clear()
+    def start(self, row: Any, keys: dict[str, Key | None]) -> None:
         self._thread = threading.Thread(target=self._work, args=(row, keys), name='nav-walk', daemon=True)
         self._thread.start()
-        return True
 
     def take(self) -> list[tuple[str, str]]:
         """What happened since the last call: ('there', name), then ('end', text), which is empty when all went well."""

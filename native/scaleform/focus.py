@@ -507,6 +507,8 @@ def read_active_ui_focus(
         max_requests=8000, max_seconds=3.0, max_nodes=2048, max_depth=32, max_children=256,
     )
     for _attempt in range(2):
+        if cache is not None:
+            cache.nav_list = None  # not from an attempt that failed
         snap, raced = _read_active_ui_focus_once(
             session, game=game, gui_focus=gui_focus, cache=cache,
             limits=limits, should_abort=should_abort,

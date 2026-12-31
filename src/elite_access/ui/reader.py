@@ -102,8 +102,8 @@ class _DefaultScaleformReader:
         game = {'pid': context.pid, 'creation': context.creation, 'path': context.executable}
         cache.nav_list_wanted, cache.nav_list = True, None
         try:
-            handler.read_active_ui_focus(session, game=game, gui_focus=EXTERNAL_PANEL, cache=cache)
-            found = cache.nav_list
+            snapshot = handler.read_active_ui_focus(session, game=game, gui_focus=EXTERNAL_PANEL, cache=cache)
+            found = cache.nav_list if snapshot is not None else None  # without one, the reading was not confirmed
         finally:
             cache.nav_list_wanted, cache.nav_list = False, None
         return None if found is None else (found, time.monotonic_ns())

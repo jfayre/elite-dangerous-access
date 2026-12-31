@@ -15,6 +15,7 @@ TYPING_PAUSE_S = 0.35  # so that a match is not said after every letter
 LOOK_AGAIN_S = 0.5
 LIST_PATIENCE_S = 3.0
 FOCUS_POLL_S = 0.1
+RESULT_KEY = 'hud:nav_search_there'  # speech_service.py lets the menu line that follows wait behind this one
 
 
 class NavSearchMixin:
@@ -27,7 +28,7 @@ class NavSearchMixin:
     _nav_say_at: float | None = None
     _nav_asked = 0.0
     _nav_opened = 0.0
-    _nav_go = _nav_away = False
+    _nav_go = _nav_away = _nav_walking = False
     _nav_muted = False  # the menu lines wait while the search is open or the focus runs through the list
 
     def _nav_quiet(self, message) -> bool:
@@ -56,9 +57,13 @@ class NavSearchMixin:
         gate.set_search(ready=bool(front and self._nav_on_row))
         self._follow_nav_walk(gate)
         if self._nav_search is None:
+            # The command that opens it was lost, for example because the ship was just destroyed. The state is asked first, because
+            # the gate sets it before it sends the command.
+            if gate.status()['search'] in ('typing', 'going') and not self._nav_walking and gate.commands.empty():
+                gate.set_search(state=None)
             return
         if not open_:
-            self._end_nav_search(gate, t('검색 닫힘', 'Search closed'))
+            self._end_nav_search(gate, t('검색 닫힘', 'Search closed'), state='closing')
             return
         if not front:
             self._nav_away = True
@@ -91,22 +96,24 @@ class NavSearchMixin:
         self.record('system', 'nav_search', {'typed': self._nav_search.text, 'text': text, 'rows': len(self._nav_search.rows),
                                              'matches': len(self._nav_search.matches)})
 
-    def _end_nav_search(self, gate, text: str = '') -> None:
-        self._nav_search, self._nav_say_at, self._nav_go, self._nav_away, self._nav_muted = None, None, False, False, False
-        gate.set_search(state=None)
+    def _end_nav_search(self, gate, text: str = '', state: str | None = None) -> None:
+        self._nav_search, self._nav_say_at = None, None
+        self._nav_go = self._nav_away = self._nav_muted = self._nav_walking = False
+        gate.set_search(state=state)
         if text:
-            self._say_nav(text)
+            self._say_nav(text, RESULT_KEY)
 
     def _handle_nav_search_hotkey(self, what: str) -> None:
         gate, now = self.dashboard_gate, time.monotonic()
         if what == 'open':
-            if not isinstance(self.provider, UIProvider) or self._nav_walk is not None and self._nav_walk.running:
+            if not isinstance(self.provider, UIProvider) or self._nav_walking:
                 gate.set_search(state=None)
                 return
             words = self._nav_words = getattr(self, '_nav_words', None) or SignalWords()
             words.update(journal_directory())
             self._nav_search, self._nav_opened, self._nav_asked = NavSearch(words), now, 0.0
             self._nav_say_at, self._nav_go, self._nav_away, self._nav_muted = None, False, False, True
+            gate.set_search(state='typing')  # the end of the last search may have closed it after the key
             self._say_nav(self._nav_search.say())
             self._look_at_nav_list(now)
             return
@@ -117,6 +124,7 @@ class NavSearchMixin:
             self._end_nav_search(gate, t('검색 취소됨', 'Search cancelled'))
         elif what == 'go':
             self._nav_go = True  # once the list is there
+            gate.set_search(state='going')
         elif what in ('up', 'down'):
             self._nav_say_at = None
             self._tell_nav_match(search.step(1 if what == 'down' else -1))
@@ -131,20 +139,18 @@ class NavSearchMixin:
             gate.set_search(state='typing')
             self._tell_nav_match(search.say())
             return
-        if self._nav_walk is None:
-            self._nav_walk = NavWalk(
-                read=lambda: self.provider.request_nav_list(timeout=1.0), press=self._send_align_key, open_panel=self._on_nav_panel,
-                stop=gate.search_stop, name_of=lambda raw: self._nav_words.name(raw), note=lambda d: self.record('system', 'nav_walk', d))
+        self._nav_walk = NavWalk(
+            read=lambda: self.provider.request_nav_list(timeout=1.0), press=self._send_align_key, open_panel=self._on_nav_panel,
+            stop=gate.search_stop, name_of=lambda raw: self._nav_words.name(raw), note=lambda d: self.record('system', 'nav_walk', d))
         self.record('system', 'nav_walk', {'step': 'start', 'typed': search.text, 'id': row.id, 'name': row.name})
-        self._nav_search = None
-        if not self._nav_walk.start(row, panel_keys(self.bindings)):
-            self._end_nav_search(gate)
+        self._nav_search, self._nav_walking = None, True
+        self._nav_walk.start(row, panel_keys(self.bindings))
 
     def _follow_nav_walk(self, gate) -> None:
         walk = self._nav_walk
         for what, text in walk.take() if walk is not None else ():
             if what == 'there':
-                self._say_nav(text, 'hud:nav_search_there')  # the menu line that follows waits behind this one
+                self._say_nav(text, RESULT_KEY)
                 self._nav_muted = False
                 walk.may_open.set()
             else:
