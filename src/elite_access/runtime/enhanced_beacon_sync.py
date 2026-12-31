@@ -365,7 +365,7 @@ class EnhancedBeaconSyncMixin:
         docked_now = _val('vehicle.docked') is True
         supercruise_now, glide_now, _leaving = self._flight_mode()
         overheating_now = _val('warning.overheating') is True
-        scooping_now = _val('flight.scooping_fuel') is True
+        scooping_now = self._scoops_or_flies_there()
         interdicted_now = _val('warning.interdicted') is True
         sca_now = _val('flight.supercruise_assist') is True
         gui_val = _val('navigation.gui_focus')

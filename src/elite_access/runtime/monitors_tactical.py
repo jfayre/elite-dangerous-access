@@ -223,7 +223,7 @@ class TacticalMonitorsMixin:
         docked_now = _val('vehicle.docked') is True
         supercruise_now, glide_now, _leaving = self._flight_mode()
         overheating_now = _val('warning.overheating') is True
-        scooping_now = _val('flight.scooping_fuel') is True
+        scooping_now = self._scoops_or_flies_there()
         body_name_now = _val('location.body')
         dest_name_now = _val('navigation.destination')
         near_planet_now = bool(
@@ -422,6 +422,8 @@ class TacticalMonitorsMixin:
             )
             if alerts:
                 all_alerts.extend(alerts)
+        if self._scoop_is_tracked():  # "Good scooping speed" says it there
+            all_alerts = [a for a in all_alerts if a[2] != 'survival:scoop_rate']
         if all_alerts:
             ordered = sorted(all_alerts, key=lambda item: -item[1])
             seen_txt: list[str] = []

@@ -639,6 +639,8 @@ class ShipDashboard:
         ui_root_snapshot_getter=None,
         ship_state_snapshot_getter=None,
         target_status_getter=None,
+        lead_me_getter=None,
+        on_lead_me=None,
     ) -> None:
         self.engine = engine
         self._bindings = bindings
@@ -650,6 +652,8 @@ class ShipDashboard:
         self._ui_root_snapshot_getter = ui_root_snapshot_getter
         self._ship_state_snapshot_getter = ship_state_snapshot_getter
         self._target_status_getter = target_status_getter
+        self._lead_me_getter = lead_me_getter
+        self._on_lead_me = on_lead_me
         self._hud_snapshot = None
         self._open = False
         self._cat_index = 0
@@ -1288,6 +1292,9 @@ class ShipDashboard:
                     gl_v = bool(gl_e and gl_e.status in {'current', 'last_known'} and gl_e.value is True)
                     orb_text = format_orbital_hud(orb, body_name=body_nm, mass_locked=ml_v, glide_mode=gl_v)
                     nav_items.append(DashboardItem('nav.orbital', pick('행성 자세', 'Planetary attitude'), orb_text))
+            if callable(self._lead_me_getter):
+                text, possible = self._lead_me_getter()
+                nav_items.insert(0, DashboardItem('nav.lead_me', pick('안내', 'Lead me to'), text, action_name='__lead_me__' if possible else None))
             return nav_items
         if cat_id == 'target':
             warnings = [e.label for k, e in by_id.items() if k.startswith('warning.')
@@ -1559,6 +1566,9 @@ class ShipDashboard:
                     t('도약 후 자동 안전 회피 {state}', 'Post-jump star avoidance {state}', state=state_lbl),
                     'action',
                 ),))
+            if item.action_name == '__lead_me__' and callable(self._on_lead_me):
+                self._open = False  # the beacon is silent while the dashboard is open
+                return DashboardResult((self._msg(self._on_lead_me(), 'action'),), opened=False)
             binding = self._lookup_binding(item.action_name, item.action_context)
             if binding is None:
                 text = t(
@@ -1589,6 +1599,10 @@ class ShipDashboard:
             topic = command.split(':', 1)[1]
             return DashboardResult((self._msg(self._quick_read(topic), f'quick_{topic}'),))
         return DashboardResult(())
+
+    def _nav_items(self, by_id: dict[str, StateEntry], *wanted: str) -> list[DashboardItem]:
+        items = {item.id: item for item in self._build_category_items('navigation', by_id=by_id)}
+        return [items[item_id] for item_id in wanted]
 
     def _quick_read(self, topic: str) -> str:
         if topic == 'help':
@@ -1632,12 +1646,11 @@ class ShipDashboard:
             items = self._build_category_items('target', by_id=by_id)
             return f'{items[1].label}: {items[1].value_text}. {items[2].label}: {items[2].value_text}'
         if topic == 'navigation':
-            items = self._build_category_items('navigation', by_id=by_id)
-            return f'{items[0].label}: {items[0].value_text}. {items[1].label}: {items[1].value_text}. {items[3].label}: {items[3].value_text}'
+            return '. '.join(f'{item.label}: {item.value_text}' for item in self._nav_items(by_id, 'nav.destination', 'nav.next_jump', 'nav.fsd'))
         if topic == 'location':
             items = self._build_category_items('summary', by_id=by_id)
-            nav_items = self._build_category_items('navigation', by_id=by_id)
-            return f'{items[3].label}: {items[3].value_text}. {nav_items[4].label}: {nav_items[4].value_text}'
+            docking, = self._nav_items(by_id, 'nav.docking')
+            return f'{items[3].label}: {items[3].value_text}. {docking.label}: {docking.value_text}'
         if topic == 'cargo':
             return self._build_category_items('cargo_missions', by_id=by_id)[0].value_text
         if topic == 'missions':
@@ -1647,5 +1660,5 @@ class ShipDashboard:
         if topic == 'comms':
             return t('최근 통신: {val}', 'Recent comms: {val}', val=self._build_category_items('target', by_id=by_id)[3].value_text)
         if topic == 'position':
-            return t('좌표: {val}', 'Coordinates: {val}', val=self._build_category_items('navigation', by_id=by_id)[5].value_text)
+            return t('좌표: {val}', 'Coordinates: {val}', val=self._nav_items(by_id, 'nav.position')[0].value_text)
         return pick('확인할 수 없는 바로 읽기 항목입니다.', 'Unknown quick-read topic.')

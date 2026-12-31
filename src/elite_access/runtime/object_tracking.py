@@ -20,6 +20,7 @@ OWN_SIZE_M = 60.0  # our own choice: a hit this near to a ship, a chunk or a can
 ROCK_REACH = 2.0  # our own choice: the box around a rock reaches this much farther than our estimate of its surface
 NEAR_M = 100.0  # our own choice
 GROUND = 'ground'  # the key of flat ground that the pilot is led to. It is not in the list, and landing.py knows where it is
+SCOOP = 'scoop'  # the first part of the key of the place where a star can be scooped, and the star's own key follows. See scooping.py
 FOOT = 'foot'  # the first part of the key of a thing that the player walks to, see on_foot.py
 UNREAD = ('unread',)  # what the game has targeted was not known when the tracking began
 LOST_S = 4.0  # our own choice: an object that is missing for this long is gone
@@ -132,6 +133,8 @@ class ObjectTrackingMixin:
 
     def _find_tracked(self, tracked: Tracked, objects: tuple) -> Any:
         """The tracked thing as it is now, or None while it can't be seen."""
+        if tracked.key[0] == SCOOP:
+            return self._scoop_place(tracked.key, objects)
         if tracked.key[0] != GROUND:
             return next((o for o in objects if o.key == tracked.key), None)
         from native.surroundings import SpaceObject
@@ -298,10 +301,12 @@ class ObjectTrackingMixin:
             known = found is not None and aim is not None and not aim.quiet
         else:
             objects = self._objects_around()
-            found = next((o for o in objects or () if o.key == tracked.key and o.unit_ruf is not None), None)
+            found = self._find_tracked(tracked, objects or ())
+            found = found if found is not None and found.unit_ruf is not None else None
             # An object that is not in the list right now keeps its place for a moment, but not across a long gap.
             known = found is not None or (objects is not None and time.monotonic() - seen[1] < LOST_S)
             found = found or seen[0]
+            known = known and not (tracked.key[0] == SCOOP and self._scoop_rests())
         from native.radar_bridge import radar_local_to_compass_vector
         from native.scaleform.models import CompassSnapshot
         right, up, forward = found.unit_ruf if found is not None else (0.0, 0.0, 1.0)

@@ -305,6 +305,18 @@ After a jump the mod cuts the throttle to zero and says "Arrived at star, thrott
 - **Audio polarity:** The ticks come from where you should fly, and the low rumble comes from the star. Steer towards the ticks and away from the rumble. With `Left Alt + C` off, you hear only the spoken warning with the way to steer.
 - **Fuel scooping:** A fuel scoop fills the tank close to most stars. The starter Sidewinder does not have one. While you scoop and the heat is below 68%, the warnings about the star and the detours of the beacon rest, and you hear a soft sound that marks where the star is. They come back at 68%, when the heat can't be read, when the ship overheats, or when you stop scooping. The warnings about heat while the drive charges always stay on.
 
+### Scooping fuel from a star
+
+Stars of the classes K, G, B, F, O, A and M can be scooped. The scoop works by itself in a zone around the star, and the dashboard can lead you there.
+
+1. In supercruise, open the dashboard with `/` and go to **Navigation and Route**. The first line is **Lead me to**. It says "scooping zone" with the name of the star, or why it is not available, such as "class T star, not scoopable" or "fuel tank full".
+2. Press `Enter`. The dashboard closes and you hear "Beacon to the scooping zone, RBS 742".
+3. Press `Shift+1` for a quarter of the throttle and follow the ticks. They lead past the star and never straight at it.
+4. At "Good scooping speed, press X", press `X`. The beacon goes silent while the ship is in the right place, and ticks again when you have to correct.
+5. Wait for "Fuel tank full, move away from the star". The beacon then leads away from the star and on to your next jump.
+
+`Enter` on the same line stops it. It also ends at 68% heat, when you pick another target, and when the drive charges. The mod works out the zone for each star from its real size, with the rule that the game uses itself. If the ship comes too close, the game throws it out of supercruise and damages it, so turn away when you hear a warning about heat or impact.
+
 ## Supercruise by hand
 
 Without Supercruise Assist you fly to the station yourself. The game shows how many seconds you need at your current speed, and sighted pilots keep that figure near 7.

@@ -51,6 +51,7 @@ from .nav_search_keys import NavSearchMixin
 from .hotkeys import HotkeysMixin
 from .lifecycle import LifecycleMixin
 from .landing import LandingMixin
+from .scooping import ScoopingMixin
 from .monitors_flight import FlightMonitorsMixin
 from .monitors_tactical import TacticalMonitorsMixin
 from .poll_loop import PollLoopMixin
@@ -91,6 +92,7 @@ class ProductWorker(
     NavSearchMixin,
     SrvDriveMixin,
     LandingMixin,
+    ScoopingMixin,
 ):
     JOURNAL_POLL_INTERVAL_S = 0.15
     STATUS_POLL_INTERVAL_S = 0.05
