@@ -877,7 +877,11 @@ class DataFlowHubTests(unittest.TestCase):
             from elite_access.product_provider import ProviderStopProof
 
             class _Harness(SessionBootstrapMixin):
-                pass
+                def _scoop_guidance_line(self):
+                    return '', False
+
+                def _toggle_scoop_guidance(self):
+                    pass
 
             h = _Harness()
             h.stop = threading.Event()
