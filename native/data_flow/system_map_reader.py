@@ -15,6 +15,9 @@ A group of carriers has its number of carriers at +0x1F8 and the list of them at
 After zooming in on a planet, ``SystemMap`` +0x2A8 is 1 and +0x228 leads to the planet. ``SystemMapCamera`` +0x180 is then the way the view
 looks, and the game picks the place on the ground that lies straight ahead.
 
+The Orrery View has the same tree at ``SystemMapOrrery`` +0x248, and ``SystemMap`` and its camera are empty then. The Architect View uses
+``SystemMap`` as well, which nobody has checked yet.
+
 ``SystemMapObjectStore`` +0x230 leads to what the game knows about the shown system. +0x1C8 there is a number of groups and +0x1D0 their
 list. A group has at +0xC0 the first of its records, which hang together as a binary tree: +0x0 and +0x8 lead to the next ones, +0x20 is
 the number of the record and +0x30 the name.
@@ -39,6 +42,7 @@ _BUILD = 'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae'
 KNOWN_SYSTEM_MAP_POOLS_BY_BUILD: dict[str, tuple[CobraComponentPoolSpec, ...]] = {
     _BUILD: (
         CobraComponentPoolSpec('SystemMap', 0x6026970, vtable_rva=0x55E8ED0),
+        CobraComponentPoolSpec('SystemMapOrrery', 0x60A3090, vtable_rva=0x55EEB98),
         CobraComponentPoolSpec('SystemMapCamera', 0x6026880, vtable_rva=0x55E79A0),
         CobraComponentPoolSpec('SystemMapUIComponent', 0x60A2B90, vtable_rva=0x55E7D68),
         CobraComponentPoolSpec('SystemMapObjectStore', 0x60A2F80, vtable_rva=0x55EC3B0),
@@ -128,34 +132,40 @@ class NativeSystemMapReader:
     def _read(self, session: Any, game: dict[str, Any], build: str, with_names: bool, guess: bool) -> tuple[int, float, SystemMapSnapshot] | None:
         """The top of the tree, when the tree was read, and the reading, which has no top while the map is closed. None to try again."""
         closed = 0, 0.0, SystemMapSnapshot(captured_mono=time.monotonic(), system=0, name='', top=None, pointer=(0.0, 0.0))
-        # Alone first, because it is asked for all the time while the Galaxy Map is open.
-        if not self._registry.resolve_active_components(session, game, names=('SystemMap',)):
+        # These two first, because they are asked for all the time while the Galaxy Map is open.
+        views = self._registry.resolve_active_components(session, game, names=('SystemMap', 'SystemMapOrrery'))
+        if not views:
             return closed
+        view = 'map' if 'SystemMap' in views else 'orrery'
         parts = self._registry.resolve_active_components(session, game)
-        if not {'SystemMap', 'SystemMapCamera', 'SystemMapUIComponent'} <= parts.keys():
+        if not {'SystemMapUIComponent', *(('SystemMap', 'SystemMapCamera') if view == 'map' else ('SystemMapOrrery',))} <= parts.keys():
             return closed
 
         def field(name: str, offset: int, size: int = 8) -> bytes:
             at = parts[name]
             return session.read(at + offset, size, *self._anchor(session, name, at, offset + size, build))
 
-        top = pointer(field('SystemMap', 0x218))
+        slot = parts['SystemMap'] + 0x218 if view == 'map' else parts['SystemMapOrrery'] + 0x248
+        top = pointer(field('SystemMap', 0x218) if view == 'map' else field('SystemMapOrrery', 0x248))
         if not top:
             return 0, 0.0, replace(closed[2], loading=True)
-        across, _, down = struct.unpack('<3f', field('SystemMapCamera', 0x110, 12))
-        if not (math.isfinite(across) and math.isfinite(down)):
-            return None
+        across = down = 0.0
+        around, looks = 0, None
+        if view == 'map':
+            across, _, down = struct.unpack('<3f', field('SystemMapCamera', 0x110, 12))
+            if not (math.isfinite(across) and math.isfinite(down)):
+                return None
+            around = pointer(field('SystemMap', 0x228)) if struct.unpack('<I', field('SystemMap', 0x2A8, 4))[0] == 1 else 0
+            looks = _on_globe(tuple(-v for v in struct.unpack('<3f', field('SystemMapCamera', 0x180, 12)))) if around else None
         end, record = struct.unpack('<QQ', field('PlayerRouteManager', 0x1C0, 16)) if 'PlayerRouteManager' in parts else (0, 0)
-        around = pointer(field('SystemMap', 0x228)) if struct.unpack('<I', field('SystemMap', 0x2A8, 4))[0] == 1 else 0
-        looks = _on_globe(tuple(-v for v in struct.unpack('<3f', field('SystemMapCamera', 0x180, 12)))) if around else None
-        now = {'captured_mono': time.monotonic(), 'pointer': (across, down), 'under': pointer(field('SystemMapUIComponent', 0x4B8)), 'opened': pointer(field('SystemMapUIComponent', 0x4C0)),
+        now = {'captured_mono': time.monotonic(), 'view': view, 'pointer': (across, down), 'under': pointer(field('SystemMapUIComponent', 0x4B8)), 'opened': pointer(field('SystemMapUIComponent', 0x4C0)),
                'destination': end, 'destination_record': record if 0 < record < 1 << 63 else 0, 'around': around, 'face': looks or (0.0, 0.0),
                'ship_system': self._ship_system(session, parts['StellarForgeLiveManager'], field('StellarForgeLiveManager', 0x5D0))
                if 'StellarForgeLiveManager' in parts else 0}
         kept = self._kept
         if kept is not None and kept[0] == top and now['captured_mono'] - kept[1] < TREE_EVERY_S:
             return top, kept[1], replace(kept[2], destination_name=self._record_name(now['destination_record']), **now)
-        nodes, slots, below, ground, cut = self._tree(session, parts['SystemMap'] + 0x218, top)
+        nodes, slots, below, ground, cut = self._tree(session, slot, top)
         names = (self._names(session, parts['SystemMapObjectStore'] + 0x230, pointer(field('SystemMapObjectStore', 0x230)))
                  if with_names and 'SystemMapObjectStore' in parts else {})
         places = self._places(session, build, nodes, slots, (below, ground), names, with_names, guess)

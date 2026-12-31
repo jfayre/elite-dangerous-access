@@ -193,7 +193,7 @@ class SystemWalk:
         n = sum(s.place.kind != 'centre' for s in (Stop(self._map.top), *_below(self._map.top)))
         count = pick('장소 1곳', '1 place') if n == 1 else t('장소 {n}곳', '{n} places', n=n)
         more = pick(' 이상', ' or more') if self._map.cut else ''
-        return ', '.join(filter(None, (pick('성계 지도', 'System Map'), self._map.name, count + more)))
+        return ', '.join(filter(None, (pick('궤도 보기', 'Orrery View') if self._map.view == 'orrery' else pick('성계 지도', 'System Map'), self._map.name, count + more)))
 
     def move(self, way: str) -> str:
         if way in ('next_star', 'previous_star'):

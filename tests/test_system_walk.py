@@ -55,6 +55,10 @@ class SystemWalkTests(unittest.TestCase):
         self.walk.see(owaha())
         self.assertEqual(self.walk.opened(), 'System Map, Owaha, 22 places')
 
+    def test_opening_says_when_it_is_the_orrery(self) -> None:
+        self.walk.see(map_of(place('star', 'S'), view='orrery'))
+        self.assertEqual(self.walk.opened(), 'Orrery View, S, 1 place')
+
     def test_owaha_4_a_is_seven_presses_away(self) -> None:
         self.walk.see(owaha())
         self.assertEqual(self.go('out'), '14 fleet carriers at Owaha')  # so that it is clear whether they circle the star or a planet

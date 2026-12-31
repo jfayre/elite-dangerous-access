@@ -316,7 +316,7 @@ class SystemMapInTheWorker(unittest.TestCase):
         self.assertEqual(w._system_walk.at.name, 'Farkas Dock')  # the walk follows the pointer
         w.provider.map = replace(w.provider.map, under=0)
         w.tick(0.7)
-        self.assertEqual(w.spoken[1:], ['Nothing here'])
+        self.assertEqual(w.spoken[1:], ['Map cursor, nothing here'])
         self.assertTrue(w._nav_quiet(self.line()))
         self.assertFalse(w._nav_quiet(self.line(scope='flight_guidance')))
         w.provider.focus.control_name = 'backButton'
@@ -404,6 +404,32 @@ class SystemMapInTheWorker(unittest.TestCase):
         w.provider.focus = SimpleNamespace(**{**w.provider.focus.__dict__, 'control_name': None})
         SpeechDeliveryMixin._deliver_waiting_menu(w)
         self.assertEqual(w.spoken[1:], ['menu'])
+
+    def test_the_walk_and_the_search_work_in_the_orrery_but_not_the_pointer(self) -> None:
+        w = self.w
+        w.states['navigation.gui_focus'] = 8
+        w.provider.map = None
+        w.tick(0.35)
+        w.provider.map = replace(ay_indi(), view='orrery')
+        w.tick(0.05)
+        self.assertEqual(w.spoken[-1], 'Orrery View, AY Indi AB, 14 places')
+        self.assertTrue(w.key(VK['walk_right'], ctrl=True))
+        self.assertTrue(w.spoken[-1].startswith('AY Indi A A Belt'))
+        w.key(VK['walk_go'], ctrl=True)
+        self.assertEqual(w.spoken[-1], 'The pointer can only go to a place in the Map View. Left Arrow leads to the views')
+        self.assertEqual(w.pressed, [])
+        self.assertTrue(w._said_by_the_map(self.line('status:gui_focus')))  # "Orrery" alone says less
+
+    def test_coming_from_a_panel_to_empty_space_is_said(self) -> None:
+        w = self.w
+        pointer = w.provider.focus
+        w.provider.focus = SimpleNamespace(**{**pointer.__dict__, 'control_name': None, 'section_name': 'leftHandPanel'})
+        w.tick(0.05)
+        w.provider.focus = pointer
+        w.tick(0.2)
+        self.assertEqual(w.spoken[1:], ['Map cursor, nothing here'])
+        w.tick(0.2)
+        self.assertEqual(len(w.spoken), 2)
 
     def test_a_missed_reading_changes_nothing(self) -> None:
         w = self.w

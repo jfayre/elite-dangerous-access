@@ -10,8 +10,8 @@ from ..system_flight import Goal, SystemFlight
 from ..system_walk import SystemWalk, describe, rows
 from ..ui import UIProvider
 
-SYSTEM_MAP = 7
-MAPS = (6, SYSTEM_MAP)  # GuiFocus. It stays on the Galaxy Map for some seconds after the System Map opened, so the map itself is asked.
+SYSTEM_MAPS = (7, 8)  # the Map View and the Orrery
+MAPS = (6, *SYSTEM_MAPS)  # GuiFocus. It stays on the Galaxy Map for some seconds after the System Map opened, so the map itself is asked.
 # All numbers are our own choice.
 POLL_OPEN_S, POLL_CLOSED_S = 0.1, 0.2
 OLD_S = 1.0  # a reading older than this says nothing about now
@@ -93,7 +93,7 @@ class SystemWalkMixin:
             pass
         else:
             self._system_map = self._system_held = None
-            self._system_unread_since = (self._system_unread_since or now) if seen is None and gui == SYSTEM_MAP else None
+            self._system_unread_since = (self._system_unread_since or now) if seen is None and gui in SYSTEM_MAPS else None
             if seen is not None:
                 self._system_busy = 'loading'  # the map itself says so, however long it takes
             elif self._system_unread_since is not None:
@@ -211,11 +211,13 @@ class SystemWalkMixin:
             if new.under != before.under or self._system_follow:
                 self._system_walk.go_to(new.under)
             self._system_empty_since, self._system_empty_said, self._system_follow = None, False, False
+        elif (focus := self.provider.focus_now()) is not None and focus.control_name != 'map_selection':
+            self._system_empty_since, self._system_empty_said = None, False  # back from here to the map, the player hears where that is
         elif self._system_empty_since is None:
             self._system_empty_since = now
         elif not self._system_empty_said and now - self._system_empty_since >= EMPTY_S and self._pointer_has_focus():
             self._system_empty_said = True
-            self._say_walk(t('아무것도 없음', 'Nothing here'))
+            self._say_walk(t('지도 커서, 아무것도 없음', 'Map cursor, nothing here'))
 
     def _side_panel_has_focus(self) -> bool:
         focus = self.provider.focus_now()
@@ -248,7 +250,7 @@ class SystemWalkMixin:
         if not self._on_system_map() or self._system_route_free:
             return False
         if key.startswith('status:gui_focus'):
-            return self._read_valid_state('navigation.gui_focus') == SYSTEM_MAP
+            return self._read_valid_state('navigation.gui_focus') in SYSTEM_MAPS
         if not key.startswith(ROUTE_KEY):
             return False
         now = time.monotonic()
@@ -273,6 +275,9 @@ class SystemWalkMixin:
 
     def _go_on_system_map(self, key: int = 0) -> None:
         """Move the pointer to where the walk is. ``key`` is the carrier that was wanted when that is a group."""
+        if self._system_map.view != 'map':
+            self._say_walk(t('포인터는 지도 보기에서만 이동 가능. 왼쪽 화살표로 보기 목록 열기', 'The pointer can only go to a place in the Map View. Left Arrow leads to the views'))
+            return
         stop = self._system_walk.stop
         place, name = stop.place, stop.place.name or describe(stop)
         wanted = next((c.name for c in place.inside if c.key == key), None)

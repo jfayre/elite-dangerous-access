@@ -28,7 +28,13 @@ class Game:
             self.mem.alloc(slab, 0x3000)
             self.mem.write(self.mem.mb + spec.pool_rva + spec.slab_offset, struct.pack('<Q', slab))
             self.parts[spec.name] = slab + spec.instance_offset
-            self.mem.write(self.parts[spec.name], struct.pack('<Q', self.mem.mb + spec.vtable_rva))
+            if spec.name != 'SystemMapOrrery':  # only one of the two views is there
+                self.mem.write(self.parts[spec.name], struct.pack('<Q', self.mem.mb + spec.vtable_rva))
+
+    def orrery(self) -> int:
+        spec = next(s for s in KNOWN_SYSTEM_MAP_POOLS_BY_BUILD[BUILD_ID] if s.name == 'SystemMapOrrery')
+        self.q(self.parts['SystemMapOrrery'], self.mem.mb + spec.vtable_rva)
+        return self.parts['SystemMapOrrery']
 
     def put(self, data: bytes) -> int:
         at, self.next = self.next, self.next + (len(data) + 0x1F & ~0xF) + 0x100
@@ -279,6 +285,20 @@ class SystemMapReaderTests(unittest.TestCase):
             return real(*args)
         with mock.patch.object(reader, '_read', once):
             self.assertEqual(reader.read(session, {}).destination_name, 'Skvortsov Landing')
+
+    def test_the_orrery_has_the_same_places(self) -> None:
+        game = Game()
+        nodes = owaha(game)
+        game.show(nodes['top'], under=nodes['1'])
+        self.assertEqual(game.read().view, 'map')
+        for name in ('SystemMap', 'SystemMapCamera'):  # they are empty while the game shows the Orrery
+            game.q(game.parts[name], 0)
+        self.assertIsNone(game.read())
+        orrery = game.orrery()
+        self.assertTrue(game.read().loading)
+        game.q(orrery + 0x248, nodes['top'])
+        got = game.read()
+        self.assertEqual((got.view, got.name, len(got.top.children), got.under, got.around), ('orrery', 'Owaha', 4, nodes['1'], 0))
 
     def test_the_place_whose_card_is_open(self) -> None:
         game = Game()
