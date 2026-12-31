@@ -24,9 +24,7 @@ from native.component_lists import packet, pointer
 from native.sensor_transforms import _read_batch_chunked as read_all
 from native.ui_root import CobraComponentPoolSpec, CobraPoolRegistry
 
-from .galaxy_map_reader import KNOWN_GALAXY_MAP_POOLS_BY_BUILD
 from .models import MapPlace, SystemMapSnapshot
-from .route_reader import KNOWN_ROUTE_POOLS_BY_BUILD
 
 _BUILD = 'b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae'
 KNOWN_SYSTEM_MAP_POOLS_BY_BUILD: dict[str, tuple[CobraComponentPoolSpec, ...]] = {
@@ -35,14 +33,15 @@ KNOWN_SYSTEM_MAP_POOLS_BY_BUILD: dict[str, tuple[CobraComponentPoolSpec, ...]] =
         CobraComponentPoolSpec('SystemMapCamera', 0x6026880, vtable_rva=0x55E79A0),
         CobraComponentPoolSpec('SystemMapUIComponent', 0x60A2B90, vtable_rva=0x55E7D68),
         CobraComponentPoolSpec('LocationInformationComponent', 0x6042FF0, vtable_rva=0x52D7310),
-        *(spec for spec in KNOWN_ROUTE_POOLS_BY_BUILD[_BUILD] if spec.name == 'PlayerRouteManager'),
-        *(spec for spec in KNOWN_GALAXY_MAP_POOLS_BY_BUILD[_BUILD] if spec.name == 'StellarForgeLiveManager'),
+        # Written out, because the tool for a new version carries over only what stands in the table.
+        CobraComponentPoolSpec('PlayerRouteManager', 0x605BA70, vtable_rva=0x5350588),
+        CobraComponentPoolSpec('StellarForgeLiveManager', 0x60A71E0, vtable_rva=0x55F6178),
     ),
 }
-NODE_KINDS: dict[str, dict[int, str]] = {
+KNOWN_MAP_PLACE_TYPES_BY_BUILD: dict[str, dict[str, int]] = {
     _BUILD: {
-        0x55EA868: 'star', 0x55E9968: 'centre', 0x55EA658: 'planet', 0x55E94B0: 'belt', 0x55EAA78: 'station', 0x55E9E30: 'installation',
-        0x55EA248: 'carrier', 0x55EA450: 'carriers', 0x55EAC80: 'ground',
+        'star': 0x55EA868, 'centre': 0x55E9968, 'planet': 0x55EA658, 'belt': 0x55E94B0, 'station': 0x55EAA78, 'installation': 0x55E9E30,
+        'carrier': 0x55EA248, 'carriers': 0x55EA450, 'ground': 0x55EAC80,
     },
 }
 ON_THE_GROUND = {'Port_Miniature': 'port', 'SurfaceOutpost_Miniature': 'outpost', 'SurfaceOutpostOdyssey_Miniature': 'settlement'}
@@ -185,10 +184,11 @@ class NativeSystemMapReader:
         drawn = {at: d for at, d in drawn.items() if d}
         models = dict(zip(drawn, read_all(session, [(d + 0x48, 8, at + 0x1D0, d, 0x50) for at, d in drawn.items()])))
         model = _texts(session, {at: (drawn[at] + 0x48, pointer(raw)) for at, raw in models.items()})
-        moons = {child for at, children in below.items() if NODE_KINDS[build].get(_q(nodes[at], 0) - base) == 'planet' for child in children}
+        kinds = {rva: kind for kind, rva in KNOWN_MAP_PLACE_TYPES_BY_BUILD[build].items()}
+        moons = {child for at, children in below.items() if kinds.get(_q(nodes[at], 0) - base) == 'planet' for child in children}
         out = {}
         for at, raw in nodes.items():
-            kind = NODE_KINDS[build].get(_q(raw, 0) - base)
+            kind = kinds.get(_q(raw, 0) - base)
             if kind == 'planet' and at in moons:
                 kind = 'moon'
             elif kind == 'ground':

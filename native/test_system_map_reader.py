@@ -6,11 +6,11 @@ import unittest
 from unittest import mock
 
 from native.as3_catalog import BUILD_ID
-from native.data_flow.system_map_reader import NODE_KINDS, NativeSystemMapReader, KNOWN_SYSTEM_MAP_POOLS_BY_BUILD
+from native.data_flow.system_map_reader import KNOWN_MAP_PLACE_TYPES_BY_BUILD, KNOWN_SYSTEM_MAP_POOLS_BY_BUILD, NativeSystemMapReader
 from native.test_galaxy_map_reader import _FakeGalMapSession, _FakeMemory
 
 SYSTEM = 0x24E25FFE4B68
-TYPES = {kind: rva for rva, kind in NODE_KINDS[BUILD_ID].items()}
+TYPES = KNOWN_MAP_PLACE_TYPES_BY_BUILD[BUILD_ID]
 
 
 def body(number: int) -> int:
