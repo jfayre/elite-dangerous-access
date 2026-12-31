@@ -264,6 +264,22 @@ class SystemMapReaderTests(unittest.TestCase):
         game.show(owaha(game)['top'], destination=body(1))
         self.assertEqual((game.read().destination_record, game.read().destination_name), (0, None))
 
+    def test_the_name_at_the_end_of_the_route_is_clean_and_outlasts_a_failed_reading(self) -> None:
+        game = Game()
+        game.show(owaha(game)['top'], destination=body(1), record=0xC1)
+        game.location(('$EXT_PANEL_ColonisationShip; Skvortsov Landing', 0xC1))
+        reader, session = NativeSystemMapReader(), _FakeGalMapSession(game.mem)
+        self.assertEqual(reader.read(session, {}).destination_name, 'Skvortsov Landing')
+        real, failed = reader._read, []
+
+        def once(*args):
+            if not failed:
+                failed.append(True)
+                raise ValueError
+            return real(*args)
+        with mock.patch.object(reader, '_read', once):
+            self.assertEqual(reader.read(session, {}).destination_name, 'Skvortsov Landing')
+
     def test_the_view_around_a_planet(self) -> None:
         game = Game()
         nodes = owaha(game)

@@ -109,11 +109,12 @@ class NativeSystemMapReader:
         for attempt in range(ATTEMPTS):  # the pointer may move in the middle of a reading
             # One address that can't be read spoils the whole reading, so the second try leaves unknown places alone and the last one all names.
             guess, with_names = attempt == 0, attempt < ATTEMPTS - 1
+            names = self._names_kept
             found = packet(session, lambda: self._read(session, {**(game or {}), 'build_id': build}, build, with_names, guess))
             if found is not None:
                 self._kept = found
                 return found[2] if found[2].top is not None or found[2].loading else None
-            self._names_kept = None
+            self._names_kept = names  # those of this reading may be torn
         self._kept = None
         return None
 
@@ -286,7 +287,7 @@ class NativeSystemMapReader:
             return self._names_kept[1]
         rows = self._records(session, [(pointer(head, 8), g + 0xC0) for head, (_w, g) in zip(heads, [x for x in groups if x[1]])])
         texts = _texts(session, {at: (at + 0x30, pointer(row, 0x30)) for at, row in rows.items()})
-        found = {_q(rows[at], 0x20): name for at, name in texts.items()}
+        found = {_q(rows[at], 0x20): clean_frontier_text(name) for at, name in texts.items()}
         self._names_kept = which, found
         return found
 

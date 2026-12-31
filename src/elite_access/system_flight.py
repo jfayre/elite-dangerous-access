@@ -93,6 +93,8 @@ class SystemFlight(MapFlight):
 
     def _go(self, place: Goal, keys: Keys) -> None:
         planet, seen = place.planet, self._settled()
+        for way in ('in', 'out') if planet is not None else ():
+            self._key(way, keys)
         if seen.around and seen.around != (planet.key if planet is not None else 0):
             self._zoom('out', keys, lambda now: not now.around)
         if planet is None:
@@ -100,13 +102,19 @@ class SystemFlight(MapFlight):
             return
         if not self._settled().around:
             self._steer(planet.key, keys, lambda now: (planet.x - now.pointer[0], planet.y - now.pointer[1]))
-            self._zoom('in', keys, lambda now: now.around == planet.key)
-        self._steer(place.key, keys, lambda now: (_turned(place.face[0] - now.face[0]), place.face[1] - now.face[1]), on_globe=True)
+            self._zoom('in', keys, lambda now: now.around)
+        self._steer(place.key, keys, lambda now: (_turned(place.face[0] - now.face[0]), place.face[1] - now.face[1]), globe=planet.key)
+
+    @staticmethod
+    def _key(way: str, keys: Keys) -> tuple[str, tuple[str, ...]]:
+        key = keys.get(way)
+        if key is None:
+            raise Stopped(t('지도를 움직이는 키가 없음', 'a key that moves the map has no keyboard binding'))
+        return key
 
     def _hold(self, way: str, keys: Keys, seconds: float, done: Callable[[Any], bool]) -> Any:
         """Hold a key until ``done``. Returns the reading from when it went up."""
-        if keys.get(way) is None:
-            raise Stopped(t('지도를 움직이는 키가 없음', 'a key that moves the map has no keyboard binding'))
+        key = self._key(way, keys)
 
         def enough() -> bool:
             if self._let_go():
@@ -116,7 +124,11 @@ class SystemFlight(MapFlight):
 
         self._check()
         self._pressed = True
-        if not self._press(*keys[way], seconds, enough):
+        try:
+            in_front = self._press(*key, seconds, enough)
+        except ValueError:  # InputGuard does not know every key
+            raise Stopped(t('모드가 {key} 키를 누를 수 없음', 'the mod can not press the key {key}', key=key[0].removeprefix('Key_'))) from None
+        if not in_front:
             raise Stopped(t('게임이 앞에 있지 않음', 'the game is not in front'))
         up = self._fresh()
         if up is None and not self._player_acted() and self._on_map():
@@ -133,24 +145,26 @@ class SystemFlight(MapFlight):
                 return
         raise Stopped(t('지도가 확대/축소되지 않음', 'the map does not zoom'))
 
-    def _steer(self, key: int, keys: Keys, away_from: Callable[[Any], tuple[float, float]], on_globe: bool = False) -> None:
-        """Press until the game has this place. ``away_from`` says how far it still is, to the right and up, or east and north."""
+    def _steer(self, key: int, keys: Keys, away_from: Callable[[Any], tuple[float, float]], globe: int = 0) -> None:
+        """Press until the game has this place. ``away_from`` says how far it still is, to the right and up, or east and north on this planet."""
         in_vain, glide, speed = 0, [0.0, 0.0], 0.0
         for _ in range(MOST_PRESSES):
             seen = self._settled()
             away = away_from(seen)
+            if seen.around != globe:
+                raise Stopped(t('지도가 다른 곳을 확대함', 'the map zoomed in on something else') if seen.around else t('시점이 행성을 벗어남', 'the view left the planet'))
             if seen.under == key:
                 self._sleep(SETTLE_S)
                 if self._settled().under == key:
                     self._note({'step': 'there', 'away': [round(v, 2) for v in away]})
                     return
                 continue
-            if on_globe and math.hypot(*away) < THERE:
+            if globe and math.hypot(*away) < THERE:
                 raise Stopped(t('다른 장소가 너무 가까움', 'another place is too close to it') if seen.under else t('게임이 선택하지 않음', 'the game does not pick it'))
             axis = 0 if abs(away[0]) >= abs(away[1]) else 1
             left, sign = abs(away[axis]), 1 if away[axis] > 0 else -1
             way = ('right' if sign > 0 else 'left') if axis == 0 else ('forward' if sign > 0 else 'backward')
-            early = max(NEAR, min(glide[axis], 0.7 * left)) if not on_globe else min(glide[axis], 0.7 * left)
+            early = max(NEAR, min(glide[axis], 0.7 * left)) if not globe else min(glide[axis], 0.7 * left)
             # On a short way the readings come too late to stop in time, so the time decides. On a long one it is only a limit.
             enough = left / speed * (SHARE if left < SHORT_WAY else 1.5) if speed else LONGEST_PRESS_S
             began = self._clock()

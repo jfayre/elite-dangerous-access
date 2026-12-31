@@ -20,6 +20,7 @@ UNREADABLE_S = 3.0  # how long there may be no reading at all before the map cou
 EMPTY_S = 0.4  # how long the pointer is over nothing before that is said
 QUIET_AFTER_S = 1.0  # after a trip, so that its end is not said twice. The player's next key ends it
 ROUTE_WAIT_S = 1.5  # how long the game's line about a route waits for the name of the place
+NAME_WAIT_S = 1.3  # how long a new end of the route waits for its name, which comes with the places once a second
 ROUTE_KEY = 'ship:nav_route_plotted'
 WAYS = {'walk_right': 'out', 'walk_left': 'in', 'walk_rim': 'down', 'walk_centre': 'up', 'walk_down': 'next_star', 'walk_up': 'previous_star'}
 
@@ -39,6 +40,8 @@ class SystemWalkMixin:
     _system_quiet: tuple[float, int] = (0.0, 0)  # until when, and the player's last key before it began
     _system_held: tuple[Any, float] | None = None  # a menu line that waits for a newer reading of the pointer, and since when
     _system_route: tuple[Any, float] | None = None  # the game's line about a route, and since when it waits
+    _system_end: tuple[int, int] = (0, 0)  # the end of the route that was said last
+    _system_end_since: float | None = None  # since when a new one waits for its name
     _system_named_at = -1e9  # when the mod last named the place where the route ends
     _system_unknown: tuple[str, ...] = ()  # the types of unknown places that are in the log
     _system_follow = False  # after a trip the walk goes to what the pointer is on
@@ -113,11 +116,11 @@ class SystemWalkMixin:
                 self.record('system', 'ui_read_limit', {'reader': 'unknown_place', 'part': kind, 'limit': 0})
         if before is None or before.system != new.system:
             self._system_empty_since, self._system_empty_said = None, True
+            self._system_end, self._system_end_since = (new.destination, new.destination_record), None
             self._say_walk(walk.opened())
             self.record('system', 'system_map', {'text': walk.opened(), 'cut': new.cut})
             return
-        if (new.destination, new.destination_record) != (before.destination, before.destination_record) and new.destination:
-            self._say_destination(new, now)
+        self._judge_end_of_route(new, now)
         flight = self._system_flight
         if flight is not None and flight.running:
             self._system_empty_said = True
@@ -136,8 +139,21 @@ class SystemWalkMixin:
         if new.under or focus is not None and focus.control_name != 'map_selection':
             self.deliver([message])
 
+    def _judge_end_of_route(self, new: Any, now: float) -> None:
+        end = new.destination, new.destination_record
+        if end == self._system_end:
+            self._system_end_since = None
+            return
+        if self._system_end_since is None:
+            self._system_end_since = now
+        if new.destination_record and not new.destination_name and now - self._system_end_since < NAME_WAIT_S:
+            return
+        self._system_end, self._system_end_since = end, None
+        if new.destination:
+            self._say_destination(new, now)
+
     def _say_destination(self, new: Any, now: float) -> None:
-        name, here = new.destination_name or self._system_walk.name_of(new.destination), new.ship_system == new.system
+        name, here = new.destination_name or self._system_walk.name_of(new.destination, bool(new.destination_record)), new.ship_system == new.system
         if name is None and self._system_route is not None:  # the game's line says more
             self._release_route_line()
             return

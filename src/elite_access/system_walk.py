@@ -222,7 +222,8 @@ class SystemWalk:
         text = _in_full(stop)
         return text if not around or around in text else t('{text}, {around}에 속함', '{text}, at {around}', text=text, around=around)
 
-    def name_of(self, number: int) -> str | None:
-        """The name of the star, planet, moon or station with this number on the map."""
+    def name_of(self, number: int, only_station: bool = False) -> str | None:
+        """The name of the star, planet, moon or station with this number on the map. What is at a planet has the planet's number too."""
         stops = (Stop(self._map.top), *_below(self._map.top)) if self._map is not None else ()
-        return next((s.place.name for s in stops if s.place.number == number and s.place.name and s.place.kind not in (*GROUND, 'installation')), None)
+        return next((s.place.name for s in stops if s.place.number == number and s.place.name and s.place.kind not in (*GROUND, 'installation')
+                     and (s.place.kind == 'station' or not only_station)), None)

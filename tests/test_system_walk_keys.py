@@ -107,7 +107,7 @@ class SystemMapInTheWorker(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         # The same waits, only shorter.
-        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2)):
+        for name, value in (('OLD_S', 0.3), ('GRACE_S', 0.25), ('EMPTY_S', 0.1), ('QUIET_AFTER_S', 0.4), ('ROUTE_WAIT_S', 0.2), ('UNREADABLE_S', 0.2), ('NAME_WAIT_S', 0.2)):
             patch = mock.patch(f'elite_access.runtime.system_walk_keys.{name}', value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -193,6 +193,24 @@ class SystemMapInTheWorker(unittest.TestCase):
             w.provider.map = replace(w.provider.map, destination=planet.number or 88, destination_record=record, destination_name=name)
             w.tick(0.05)
         self.assertEqual(w.spoken[1:], ['Route plotted to Soper Hub', 'Route plotted to Stewart Settlement'])
+
+    def test_the_name_at_the_end_of_the_route_may_come_a_moment_later(self) -> None:
+        w = self.w
+        planet = find(w.provider.map.top, 'AY Indi A 2')
+        top = w.provider.map.top
+        star = find(top, 'AY Indi A')
+        star = replace(star, children=tuple(replace(p, number=88) if p is planet else p for p in star.children))
+        w.provider.map = replace(w.provider.map, top=replace(top, children=(star,)))
+        w.tick(0.04)
+        w.provider.map = replace(w.provider.map, destination=88, destination_record=5)
+        w.tick(0.05)
+        self.assertEqual(w.spoken[1:], [])
+        w.provider.map = replace(w.provider.map, destination_name='Soper Hub')
+        w.tick(0.05)
+        self.assertEqual(w.spoken[1:], ['Route plotted to Soper Hub'])
+        w.provider.map = replace(w.provider.map, destination_record=6, destination_name=None)
+        w.tick(0.35)
+        self.assertEqual(w.spoken[1:], ['Route plotted to Soper Hub', 'Route plotted'])  # never the planet, which is only near it
 
     def test_a_carrier_from_the_search_leads_to_its_group(self) -> None:
         w = self.w

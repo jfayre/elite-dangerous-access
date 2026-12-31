@@ -194,6 +194,32 @@ class SystemFlightTests(unittest.TestCase):
         game.no_zoom = True
         self.assertEqual(game.go(102), 'Did not reach Site 102, the map does not zoom')
 
+    def test_a_view_that_leaves_the_planet_ends_it(self) -> None:
+        game = Globe(2.96, .93)
+
+        def leave():
+            game.zoom, game.around = 22.0, 0
+        game.at_time.append((4.0, leave))
+        self.assertEqual(game.go(101), 'Did not reach Site 101, the view left the planet')
+        self.assertLess(game.now, 5.0)
+
+    def test_zooming_in_on_something_else_is_said(self) -> None:
+        game = Globe(2.96, .93)
+        game.at_time.append((0.5, lambda: setattr(game, 'around', 9)))
+        game.zoom = 4.9
+        self.assertEqual(game.go(101), 'Not going to Site 101, the map zoomed in on something else')
+        self.assertLess(game.now, 5.0)
+
+    def test_a_key_that_can_not_be_pressed_is_said_before_the_trip(self) -> None:
+        game = Globe(0.0, .93)
+        text = game.flight().run(Goal(101, 'Site 101', face=(-1.89, -.23), planet=game.PLANET), {**KEYS, 'in': None})
+        self.assertEqual((text, game.pressed), ('Not going to Site 101, a key that moves the map has no keyboard binding', []))
+
+        def refuse(*_args):
+            raise ValueError
+        game.press = refuse
+        self.assertIn('the mod can not press the key', game.go(101))
+
     def test_the_player_ends_the_turning(self) -> None:
         game = Globe(2.96, .93)
         game.at_time.append((4.0, lambda: setattr(game, 'human', (False, 5))))
