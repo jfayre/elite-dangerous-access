@@ -733,11 +733,12 @@ class Part2OriginalGameStringsTests(unittest.TestCase):
 
     def test_navigation_list_array_is_read_only_when_its_layout_is_verified(self):
         import struct
+        from native.scaleform import memory
         from native.scaleform.screens import navigation as nav
 
         base, array, values = 0x140000000, 0x20001000, 0x20002000
         head = bytearray(0x88)
-        struct.pack_into('<Q', head, 0, base + nav._AS3_ARRAY_VTABLE_RVA)
+        struct.pack_into('<Q', head, 0, base + memory._AS3_ARRAY_VTABLE_RVA)
         struct.pack_into('<II', head, 0x40, 2, 0xDEAD)  # the upper half is not part of the length
         struct.pack_into('<QQ', head, 0x78, values, 2)
         body = bytearray(64)

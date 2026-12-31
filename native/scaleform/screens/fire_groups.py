@@ -18,7 +18,7 @@ from native.scaleform.dom import _collect_named_texts
 from native.scaleform.focus_format import _order_and_clean_texts
 from native.scaleform.labels import _short_class_name
 from native.scaleform.memory import (
-    _AS3_USER_LIMIT, _read_field_fast, _read_plain_ref_ptr,
+    _AS3_USER_LIMIT, _array_object, _read_field_fast, _read_plain_ref_ptr,
 )
 from native.scaleform.models import UISessionCache
 from native.scaleform.screens._batch import _LIVE_ERRORS, _batch_from_display, _children, _class_of, _find_class
@@ -26,7 +26,6 @@ from native.scaleform.screens.cockpit_panels import _read_fire_group_column_labe
 
 SELECTOR_CLASS = 'components.fireGroups::FireGroupSelector'
 _EMPTY, _PRIMARY, _SECONDARY = 0, 1, 2
-_VALUE_KIND_OBJECT = 0x0C
 _MAX_ROWS = 64
 _SCAN_SECONDS = 1.0
 _ORDINALS_EN = ('First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth',
@@ -169,14 +168,8 @@ def _renderer_order(graph: Any, menu_obj: dict, cache: UISessionCache | None) ->
         raise
     except Exception:
         return None
-    order = []
-    for i in range(length):
-        flags = struct.unpack_from('<I', raw, i * 32)[0]
-        ptr = struct.unpack_from('<Q', raw, i * 32 + 16)[0]
-        if (flags & 0x1F) != _VALUE_KIND_OBJECT or flags & 0x200 or not 0x10000 <= ptr < _AS3_USER_LIMIT or ptr & 7:
-            return None
-        order.append(ptr)
-    return order
+    order = [_array_object(values, raw, i) for i in range(length)]
+    return None if None in order else [ref[0] for ref in order]
 
 
 def _read_rows(graph: Any, panel: dict, cache: UISessionCache | None) -> tuple[FireGroupRow, ...] | None:

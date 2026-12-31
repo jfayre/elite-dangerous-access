@@ -18,17 +18,13 @@ from native.scaleform.dom import (
 )
 from native.scaleform.labels import _STEPPER_CLASSES
 from native.scaleform.memory import (
-    _AS3_ARRAY_VTABLE_RVA, _AS3_DYNAMIC_OBJECT_VTABLE_RVA, _AS3_USER_LIMIT, _read_dynamic_object_strings,
-    _read_field_fast, _read_fields_fast, _read_many_chunked, _read_plain_ref_ptr,
+    _AS3_DYNAMIC_OBJECT_VTABLE_RVA, _AS3_USER_LIMIT, _MAX_LIST_ROWS, _array_object, _read_as3_array,
+    _read_dynamic_object_strings, _read_field_fast, _read_fields_fast, _read_many_chunked, _read_plain_ref_ptr,
 )
 from native.scaleform.models import UISessionCache
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens._batch import _LIVE_ERRORS, _find_class, field_text, named_texts
 from native.scaleform.screens.fire_groups import _renderer_order
-from native.scaleform.screens.navigation import (
-    _AS3_ARRAY_DENSE_COUNT_OFFSET, _AS3_ARRAY_LENGTH_OFFSET, _AS3_ARRAY_SPAN, _AS3_ARRAY_VALUES_OFFSET,
-    _MAX_LIST_ROWS, _VALUE_KIND_OBJECT,
-)
 from native.scaleform.screens.station_services import trade_cargo
 from native.scaleform.screens.widgets import _read_numeric_stepper_texts
 
@@ -144,18 +140,7 @@ def _list_items(graph: Any, list_obj: dict, cache: UISessionCache | None) -> tup
         return None
     owner, slot = provider
     addr = struct.unpack('<Q', graph.io.read(owner + _COLLECTION_SOURCE_OFFSET, 8, slot, owner, _COLLECTION_SOURCE_OFFSET + 8))[0] & ~3
-    slot = owner + _COLLECTION_SOURCE_OFFSET
-    if not 0x10000 <= addr < _AS3_USER_LIMIT or addr & 7:
-        return None
-    head = graph.io.read(addr, _AS3_ARRAY_SPAN, slot, addr, _AS3_ARRAY_SPAN)
-    length = struct.unpack_from('<I', head, _AS3_ARRAY_LENGTH_OFFSET)[0]
-    values = struct.unpack_from('<Q', head, _AS3_ARRAY_VALUES_OFFSET)[0]
-    count = struct.unpack_from('<Q', head, _AS3_ARRAY_DENSE_COUNT_OFFSET)[0]
-    if (struct.unpack_from('<Q', head)[0] != graph.base + _AS3_ARRAY_VTABLE_RVA
-            or not 0 < count <= length <= _MAX_LIST_ROWS or not 0x10000 <= values < _AS3_USER_LIMIT or values & 7):
-        return None
-    raw = graph.io.read(values, count * 32, addr + _AS3_ARRAY_VALUES_OFFSET, values, count * 32)
-    return values, count, raw
+    return _read_as3_array(graph.io, graph.base, addr, owner + _COLLECTION_SOURCE_OFFSET)
 
 
 def _headings(graph: Any, list_obj: dict, cache: UISessionCache | None) -> tuple[tuple[int, str], ...]:
@@ -169,13 +154,9 @@ def _headings(graph: Any, list_obj: dict, cache: UISessionCache | None) -> tuple
     kept = getattr(cache, 'market_headings', None)
     if kept is not None and kept[0] == raw:
         return kept[1]
-    rows = []
-    for i in range(count):
-        flags = struct.unpack_from('<I', raw, i * 32)[0]
-        ptr = struct.unpack_from('<Q', raw, i * 32 + 16)[0]
-        if (flags & 0x1F) != _VALUE_KIND_OBJECT or flags & 0x200 or not 0x10000 <= ptr < _AS3_USER_LIMIT or ptr & 7:
-            return ()
-        rows.append((ptr, values + i * 32 + 16))
+    rows = [_array_object(values, raw, i) for i in range(count)]
+    if None in rows:
+        return ()
     heads = _read_many_chunked(graph.io, tuple((p, 0x38, s, p, 0x38) for p, s in rows))
     tables = [struct.unpack_from('<Q', head, 0x30)[0] for head in heads]
     if any(struct.unpack_from('<Q', head)[0] != graph.base + _AS3_DYNAMIC_OBJECT_VTABLE_RVA for head in heads) \
