@@ -149,6 +149,15 @@ class GuidanceTests(unittest.TestCase):
         self.assertTrue(ship._toggle_lead_me().startswith('Tracking stopped'))
         self.assertIsNone(getattr(ship, '_tracked_object', None))
 
+    def test_home_stops_it_although_something_was_chosen_before(self):
+        ship = self.ship
+        ship._handle_object_hotkey('object_next')
+        self.assertIsNotNone(ship._object_list.chosen)
+        ship._toggle_lead_me()
+        ship._handle_object_hotkey('object_track')
+        self.assertTrue(ship.spoken[-1].startswith('Tracking stopped'), ship.spoken[-1])
+        self.assertIsNone(ship._tracked_object)
+
     def test_too_close_the_beacon_speaks_up_and_after_leaving_the_zone_the_line_comes_again(self):
         ship = self.ship
         ship._toggle_lead_me()

@@ -136,6 +136,8 @@ class ScoopingMixin:
         self._tracked_object = Tracked((SCOOP, star.key), name, self._game_target(objects), True)
         self._tracked_seen, self._tracked_missing_since = (self._scoop_place(self._tracked_object.key, objects), time.monotonic()), None
         self._scanner_unread_since, self._scanner_unread_said = None, False
+        if getattr(self, '_object_list', None) is not None:
+            self._object_list.chosen = None  # so that Home stops this, and does not track something that was picked long ago
         self._beacon_choice = None  # the last thing picked gets the beacon
         self._point_beacon_afresh()
         self.record('system', 'scooping_started', {'star': star.name, 'radius_m': star.radius_m, 'distance_m': star.distance_m})
