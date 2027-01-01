@@ -1,10 +1,13 @@
-"""Mode-managed 3-slot keyboard-only preset for Elite Dangerous Live 4.x.
+"""Mode-managed keyboard-only preset for Elite Dangerous Live 4.x.
 
 Generates a non-destructive custom ``.binds`` preset (``EliteAccessKeyboard``)
 in the user's official Elite Dangerous Options/Bindings directory based on the
 active ship bindings (or ``KeyboardMouseOnly.binds``), activating it for the
-``general``, ``ship``, and ``srv`` slots while leaving ``on_foot`` untouched
-and backing up ``StartPreset.4.start`` for one-command restoration.
+``general``, ``ship``, and ``srv`` slots and backing up ``StartPreset.4.start``
+for one-command restoration. ``on_foot`` joins them with its keys unchanged when
+it uses a layout that comes with the game, because other programs such as
+EDCoPilot only find layouts that are files in the Bindings directory. A player's
+own layout for ``on_foot`` stays in use.
 
 Covers ship flight/combat/navigation, FSS/DSS exploration, SRV driving/turret
 controls, NVDA key-conflict removal (Insert / Numpad), safety unbinds for
@@ -15,6 +18,7 @@ Never modifies game installation files.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +26,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import i18n
-from .environment import bindings_directory, discover_install, read_bindings
+from .environment import bindings_directory, discover_install, layout_files, read_bindings
 from .preset_controllers import ControllerInputs, collect_controller_inputs, restore_controller_inputs
 
 
@@ -32,9 +36,10 @@ PRESET_MINOR = '2'
 PRESET_FILENAME = f'{PRESET_NAME}.{PRESET_MAJOR}.{PRESET_MINOR}.binds'
 BACKUP_FILENAME = 'StartPreset.4.start.elite-access-backup'
 
-# Slots in StartPreset.4.start: 0=general, 1=ship, 2=srv, 3=on_foot (untouched).
+# Slots in StartPreset.4.start: 0=general, 1=ship, 2=srv, 3=on_foot (see _on_foot_actions).
 MANAGED_CONTEXTS: tuple[str, ...] = ('general', 'ship', 'srv')
 _MANAGED_SLOT_INDICES: tuple[int, ...] = (0, 1, 2)
+_ON_FOOT_SLOT = 3
 
 # Mouse axis modes cleared to '' so cursor movement or accidental trackpad touch
 # never causes continuous virtual-joystick drift in keyboard-only play.
@@ -708,6 +713,34 @@ def _controllers_from_own_preset(files: list[Path]) -> ControllerInputs:
     return ControllerInputs()
 
 
+def _on_foot_actions(layout: str, directory: Path, install_root: Path, own_files: list[Path]) -> list[ET.Element] | None:
+    """The controls on foot as they are now, or None when the player has an own layout for them, which stays in use."""
+    files = own_files if layout == PRESET_NAME else layout_files(layout, directory, install_root)
+    if layout != PRESET_NAME and (not files or files[0].parent == directory):
+        return None
+    for path in files:
+        try:
+            root = ET.fromstring(path.read_bytes().decode('utf-8-sig'))
+        except (ET.ParseError, UnicodeDecodeError):
+            continue
+        return [action for action in root if 'Humanoid' in action.tag]
+    return [] if layout == PRESET_NAME else None
+
+
+def _put_on_foot_actions(root: ET.Element, actions: list[ET.Element]) -> None:
+    """The file is built from the layout of the ship, which may have other keys on foot."""
+    if not actions:
+        return
+    wanted = {action.tag: action for action in actions}
+    for old in [action for action in root if 'Humanoid' in action.tag]:
+        new = wanted.pop(old.tag, None)
+        if new is None:
+            root.remove(old)
+        else:
+            root[list(root).index(old)] = deepcopy(new)
+    root.extend(deepcopy(list(wanted.values())))
+
+
 def _backup_preset_file(path: Path) -> Path:
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
     target = path.with_name(f'{path.name}.before-apply-{stamp}.bak')
@@ -727,7 +760,7 @@ def _action_label(action: str) -> str:
 
 
 def apply_keyboard_preset(*, directory: Path | None = None, install_root: Path | None = None) -> dict:
-    """Create EliteAccessKeyboard.4.2.binds and activate it for general/ship/srv contexts with backup."""
+    """Create EliteAccessKeyboard.4.2.binds and activate it with a backup, on foot only in place of a layout of the game."""
     directory = directory or bindings_directory()
     if install_root is None:
         install_root = Path(discover_install()['install_root'])
@@ -761,6 +794,10 @@ def apply_keyboard_preset(*, directory: Path | None = None, install_root: Path |
         preset_actions={spec.action for spec in KEYBOARD_PRESET_SPECS},
         already_in_root=controllers_in_base,
     )
+    selector = directory / 'StartPreset.4.start'
+    slots = _read_selector_slots(selector)
+    on_foot = _on_foot_actions(slots[_ON_FOOT_SLOT], directory, install_root, own_files)
+    _put_on_foot_actions(root, on_foot or [])
 
     xml_bytes = b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding='utf-8')
     preset_path = directory / PRESET_FILENAME
@@ -771,14 +808,14 @@ def apply_keyboard_preset(*, directory: Path | None = None, install_root: Path |
             old.unlink()
     _atomic_write_bytes(preset_path, xml_bytes)
 
-    selector = directory / 'StartPreset.4.start'
     backup = directory / BACKUP_FILENAME
     if selector.is_file() and not backup.is_file():
         _atomic_write_bytes(backup, selector.read_bytes())
 
-    slots = _read_selector_slots(selector)
     for idx in _MANAGED_SLOT_INDICES:
-        slots[idx] = PRESET_NAME  # general (0), ship (1), srv (2); leave on_foot (3) untouched
+        slots[idx] = PRESET_NAME
+    if on_foot is not None:
+        slots[_ON_FOOT_SLOT] = PRESET_NAME
     selector_text = '\n'.join(slots) + '\n'
     _atomic_write_bytes(selector, selector_text.encode('utf-8'))
 
