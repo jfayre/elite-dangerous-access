@@ -80,6 +80,16 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 17. `Left Alt + Q`: Moves the beacon between your target and your destination. You hear "Beacon on destination, Mawson Dock" or "Beacon on target, Dimery Prospect". It changes neither of them. This helps after a launch, because the game keeps the station you have just left targeted until you enter supercruise. An object you track with `Home` counts as a target here. When you target or track something new, the beacon goes to that.
 18. `Left Alt + N`: Finds flat ground to land on and lets the beacon lead you there, as described under [Finding flat ground](#finding-flat-ground). In the SRV it leads to [a place with a clear shot](#a-place-with-a-clear-shot).
 
+### Stick buttons for these keys
+
+A button of a flight stick can do what a `Left Alt` letter key does, while the game is in front. Close the mod's launcher and add the button to `runtime/launcher-settings.json`. The launcher has no page for this yet.
+
+```json
+"stick_keys": {"231D0201:4": "t"}
+```
+
+`231D0201` is the name of the stick in the game's bindings file, `4` is the number of the button, and `t` stands for `Left Alt + T`. Only the first 32 buttons can be used, and only on sticks whose name is such an eight-digit number. This was built for one VKB stick.
+
 ## Global keys
 
 - `Ctrl + Alt + F9`: Accessibility help. On a screen with more to read, it first says how many lines `Left Alt + Down Arrow` has there.

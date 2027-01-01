@@ -182,6 +182,8 @@ class ProductWorker(
         self._horizon_beacon_enabled = init_settings.horizon_beacon_enabled
         self._proximity_audio_enabled = init_settings.proximity_audio_enabled
         self._srv_route_always = init_settings.srv_route_always
+        self._stick_key_settings = init_settings.stick_keys
+        self.stick_keys = None
         self._seamless_post_jump_beacon = init_settings.seamless_post_jump_beacon
         self._horizon_error_announced = False
         self._docking_error_announced = False

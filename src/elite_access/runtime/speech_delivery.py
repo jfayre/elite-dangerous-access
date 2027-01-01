@@ -434,6 +434,9 @@ class SpeechDeliveryMixin:
             except Exception as error:
                 self.state['stop_record_error'] = type(error).__name__
         self.publish('product_stopping', required=False)
+        sticks, self.stick_keys = getattr(self, 'stick_keys', None), None
+        if sticks is not None:
+            sticks.close()
         if self.dashboard_gate is not None:
             self.dashboard_gate.force_close()
         if self.engine is not None:

@@ -311,6 +311,15 @@ class DashboardKeyGate:
         self.commands.put(command)
         self.wake_event.set()
 
+    def press_mod_key(self, letter: str) -> bool:
+        """Do what Left Alt and this letter do, for a button of a stick. Whether the game is in front is for the caller to check."""
+        with self._lock:
+            topic = FLIGHT_HOTKEY_MAP.get(letter)
+            if topic is None or self._open or self._in_game_blocked or self._text_input_blocked:
+                return False
+            self._enqueue(f'hud:{topic}')
+            return True
+
     def _is_toggle_vk(self, vk: int) -> bool:
         if vk == self._toggle_vk:
             return True

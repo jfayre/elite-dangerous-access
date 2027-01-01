@@ -460,6 +460,7 @@ class SessionBootstrapMixin:
             self.state['input_observer'] = self.input_observer.start()
             if self.state['input_observer'].get('error'):
                 raise RuntimeError('product_input_observer_start_failed')
+        self._start_stick_keys()
         avoid_clock = (
             self.input_observer.gate.clock_ns
             if self.input_observer is not None
