@@ -534,7 +534,7 @@ The distances are about damage and not about aim. Shells from cannons and Multi-
 
 ### Turrets
 
-With a ship targeted, a turreted gun fires by itself after you have pressed its trigger once. Without a target the press did not switch the turrets on in the one test so far, and the mod says nothing then. Players report that a second press does not stop it, and that you stop it by changing the fire group or putting the hardpoints away. Nobody has checked this with the mod yet. The mod says "Pulse Laser turrets activated" and "Pulse Laser turrets deactivated", with the name of the guns that changed.
+With a ship targeted, a turreted gun fires by itself after you have pressed its trigger once. Without a target the press did not switch the turrets on in the one test so far, and the mod says nothing then. A second press does not stop it. It stops when you put the hardpoints away, and players report that changing the fire group stops it too. The mod says "Pulse Laser turrets activated" and "Pulse Laser turrets deactivated", with the name of the guns that changed.
 
 Turrets are switched off each time you deploy the hardpoints. In the fights recorded so far, the game also switched them off when the target was destroyed or lost. You then hear "deactivated" without having pressed anything, and you have to press the trigger again for the next target.
 
