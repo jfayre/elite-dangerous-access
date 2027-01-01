@@ -291,6 +291,23 @@ class ObjectTrackingMixin:
             return collision
         return cleared
 
+    def _seen_from_scoop(self, found: Any) -> tuple[tuple[float, float, float], float] | None:
+        """The direction that brings the cargo scoop to tracked cargo, and how far off the path is, where 1 is just good enough.
+
+        The scoop sits below and behind the nose. Flying the nose at a canister pushes it away, which happened on 1 January 2027.
+        None while the scoop is in, for everything that can't be scooped, and when nobody knows where the scoop is. Safe on every thread."""
+        from native.scaleform.hud.compass_math import cargo_scoop_allowed_m
+        from native.surroundings import CARGO, CHUNK, MATERIAL
+
+        place = getattr(getattr(self, '_latest_radar_snap', None), 'scoop_place', None)
+        if place is None or found is None or found.kind not in (CARGO, CHUNK, MATERIAL) or self._read_valid_state('controls.cargo_scoop') is not True:
+            return None
+        way = [u * found.distance_m - p for u, p in zip(found.unit_ruf, place)]
+        far = math.hypot(*way)
+        if far < 0.1:
+            return None
+        return (way[0] / far, way[1] / far, way[2] / far), round(math.hypot(way[0], way[1]) / cargo_scoop_allowed_m(far), 3)
+
     def _tracked_compass_snapshot(self) -> Any:
         """Where the tracked object is, for the beacon. Safe on every thread."""
         tracked, seen = getattr(self, '_tracked_object', None), getattr(self, '_tracked_seen', None)
@@ -310,10 +327,14 @@ class ObjectTrackingMixin:
         from native.radar_bridge import radar_local_to_compass_vector
         from native.scaleform.models import CompassSnapshot
         right, up, forward = found.unit_ruf if found is not None else (0.0, 0.0, 1.0)
+        from_scoop = self._seen_from_scoop(found)
+        if from_scoop is not None:
+            right, up, forward = from_scoop[0]
         vector, azimuth, elevation, off_axis, in_front, aligned = radar_local_to_compass_vector(right, up, forward)
         return CompassSnapshot(
             # The last direction is wrong as soon as the ship turns. Without a reading the beacon is quiet, and not on something else.
             active=known, in_front=in_front, prev_dir=1 if in_front else 3, raw_x=round(right * 1000), raw_y=round(up * 1000),
             vector=vector, azimuth_deg=azimuth, elevation_deg=elevation, off_axis_deg=off_axis, aligned=aligned, validated=True,
             source='tracked', target_name=tracked.name[:1].upper() + tracked.name[1:],
-            target_distance=distance_text(found.distance_m) or None if found is not None else None)
+            target_distance=distance_text(found.distance_m) or None if found is not None else None,
+            scoop_path_error=from_scoop[1] if from_scoop is not None else None)

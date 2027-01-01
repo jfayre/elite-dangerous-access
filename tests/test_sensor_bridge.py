@@ -297,6 +297,23 @@ class CurrentBuildLayoutTests(unittest.TestCase):
         self.assertGreater((snap.lead_unit_xyz or (0.0, 0.0, 0.0))[0], 0.05)
         self.assertFalse(snap.gimbal_tracking)
 
+    def test_a_chosen_subsystem_leaves_its_ship_the_target(self) -> None:
+        # 2027-01-01: with the Cargo Hatch chosen, the first handle led to the hatch, and the mod lost the ship.
+        recipe = KNOWN_SENSOR_RECIPES_BY_BUILD['b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae']
+        for ship_known, locked in ((True, True), (False, False)):
+            with self.subTest(ship_known=ship_known):
+                mb = _MemoryBuilder(recipe)
+                robj, buckets, targ_if, _n = mb.build_sensor_system()
+                handle, _ent, _xf = mb.add_dynamic_ship(buckets, 3, dist_m=900.0, pos=(0.0, 0.0, 900.0), vel=(150.0, 0.0, 0.0))
+                mb.write(targ_if + recipe['targeting_mode_offset'], struct.pack('<I', 1))
+                mb.write(targ_if + recipe['targeting_handle1_offset'], struct.pack('<Q', 0x2539F000928))
+                if ship_known:
+                    mb.write(targ_if + recipe['targeting_ship_offset'], struct.pack('<Q', handle))
+                snap = read_sensor_snapshot(_StrictSensorSession(mb.mem, mb.mod_mem), radar_obj_addr=robj, build_id=next(
+                    b for b, r in KNOWN_SENSOR_RECIPES_BY_BUILD.items() if r is recipe))
+                assert snap is not None
+                self.assertEqual([c.is_locked for c in snap.contacts], [locked])
+
 
 class SupercruiseTests(unittest.TestCase):
     def test_far_ships_are_kept_apart_with_their_direction(self) -> None:

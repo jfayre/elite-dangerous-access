@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from types import SimpleNamespace
+import math
 import time
 import unittest
 
@@ -377,6 +378,30 @@ class Tracking(English):
         self.assertEqual(ship._resolve_live_compass_snapshot(DESTINATION, for_destination=True).source, 'compass')
         self.assertEqual(ship.press('object_track'), 'Tracking stopped, beacon on Coelho Station')
         self.assertEqual(ship.beacon().source, 'compass')
+
+    def scooping(self, *cargo, place=(0.0, -1.73, -6.6), out=True):
+        ship = _Ship(cargo)
+        ship.states['controls.cargo_scoop'] = out
+        ship._latest_radar_snap.scoop_place = place
+        ship.press('object_next', 'object_track')
+        return ship.beacon()
+
+    def test_with_the_scoop_out_the_beacon_leads_the_scoop_to_the_cargo(self):
+        # 2027-01-01: the owner flew straight at an escape pod, and the nose pushed it away.
+        dead_ahead = self.scooping(thing('cargo', 7, 20.0))
+        self.assertGreater(dead_ahead.elevation_deg, 3.0)  # the nose has to come up, so that the pod passes below
+        self.assertAlmostEqual(dead_ahead.azimuth_deg, 0.0)
+        below = math.hypot(20.0, 1.73)
+        good = self.scooping(thing('cargo', 7, below, (0.0, -1.73 / below, 20.0 / below)))
+        self.assertAlmostEqual(good.elevation_deg, 0.0, places=1)
+        self.assertLess(good.scoop_path_error, 0.05)
+        aside = self.scooping(thing('material', 7, 20.0, (0.3, 0.0, math.sqrt(1 - 0.09))))
+        self.assertGreater(aside.scoop_path_error, 1.0)
+
+    def test_otherwise_the_beacon_leads_the_nose(self):
+        pod = thing('cargo', 7, 20.0)
+        for beacon in (self.scooping(pod, out=False), self.scooping(pod, place=None), self.scooping(thing('ship', 7, 20.0, model='Eagle'))):
+            self.assertEqual((beacon.elevation_deg, beacon.scoop_path_error), (0.0, None))
 
     def test_it_follows_the_object_as_it_moves(self):
         ship = self.tracking_the_eagle()

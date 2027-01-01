@@ -326,6 +326,7 @@ def enrich_radar_snapshot_with_sensors(
         guns_locked=getattr(sensor_snap, 'guns_locked', None),
         own_hit=getattr(sensor_snap, 'own_hit', None),
         turrets=getattr(sensor_snap, 'turrets', None),
+        scoop_place=getattr(sensor_snap, 'scoop_place', None),
     )
 
 

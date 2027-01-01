@@ -301,6 +301,7 @@ class RadarSnapshot:
     own_hit: int | None = None  # when we last hit the target, see native/gun_ranges.py
     guns_locked: bool | None = None  # the game has a gimballed gun locked on, see native/gun_ranges.py
     turrets: tuple[Any, ...] | None = None  # our turrets that are out, see native/gun_ranges.py
+    scoop_place: tuple[float, float, float] | None = None  # right, up and forward from the middle of our ship, see native/scoop_place.py
     view_count: int = 0
     pair_count: int = 0
     raw_visible_byte: int | None = None
@@ -408,6 +409,7 @@ class RadarBridgeCache:
     surroundings: Any = None  # native.surroundings.SurroundingsCache
     guns: Any = None  # native.gun_ranges.GunCache
     fights: Any = None  # native.gun_ranges.FightCache
+    scoop: Any = None  # native.scoop_place.ScoopCache
     told_rocks: set[bytes] = field(default_factory=set)  # the depleted rocks the pilot was told about. They stay when the rest is forgotten
     red_since: dict[int, tuple[float, float]] = field(default_factory=dict)  # by contact, the first and last time its mark looked red
 

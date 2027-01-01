@@ -101,6 +101,7 @@ KNOWN_SENSOR_RECIPES_BY_BUILD: dict[str, dict[str, int]] = {
         'targeting_mode_offset': 0x318,
         'targeting_handle1_offset': 0x2F0,
         'targeting_handle2_offset': 0x328,
+        'targeting_ship_offset': 0x2F8,  # the target itself, while the first handle leads to a chosen subsystem of it
         'gunsight_pool_rva': 0x607E960,
         'gunsight_vtable_rva': 0x5405118,
         'gunsight_alt_vtable_rva': 0x54056C0,
