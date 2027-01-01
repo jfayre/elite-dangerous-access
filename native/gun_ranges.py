@@ -15,7 +15,8 @@ Every gun is a thing of its own with two components that matter here. All places
   count. In a fight on 29 December 2026 it stood still from the moment the target was out of our reach, while police ships went on
   hitting it. +0xD8 leads to the last attacker of any kind, with the ship's entity at +0xC8 there, and +0x120 is the time of that hit.
 
-A turret fires by itself once its trigger was pressed, and +0x378 of its ``HardpointModule`` is 1 from then on. In four recorded fights on
+A turret fires by itself once its trigger was pressed, and +0x378 of its ``HardpointModule`` is above 0 from then on. It is a counter. The
+game's own functions (RVA 0x2f92ae0, 0x2fb3770 and 0x2fafba0) add one, take one away and ask whether it is above 0. In four recorded fights on
 31 December 2026 three turreted lasers went to 1 together and never fired while it was 0, and the gimballed guns stayed at 0. The game sets
 it back to 0 when the guns are put away, and both times that a target was destroyed or lost it went to 0 at that moment too. +0x360 is the
 state of the gun, where 1 and 2 are on the way out, 3 is ready, 4 is on the way in and 0 is put away. +0x350 of ``WeaponControl`` leads to
@@ -76,7 +77,7 @@ _MOST_GUNS = 16
 _LONGEST_M = 100_000.0
 
 FIXED, GIMBALLED, TURRETED = 0, 1, 3  # the mounts
-_READY = 3  # the state of a gun that is out
+_READY = struct.pack('<I', 3)  # the state of a gun that is out
 
 Ranges = tuple[tuple[float, float], ...]
 
@@ -138,12 +139,12 @@ def _name_key(session: Any, known: dict[str, Any], control: int) -> str:
 def _read_guns(session: Any, known: dict[str, Any], guns: tuple[Gun, ...], names: dict[int, str]) -> tuple[Ranges | None, bool | None, tuple[Turret, ...]]:
     """Maximum range and full damage distance of each gun in the active fire group without the turrets, whether one is locked on, and our turrets."""
     out, locks, kinds, turrets, all_known = [], [], set(), [], True
-    active, state, on = (known['mount_active'], 1), (known['mount_state'], 1), (known['mount_on'], 1)
+    active, state, on = (known['mount_active'], 1), (known['mount_state'], 4), (known['mount_on'], 4)
     numbers, lock = (known['control_numbers'], 8), (known['control_locked'], 1)
     size = max(known['range'], known['full_damage'], known['mount_kind']) + 4
     for mount, control, entity in guns:
         held = session.object_fields(mount, known['mount_type'], (active, state, on))
-        in_group, ready = held[active] == b'\x01', held[state][0] == _READY
+        in_group, ready = held[active] == b'\x01', held[state] == _READY
         if not in_group and not ready:
             continue
         fields = session.object_fields(control, known['control_type'], (numbers, lock))
@@ -154,7 +155,7 @@ def _read_guns(session: Any, known: dict[str, Any], guns: tuple[Gun, ...], names
         raw = session.read(at, size, control + known['control_numbers'], at, size)
         kind = struct.unpack_from('<I', raw, known['mount_kind'])[0]
         if kind == TURRETED and ready:
-            turrets.append(Turret(entity, held[on] == b'\x01', names.get(entity)))
+            turrets.append(Turret(entity, any(held[on]), names.get(entity)))
         if not in_group:
             continue
         far, full = (struct.unpack_from('<f', raw, known[name])[0] for name in ('range', 'full_damage'))

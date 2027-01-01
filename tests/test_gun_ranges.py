@@ -74,8 +74,8 @@ class GunRangeTests(unittest.TestCase):
     def turret(self, i, kind, on, state=3, active=1, symbol='Hpt_PulseLaser_Turret_Medium'):
         mount, control, item, text = self.mount(i), self.control(i), 0xA00000 + i * 0x1000, 0xB00000 + i * 0x1000
         self.memory.put(mount + KNOWN['mount_active'], '<B', active)
-        self.memory.put(mount + KNOWN['mount_state'], '<B', state)
-        self.memory.put(mount + KNOWN['mount_on'], '<B', on)
+        self.memory.put(mount + KNOWN['mount_state'], '<I', state)
+        self.memory.put(mount + KNOWN['mount_on'], '<I', on)
         self.memory.put(NUMBERS + i * 0x100 + KNOWN['mount_kind'], '<I', kind)
         self.memory.add(item, 0x100)
         self.memory.add(text, 0x80)
@@ -94,8 +94,9 @@ class GunRangeTests(unittest.TestCase):
         self.turret(0, TURRETED, on=0)
         self.turret(1, GIMBALLED, on=0)
         self.assertEqual(self.turrets(), {(GUNS[0][0], False, name)})
-        self.memory.put(self.mount(0) + KNOWN['mount_on'], '<B', 1)
-        self.assertEqual(self.turrets(10.0 + RANGES_EVERY_S), {(GUNS[0][0], True, name)})
+        for i, count in enumerate((1, 2, 256), 1):  # the game counts and only asks whether it is above 0
+            self.memory.put(self.mount(0) + KNOWN['mount_on'], '<I', count)
+            self.assertEqual(self.turrets(10.0 + i * RANGES_EVERY_S), {(GUNS[0][0], True, name)})
 
     def test_a_name_that_fails_costs_nothing_else(self):
         self.turret(0, TURRETED, on=1)
