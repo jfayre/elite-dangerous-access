@@ -799,7 +799,8 @@ def apply_keyboard_preset(*, directory: Path | None = None, install_root: Path |
     on_foot = _on_foot_actions(slots[_ON_FOOT_SLOT], directory, install_root, own_files)
     _put_on_foot_actions(root, on_foot or [])
 
-    xml_bytes = b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding='utf-8')
+    # No byte order mark: EDCoPilot reads no key at all from a file that starts with one.
+    xml_bytes = b'<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding='utf-8')
     preset_path = directory / PRESET_FILENAME
     backups = [_backup_preset_file(old) for old in own_files if old.read_bytes() != xml_bytes]
     # Remove any older EliteAccessKeyboard.4.*.binds so read_bindings sees exactly one generation.

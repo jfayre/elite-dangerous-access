@@ -241,6 +241,8 @@ class KeyboardPresetTests(unittest.TestCase):
 
         parsed = read_bindings(directory=self.bdir, install_root=self.install)
         self.assertTrue(parsed['confirmed'])
+        # EDCoPilot reads no key at all from a file that starts with a byte order mark.
+        self.assertTrue((self.bdir / PRESET_FILENAME).read_bytes().startswith(b'<?xml '))
         preset_xml = (self.bdir / PRESET_FILENAME).read_text(encoding='utf-8-sig')
         xml_root = ET.fromstring(preset_xml)
 

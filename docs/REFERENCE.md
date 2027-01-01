@@ -40,6 +40,8 @@ These are the keys of the `EliteAccessKeyboard` preset, which you apply on the *
 
 The preset does not change your keys on foot. If you use one of the game's built-in layouts there, its keys are copied into the preset, and the game then uses the preset for all four groups of controls, which are general, ship, SRV and on foot. Programs such as EDCoPilot look for a layout file in the `Bindings` folder, and a built-in layout has none there. If you have your own layout on foot, the game keeps using it.
 
+If EDCoPilot says that it can't find your key binds file, or that keys are missing although they are set, close the game, apply the preset again and restart EDCoPilot. Applying it sets the keyboard keys for general, ship and SRV back to those of the preset. EDCoPilot may then warn that the menus and the galaxy map camera share `W`, `A`, `S` and `D`. To make it use the arrow keys in menus, close EDCoPilot and set `BindFavorsPrimaryMapping` to `0` in its `EDCoPilot.ini` file.
+
 To add a stick, see [Use a flight stick](../tutorial.md#use-a-flight-stick) in the tutorial.
 
 - **Right-Hand 3-Axis Rotation (no mouse drift):** `K` Pitch Up, `I` Pitch Down (as on a flight stick, the lower key pulls the nose up), `J` Yaw Left, `L` Yaw Right, `U` Roll Left, `O` Roll Right.
