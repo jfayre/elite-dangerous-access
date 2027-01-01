@@ -754,6 +754,7 @@ class TacticalMonitorsMixin:
         zone_mps = (limits[0] * full_mps, limits[1] * full_mps) if limits and full_mps else None
         verbosity = getattr(self.controller, 'verbosity', 'normal') if self.controller is not None else 'normal'
         docking_now = bool(getattr(self, '_docking_granted_active', False) or getattr(self, '_docking_computer_active', False))
+        allow_speech = (gui_focus_now in (None, 0) and not dash_open_now)
         res = mon.update(
             now=time.monotonic(),
             combat_active=combat_active,
@@ -773,6 +774,8 @@ class TacticalMonitorsMixin:
             # Only ships have a speed worth matching. Both speeds come from the same reading.
             target_handle=getattr(rad_snap, 'targeted_handle', 0) if target_is_ship and not (docking_now or scooping) else 0,
             own_hit=getattr(rad_snap, 'own_hit', None),
+            # While a panel or the dashboard is open nothing is spoken, so a change waits until it is closed.
+            turrets=getattr(rad_snap, 'turrets', None) if allow_speech else None,
             target_speed_mps=getattr(rad_snap, 'targeted_speed_mps', None),
             own_speed_mps=getattr(rad_snap, 'own_speed_mps', None),
             target_shield_pct=t_shield,
@@ -808,7 +811,6 @@ class TacticalMonitorsMixin:
             })
         self._record_shots(combat_snap, latest_cmp, t_dist_txt)
 
-        allow_speech = (gui_focus_now in (None, 0) and not dash_open_now)
         if res.alerts and allow_speech:
             msgs = [
                 self.engine.make_message(text, prio, f'{key}:{time.monotonic_ns()}', scope='status')

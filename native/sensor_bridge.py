@@ -124,6 +124,7 @@ class SensorSnapshot:
     own_axes: tuple[tuple[float, float, float], ...] | None = None  # right, up, forward
     gun_ranges: tuple[tuple[float, float], ...] | None = None  # see native/gun_ranges.py
     guns_locked: bool | None = None
+    turrets: tuple[Any, ...] | None = None  # native.gun_ranges.Turret, or None when that is not known
     own_hit: int | None = None  # when we last hit the target
 
     @property
@@ -572,20 +573,22 @@ def read_sensor_snapshot(
         except Exception:
             pass
 
-    # 7) How far the guns of the active fire group reach. It only matters with a target.
-    gun_ranges = guns_lock = own_hit = None
-    if locked_c is not None and cache is not None and cache_matches_build:
+    # 7) Our turrets, and how far the guns of the active fire group reach. The reach only matters with a target.
+    gun_ranges = guns_lock = own_hit = turrets = None
+    if cache is not None and cache_matches_build:
         try:
             from native.gun_ranges import GunCache, guns_locked, read_gun_ranges, read_own_hit
 
             guns = getattr(cache, 'guns', None)
             if not isinstance(guns, GunCache):
                 guns = cache.guns = GunCache()
-            gun_ranges = read_gun_ranges(
+            reach = read_gun_ranges(
                 session, build_id=build_id, sensor=ss_base, sensor_type=sensor_vt, cache=guns, now=now)
-            guns_lock = guns_locked(guns)
-            own_hit = read_own_hit(
-                session, build_id=build_id, target=locked_c.entity, sensor=ss_base, sensor_type=sensor_vt, cache=guns, now=now)
+            turrets = guns.turrets
+            if locked_c is not None:
+                gun_ranges, guns_lock = reach, guns_locked(guns)
+                own_hit = read_own_hit(
+                    session, build_id=build_id, target=locked_c.entity, sensor=ss_base, sensor_type=sensor_vt, cache=guns, now=now)
         except Exception:  # an extra, and the contacts have to go on without it
             pass
 
@@ -610,4 +613,5 @@ def read_sensor_snapshot(
         gun_ranges=gun_ranges,
         guns_locked=guns_lock,
         own_hit=own_hit,
+        turrets=turrets,
     )

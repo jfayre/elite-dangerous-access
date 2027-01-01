@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from .accessibility import CRITICAL, FOCUS, WARNING
 from .combat_arbiter import format_bound_action, parse_distance_meters
-from .i18n import pick, t
+from .i18n import join_names, pick, t
 from .speed_match import SpeedMatch
 
 
@@ -159,6 +159,7 @@ class CombatTacticalMonitor:
         self._active_target_key: str | None = None
         self._own_hit_on = 0  # the target, and when we last hit it
         self._own_hit_last = 0
+        self._turrets_on: dict[int, bool] = {}
         self._prev_target_shield: float | None = None
         self._prev_target_hull: float | None = None
         self._target_shield_50_spoken: bool = False
@@ -234,6 +235,22 @@ class CombatTacticalMonitor:
         self._turn_zone_spoken = state
         return state
 
+    def _update_turrets(self, turrets: Sequence[Any] | None) -> list[str]:
+        """What to say about turrets that were switched on or off, by the pilot or by the game. None means that nobody knows.
+
+        They start switched off. Turrets that were put away are not in the list, and "Hardpoints retracted" says enough about them."""
+        if turrets is None:
+            return []
+        changed = [g for g in turrets if g.on != self._turrets_on.get(g.entity, False)]
+        self._turrets_on = {g.entity: g.on for g in turrets}
+        lines = []
+        for on in (True, False):
+            names = list(dict.fromkeys(g.name for g in changed if g.on is on and g.name))
+            if any(g.on is on for g in changed):
+                who = join_names(names, sep=pick(', ', ' and '))
+                lines.append(f'{who} ' + (pick('포탑 활성화', 'turrets activated') if on else pick('포탑 비활성화', 'turrets deactivated')))
+        return [line.strip().capitalize() if line.startswith(' ') else line for line in lines]
+
     def _update_aspect(self, now: float, aspect_deg: float | None) -> str | None:
         """Return 'tail' or 'head_on' when that has just become true, given None unless it matters now."""
         state = None
@@ -268,6 +285,7 @@ class CombatTacticalMonitor:
         turn_zone_mps: tuple[float, float] | None = None,
         target_handle: int = 0,
         own_hit: int | None = None,
+        turrets: Sequence[Any] | None = None,
         target_speed_mps: float | None = None,
         own_speed_mps: float | None = None,
         target_shield_pct: Any = None,
@@ -292,6 +310,9 @@ class CombatTacticalMonitor:
         quiet = (verbosity == 'quiet')
         just_locked = False
         just_finished_scan = False
+
+        for line in self._update_turrets(turrets):
+            out.alerts.append((line, FOCUS + 12, 'combat:turrets'))
 
         clean_name = target_name.strip() if isinstance(target_name, str) and target_name.strip() else None
         is_scanning_name = bool(clean_name and 'scanning' in clean_name.casefold())

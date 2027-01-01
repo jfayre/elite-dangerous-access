@@ -522,6 +522,12 @@ Full volume means that at least one gun does full damage, not that all of them d
 
 The distances are about damage and not about aim. Shells from cannons and Multi-Cannons need time to arrive, so a ship that turns can dodge them even at full volume. Closer is safer.
 
+### Turrets
+
+A turreted gun fires by itself after you have pressed its trigger once. Press the trigger again to stop it. The mod says "Pulse Laser turrets activated" and "Pulse Laser turrets deactivated", with the name of the guns that changed.
+
+Turrets are switched off each time you deploy the hardpoints. In the fights recorded so far, the game also switched them off when the target was destroyed or lost. You then hear "deactivated" without having pressed anything, and you have to press the trigger again for the next target.
+
 ## Combat
 
 Combat is playable, but nobody has yet reported finishing a combat mission with the mod.
