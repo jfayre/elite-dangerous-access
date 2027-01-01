@@ -3139,6 +3139,7 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             sys_targeted=True,
             mod_vis=True,
             legal_status='WANTED',
+            shown=None,
         ):
             refs = {
                 (1, '_content'): {'as3': 2, 'own_visible': True},
@@ -3154,6 +3155,10 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             }
             if clip_sub is not None:
                 refs[(42, clip_sub)] = {'as3': 43, 'own_visible': True}
+            if shown is not None:  # the part that the game built anew, while the panel's own fields kept the old one
+                refs[(3, 'infoContainerDefault')] = {'as3': 7, 'own_visible': True}
+                refs[(7, 'info')] = {'as3': 71, 'own_visible': True, 'text': shown}
+                refs[(7, 'moduleHealth')] = {'as3': 72, 'own_visible': False}
             texts = {
                 (3, 'distance'): '1.2km',
                 (3, 'shipName'): 'Viper MkIII',
@@ -3207,6 +3212,12 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             # Note: inner targetShields.shields is allowed; verify cockpit-only fields weren't touched
             if forbidden != 'shields':
                 self.assertNotIn(forbidden, touched)
+
+        # 2027-01-01: after cargo was targeted, the panel's own field went on naming a dead pilot as Wanted, and the new target was Clean.
+        snap_new, _ = _run_combat('combat', info_raw='Ed Darkstrider\nExpert\nWanted', shown='JP Sulin\nMaster\nClean')
+        self.assertEqual(snap_new.target_name, 'JP Sulin')
+        self.assertEqual(snap_new.target_info_lines, ('JP Sulin', 'Master', 'Clean'))
+        self.assertIsNone(snap_new.target_module_name)
 
         # 2. Shield clip states: overcharge, recharging, off + _systemTargeted=False hides stale module health
         snap_ov, _ = _run_combat('target', clip_sub='overcharge', sys_targeted=False)

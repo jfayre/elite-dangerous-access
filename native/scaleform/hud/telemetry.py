@@ -197,14 +197,11 @@ def _read_target_combat_details(
         else _read_reference_fast(graph, content, 'targetPanel', cache)
     )
     if tgt_sub is not None and tgt_sub.get('own_visible') is not False:
-        for ln in _read_multiline_text_ref(graph, tgt_sub, 'info', cache):
+        icd_sub = _read_reference_fast(graph, tgt_sub, 'infoContainerDefault', cache)
+        for ln in _read_multiline_text_ref(graph, _info_holder(graph, tgt_sub, cache), 'info', cache):
             if ln not in t_info_lines:
                 t_info_lines.append(ln)
-        icd_sub = _read_reference_fast(graph, tgt_sub, 'infoContainerDefault', cache)
         if icd_sub is not None and icd_sub.get('own_visible') is not False:
-            for ln in _read_multiline_text_ref(graph, icd_sub, 'info', cache):
-                if ln not in t_info_lines:
-                    t_info_lines.append(ln)
             anon = _read_text_ref(graph, icd_sub, 'anonymousAccess', cache)
             if anon and anon not in t_info_lines:
                 t_info_lines.append(anon)
@@ -218,9 +215,7 @@ def _read_target_combat_details(
 
         sys_targeted = _read_field_fast(graph, tgt_sub, '_systemTargeted', 'boolean', cache)
         if sys_targeted is not False:
-            mh_sub = _read_reference_fast(graph, tgt_sub, 'moduleHealth', cache)
-            if (mh_sub is None or mh_sub.get('own_visible') is False) and icd_sub is not None and icd_sub.get('own_visible') is not False:
-                mh_sub = _read_reference_fast(graph, icd_sub, 'moduleHealth', cache)
+            mh_sub = _read_reference_fast(graph, _info_holder(graph, tgt_sub, cache), 'moduleHealth', cache)
             if mh_sub is not None and mh_sub.get('own_visible') is not False:
                 t_mod_name = _read_text_ref(graph, mh_sub, 'moduleName', cache)
                 t_mod_health = _clean_percent_text(_read_text_ref(graph, mh_sub, 'sysHealthNum', cache))
@@ -720,6 +715,15 @@ def _shown_material(graph: DiscoveryPacket, tgt_sub: Any, cache: UISessionCache 
     return mat_sub if mat_sub is not None and mat_sub.get('own_visible') is not False else None
 
 
+def _info_holder(graph: DiscoveryPacket, tgt_sub: dict, cache: UISessionCache | None) -> dict:
+    """The part of the target panel whose ``info`` names the target.
+
+    The panel has an ``info`` of its own, but after cargo was targeted the game builds that part anew, and the panel's field stays with the
+    old text. On 1 January 2027 it went on naming a dead pilot as Wanted while a Clean one was targeted."""
+    default = _read_reference_fast(graph, tgt_sub, 'infoContainerDefault', cache)
+    return default if default is not None and default.get('own_visible') is not False else tgt_sub
+
+
 def _read_target_panel_summary(
     graph: DiscoveryPacket,
     content: dict,
@@ -750,7 +754,7 @@ def _read_target_panel_summary(
                 mat_name = headers[0]
     if mat_name:
         return mat_name, (ship_nm or type_nm), dist
-    info_line = _read_first_line_text_ref(graph, tgt_sub, 'info', cache)
+    info_line = _read_first_line_text_ref(graph, _info_holder(graph, tgt_sub, cache), 'info', cache)
     if info_line and ship_nm and info_line != ship_nm:
         # The line is the name of a station or a pilot, or a phrase of the panel such as "Private".
         told = _read_dynamic_object_strings(graph, tgt_sub, '_targetData', ('info',), cache, raw_text=True).get('info')
