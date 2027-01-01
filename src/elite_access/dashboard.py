@@ -8,7 +8,6 @@ ShipActionRequest backed by the user's verified active keyboard bindings.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
 import re
 from typing import Any, Mapping
 
@@ -17,6 +16,7 @@ from .approach_speed import TOO_FAST_S
 from .docking_reasons import docking_denied_reason
 from .destination import route_goal
 from .i18n import format_credits, format_tons, is_korean, join_names, pick, plural_en, position_text, t
+from .missions import mission_detail, mission_name, offer_detail, offers_line
 from .protocol import SpeechMessage
 from .state_catalog import (
     StateEntry,
@@ -455,78 +455,6 @@ def find_module_issues(
     damaged_pairs.sort(key=lambda pair: pair[0])
     damaged = [label for _, label in damaged_pairs]
     return disabled, damaged, powered_off
-
-
-_MISSION_CAMEL_BOUNDARY_RE = re.compile(r'(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])')
-
-
-def _humanize_mission_key(raw: str) -> str:
-    cleaned = raw.strip()
-    if not cleaned:
-        return ''
-    low = cleaned.casefold()
-    if cleaned.startswith('$') or cleaned.endswith(';') or low.startswith('mission_') or low.endswith('_name') or '_' in cleaned:
-        cleaned = cleaned.strip('$').rstrip(';').strip()
-        if cleaned.casefold().startswith('mission_'):
-            cleaned = cleaned[len('mission_'):]
-        if cleaned.casefold().endswith('_name'):
-            cleaned = cleaned[:-len('_name')]
-        parts: list[str] = []
-        for part in cleaned.split('_'):
-            part = part.strip()
-            if not part:
-                continue
-            parts.append(_MISSION_CAMEL_BOUNDARY_RE.sub(' ', part))
-        return ' '.join(parts).strip()
-    return cleaned
-
-
-def _format_mission_name(mission: Mapping[str, Any]) -> str:
-    for key in ('LocalisedName', 'Name_Localised'):
-        val = mission.get(key)
-        if isinstance(val, str):
-            stripped = val.strip()
-            if stripped and not stripped.startswith('$'):
-                return stripped
-    raw_name = mission.get('Name')
-    if isinstance(raw_name, str):
-        humanized = _humanize_mission_key(raw_name)
-        if humanized:
-            return humanized
-    return t('임무 {mid}', 'Mission {mid}', mid=mission.get('MissionID'))
-
-
-def _parse_mission_expiry(raw: Any) -> datetime | None:
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    try:
-        parsed = datetime.fromisoformat(raw.strip().replace('Z', '+00:00'))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
-
-
-def _format_mission_detail(mission: Mapping[str, Any], now: datetime | None) -> str:
-    """One mission with its verified destination and remaining time (only fields that exist)."""
-    parts = [_format_mission_name(mission)]
-    system = mission.get('NewDestinationSystem') or mission.get('DestinationSystem')
-    station = mission.get('NewDestinationStation') or mission.get('DestinationStation')
-    dest = [v.strip() for v in (system, station) if isinstance(v, str) and v.strip() and not v.strip().startswith('$')]
-    if dest:
-        parts.append(t('목적지 {dest}', 'destination {dest}', dest=', '.join(dest)))
-    expiry = _parse_mission_expiry(mission.get('Expiry'))
-    if expiry is not None and now is not None:
-        remaining = (expiry - now).total_seconds()
-        if remaining <= 0:
-            parts.append(pick('기한 만료', 'expired'))
-        else:
-            mins = max(1, int(remaining // 60))
-            hours, mins_rem = divmod(mins, 60)
-            if hours:
-                parts.append(t('남은 시간 {h}시간 {m}분', '{h} h {m} min left', h=hours, m=mins_rem))
-            else:
-                parts.append(t('남은 시간 {m}분', '{m} min left', m=mins))
-    return ', '.join(parts)
 
 
 def _summarize_installed_modules(
@@ -1443,10 +1371,10 @@ class ShipDashboard:
                     )
             else:
                 cargo_text = t('{mass} / 최대 {cap}', '{mass} / {cap} max', mass=mass, cap=cap)
-            missions = self.engine.active_missions()
+            missions, offers = self.engine.missions.active(), self.engine.missions.offers()
             m_detail = None
             if missions:
-                m_names = [_format_mission_name(m) for m in missions]
+                m_names = [mission_name(m) for m in missions]
                 m_text = t(
                     '{n}건: {names}',
                     '{n_en}: {names}',
@@ -1465,7 +1393,7 @@ class ShipDashboard:
                     '{n_en}: {items}',
                     n=len(missions),
                     n_en=plural_en(len(missions), 'mission'),
-                    items=join_names((_format_mission_detail(m, now_dt) for m in missions), sep=' / '),
+                    items=join_names((mission_detail(m, now_dt) for m in missions), sep=' / '),
                 )
             else:
                 ep_view = getattr(ui_root, 'external_panel', None) if ui_root is not None else None
@@ -1496,8 +1424,13 @@ class ShipDashboard:
                             m_text = pick('진행 중인 임무 기록 없음', 'No active missions recorded')
                 elif gf_val != 0 and mb_active_cnt > 0:
                     m_text = t('진행 임무 {p}', 'Active missions {p}', p=mb_prog.strip())
+                elif offers:
+                    m_text = pick('진행 중인 임무 없음', 'No active missions')
                 else:
                     m_text = pick('진행 중인 임무 기록 없음', 'No active missions recorded')
+            if offers:
+                m_detail = f'{m_detail or m_text}. {offers_line(offers, offer_detail)}'
+                m_text = f'{m_text}. {offers_line(offers, mission_name)}'
             return [
                 DashboardItem('cm.cargo', pick('화물', 'Cargo'), cargo_text, detail_text=cargo_detail),
                 DashboardItem('cm.missions', pick('임무', 'Missions'), m_text, detail_text=m_detail),

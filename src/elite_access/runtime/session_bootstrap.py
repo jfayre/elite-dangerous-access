@@ -409,6 +409,7 @@ class SessionBootstrapMixin:
             self.engine.set_official_clock_offset(self._clock_sync.offset_seconds)
         for source, reader in self.readers:
             self.engine.bind_official_reader(source, reader.reader_run_id)
+        self.engine.missions.catch_up(jdir)
         self.controller = AssistiveController(self.engine, mode='product')
         self.controller.verbosity = self._initial_verbosity
         if getattr(self.controller, '_ship_feedback', None) is not None:

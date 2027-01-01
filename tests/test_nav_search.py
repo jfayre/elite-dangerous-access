@@ -59,6 +59,13 @@ class Matching(unittest.TestCase):
         self.assertEqual(self.ids('emissions'), [])
         self.assertTrue(search('unidentified').say().startswith('Unidentified signal source, '))
 
+    def test_the_signal_of_a_mission(self):
+        rows = (NavRow(1, '$USS_WeaponsFire;', None, None, 7e10), NavRow(2, '$USS_Mission; $USS_TradingBeacon;', None, None, 98596462592.0, mission=True))
+        found = search('mission', rows)
+        self.assertEqual([r.id for r in found.matches], [2])
+        self.assertEqual(found.say(), 'Mission: Unidentified signal source, 329 light seconds, mission objective, 1 of 1')
+        self.assertEqual(search('trading', rows).matches, [])  # the game does not show what it is
+
     def test_what_is_said(self):
         s = search('step')
         self.assertEqual(s.say(), "Stephan Depot, O'Neill station, 790 m, 1 of 2")

@@ -52,6 +52,7 @@ from .hotkeys import HotkeysMixin
 from .lifecycle import LifecycleMixin
 from .landing import LandingMixin
 from .scooping import ScoopingMixin
+from .mission_offers import MissionOffersMixin
 from .monitors_flight import FlightMonitorsMixin
 from .monitors_tactical import TacticalMonitorsMixin
 from .poll_loop import PollLoopMixin
@@ -84,6 +85,7 @@ class ProductWorker(
     BeaconSwitchMixin,
     AssistLineMixin,
     DrivePromptMixin,
+    MissionOffersMixin,
     FssSyncMixin,
     OnFootMixin,
     ObjectTrackingMixin,

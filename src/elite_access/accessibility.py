@@ -22,6 +22,7 @@ from typing import Any, Callable, Iterable
 from .cargo_names import CargoNames
 from .docking_reasons import docking_denied_reason
 from .i18n import format_credits, pick, position_text, t
+from .missions import MissionBook
 from .protocol import Observation, ProtocolError, SemanticState, SpeechLease, SpeechMessage, parse_timestamp
 from .state_catalog import StateCatalog, StateEntry, _canonical_digest, _parse_ts
 from .official_data import OfficialOrigin, OfficialSample
@@ -255,7 +256,7 @@ class AccessibilityEngine:
         self._journal_seen: deque[str] = deque(maxlen=512)
         self._journal_seen_set: set[str] = set()
         self._recent_comms: deque[dict[str, Any]] = deque(maxlen=20)
-        self._active_missions: dict[int, dict[str, Any]] = {}
+        self.missions = MissionBook()
         self._loadout_modules: list[dict[str, Any]] = []
         self._companion_snapshots: dict[str, dict[str, Any]] = {}
         self._semantic_state: SemanticState | None = None
@@ -278,7 +279,7 @@ class AccessibilityEngine:
         return copy.deepcopy(list(self._recent_comms))
 
     def active_missions(self) -> list[dict[str, Any]]:
-        return copy.deepcopy(list(self._active_missions.values()))
+        return self.missions.active()
 
     def loadout_modules(self) -> list[dict[str, Any]]:
         return copy.deepcopy(self._loadout_modules)
@@ -741,39 +742,8 @@ class AccessibilityEngine:
                         if isinstance(mod.get("Health"), (int, float)) and mod["Health"] < 1.0:
                             mod["Health"] = 1.0
                         break
-        popped_mission: dict[str, Any] | None = None
-        if event == "Missions":
-            active = data.get("Active")
-            if isinstance(active, list):
-                previous_missions = self._active_missions
-                refreshed: dict[int, dict[str, Any]] = {}
-                for entry in active:
-                    if isinstance(entry, dict) and type(entry.get("MissionID")) is int:
-                        mid = entry["MissionID"]
-                        merged = copy.deepcopy(entry)
-                        prev = previous_missions.get(mid)
-                        if isinstance(prev, dict):
-                            # A Missions snapshot omits accept-time details; keep the verified
-                            # MissionAccepted/MissionRedirected fields for the same MissionID.
-                            for field in ("LocalisedName", "Name_Localised", "DestinationSystem",
-                                          "DestinationStation", "Expiry", "NewDestinationSystem",
-                                          "NewDestinationStation"):
-                                if not merged.get(field) and prev.get(field):
-                                    merged[field] = prev[field]
-                        refreshed[mid] = merged
-                self._active_missions = refreshed
-        elif event == "MissionAccepted" and type(data.get("MissionID")) is int:
-            self._active_missions[data["MissionID"]] = copy.deepcopy(data)
-        elif event == "MissionRedirected" and type(data.get("MissionID")) is int:
-            stored = self._active_missions.get(data["MissionID"])
-            if isinstance(stored, dict):
-                for field in ("NewDestinationSystem", "NewDestinationStation"):
-                    value = data.get(field)
-                    if isinstance(value, str) and value.strip():
-                        stored[field] = value
-        elif event in {"MissionCompleted", "MissionFailed", "MissionAbandoned"} and type(data.get("MissionID")) is int:
-            popped_mission = self._active_missions.pop(data["MissionID"], None)
-        elif event == "ReceiveText":
+        popped_mission = self.missions.see(data)
+        if event == "ReceiveText":
             msg_text = self._display(data, "Message_Localised", "Message")
             sender_text = self._display(data, "From_Localised", "From")
             if msg_text:

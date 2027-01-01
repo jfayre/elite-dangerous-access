@@ -55,6 +55,7 @@ These are the keys of the `EliteAccessKeyboard` preset, which you apply on the *
 
 - Press `/` (or Numpad `/`) to open the dashboard; press `Escape` or `/` to close.
 - Use Left/Right arrows for categories, Up/Down arrows for items, and `Enter`/`Space` to hear details or trigger a ship control (landing gear, cargo scoop, hardpoints, FSD, power pips, lights, panel shortcuts, and more). While you browse, a long list of modules, cargo or missions names the first few and then says how many are left, such as "and 3 more". `Enter` reads the whole list.
+- **Missions** in the dashboard also lists missions that were offered to you, apart from the ones you accepted, as in "No active missions. 1 mission offer: Grain x48". `Enter` adds the reward and the destination, which is the place you go to after you have accepted the mission.
 - Single-letter quick-read keys inside the dashboard: `F` Fuel, `S` Shields, `H` Hull & Heat, `P` Power Pips, `G` Ship Systems, `T` Target, `N` Navigation & FSD, `L` Location & Docking, `C` Cargo, `M` Missions, `W` Warnings, `R` Recent Comms, `A` Coordinates, `I` or `K` Help.
 
 ## Left Alt keys
@@ -153,7 +154,7 @@ The Navigation tab of the External Panel can have more than 100 rows. A search t
 `Escape` closes the search. While the focus is moving, any key stops it, and you hear where it stopped.
 
 - "extra" finds every Resource Extraction Site, and "extra high" starts with the ones marked "[High]". Capitals, apostrophes and brackets don't matter.
-- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to, and "high security" the settlements that are guarded best.
+- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to and the signals that belong to a mission, and "high security" the settlements that are guarded best.
 - The rows change places while you fly. The search stays on the place you chose, wherever its row goes. Should another place open all the same, you hear "Careful, another place is open" with its name.
 - Resource sites, beacons and other signals have a code in the list, and the mod takes their names from the game's journal. When nothing matches and the names of some rows are not known, it says how many.
 - The search stays open while you are in another window.
@@ -225,6 +226,8 @@ In the list of the Mission Board, each mission says its name, destination, and r
 On the mission's page, `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the whole mission one line at a time. You hear the tasks, the threat level, the time left, the place, the cargo, and the reward. This works from every button on the page, including **Accept Mission**. Missions without a reward, such as "Conflict Training Area", have no details panel to move to, so these keys are the only way to read them.
 
 You load the goods of a delivery mission on the page **Mission Depot**. **Collect Items** says "Units in source depot 3/3" while all three units are still there, and "0/3" once you have loaded them. "Available Cargo Space" is how many more tons fit in your ship. At the destination the same page has **Deliver Items**, which says "Total units delivered 0/3" and how many of them you still carry. `Space` on either button leads to the amount, and the arrows on the button also read both places.
+
+Someone can also offer you a mission while you fly. A few seconds after the offer arrives you hear "Mission offer: Grain x48, 233,883 credits". If you start the mod or the game while an offer is open, you hear it once more. In supercruise the game then says "Discovered mission related signal source", and the Navigation tab has a row "Mission: Unidentified signal source". Nobody has tried yet whether you accept the mission there.
 
 ## Buying and selling goods
 

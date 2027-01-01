@@ -15,7 +15,8 @@ from .object_list import distance_text
 
 NEWEST_JOURNALS = 3  # our own choice. A system tells its signals on every arrival, so the words are in the newest files.
 # What the game draws for a body that nobody scanned. Seen on build b1e9c86c on 2026-12-30.
-SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored'}
+SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored', '$USS_Mission;': 'Mission:'}
+SOURCE = 'Unidentified signal source'  # the game's text for all kinds of sources that were in the list (2027-01-01)
 
 
 class SignalWords:
@@ -57,7 +58,13 @@ class SignalWords:
 
     def name(self, raw: str) -> str | None:
         """The name as the game shows it, or None for a code without known words."""
-        return self._words.get(raw) if raw.startswith('$') else self._without_size(raw) or None
+        if not raw.startswith('$'):
+            return self._without_size(raw) or None
+        if raw in self._words:
+            return self._words[raw]
+        codes = raw.split()  # the source of a mission has two
+        known = [self._words.get(code) or (SOURCE if re.fullmatch(r'\$USS_\w+;', code) else None) for code in codes]
+        return None if None in known else ' '.join(known)
 
 
 def _plain(text: str) -> str:

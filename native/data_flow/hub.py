@@ -324,7 +324,7 @@ class DataFlowHub:
                     observed_mono=now_mono,
                 ))
 
-        # 1b-2. Silent native Missions snapshot event (syncs AccessibilityEngine._active_missions)
+        # 1b-2. Silent native Missions snapshot event (for MissionBook in elite_access/missions.py)
         missions_sig = tuple(
             (m.mission_id, m.name, m.destination_system, m.destination_station, m.reward)
             for m in cur.missions.active
@@ -356,7 +356,7 @@ class DataFlowHub:
             self._events.append(DataFlowEvent(
                 kind='Missions',
                 domain='missions',
-                payload={'event': 'Missions', 'Active': active_entries},
+                payload={'event': 'Missions', 'FromMemory': True, 'Active': active_entries},
                 observed_mono=now_mono,
             ))
 
