@@ -524,7 +524,7 @@ The distances are about damage and not about aim. Shells from cannons and Multi-
 
 ### Turrets
 
-A turreted gun fires by itself after you have pressed its trigger once. Press the trigger again to stop it. The mod says "Pulse Laser turrets activated" and "Pulse Laser turrets deactivated", with the name of the guns that changed.
+A turreted gun fires by itself after you have pressed its trigger once. Players report that a second press does not stop it, and that you stop it by changing the fire group or putting the hardpoints away. Nobody has checked this with the mod yet. The mod says "Pulse Laser turrets activated" and "Pulse Laser turrets deactivated", with the name of the guns that changed.
 
 Turrets are switched off each time you deploy the hardpoints. In the fights recorded so far, the game also switched them off when the target was destroyed or lost. You then hear "deactivated" without having pressed anything, and you have to press the trigger again for the next target.
 
