@@ -15,8 +15,13 @@ from .object_list import distance_text
 
 NEWEST_JOURNALS = 3  # our own choice. A system tells its signals on every arrival, so the words are in the newest files.
 # What the game draws for a body that nobody scanned. Seen on build b1e9c86c on 2026-12-30.
-SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored', '$USS_Mission;': 'Mission:'}
+# The $USS_Type_ codes belong to sources that the game has identified. Their words are from the journal and the list, 2027-01-02.
+SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored', '$USS_Mission;': 'Mission:', '$USS_Type_MissionTarget;': 'Target',
+            '$USS_Type_WeaponsFire;': 'Weapons fire', '$USS_Type_Salvage;': 'Degraded emissions', '$USS_Type_ValuableSalvage;': 'Encoded emissions',
+            '$USS_Type_Convoy;': 'Convoy dispersal pattern'}
 SOURCE = 'Unidentified signal source'  # the game's text for all kinds of sources that were in the list (2027-01-01)
+_SOURCE_CODE = re.compile(r'\$USS(?:_\w+)?;')  # a source that is not identified yet can be just $USS;
+_THREAT = re.compile(r'\$USS_ThreatLevel:#threatLevel=(\d+);')
 
 
 class SignalWords:
@@ -42,7 +47,7 @@ class SignalWords:
                 whole = data.rfind(b'\n') + 1  # the game may be writing the last line
                 self._read[path] = self._read.get(path, 0) + whole
                 for line in data[:whole].splitlines():
-                    if b'"FSSSignalDiscovered"' in line and b'"SignalName_Localised"' in line:
+                    if (b'"FSSSignalDiscovered"' in line or b'"USSDrop"' in line) and b'_Localised"' in line:
                         self._learn(line)
         except OSError:
             pass  # the words known so far still count
@@ -52,9 +57,10 @@ class SignalWords:
             event = json.loads(line)
         except ValueError:
             return
-        code, words = event.get('SignalName'), event.get('SignalName_Localised')
-        if isinstance(code, str) and isinstance(words, str) and words.strip():
-            self._words[code] = words.strip()
+        for key in ('SignalName', 'USSType'):
+            code, words = event.get(key), event.get(f'{key}_Localised')
+            if isinstance(code, str) and isinstance(words, str) and words.strip():
+                self._words[code] = words.strip()
 
     def name(self, raw: str) -> str | None:
         """The name as the game shows it, or None for a code without known words."""
@@ -62,9 +68,14 @@ class SignalWords:
             return self._without_size(raw) or None
         if raw in self._words:
             return self._words[raw]
-        codes = raw.split()  # the source of a mission has two
-        known = [self._words.get(code) or (SOURCE if re.fullmatch(r'\$USS_\w+;', code) else None) for code in codes]
+        known = [self._word(code) for code in raw.split()]  # the source of a mission has two or three
         return None if None in known else ' '.join(known)
+
+    def _word(self, code: str) -> str | None:
+        threat = _THREAT.fullmatch(code)
+        if threat:
+            return f'[Threat {threat[1]}]'
+        return self._words.get(code) or (SOURCE if _SOURCE_CODE.fullmatch(code) else None)
 
 
 def _plain(text: str) -> str:

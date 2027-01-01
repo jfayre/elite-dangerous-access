@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from elite_access.dashboard_input import DashboardKeyGate
+from elite_access.i18n import use_language
 from elite_access.nav_search import NavSearch, SignalWords
 from elite_access.nav_walk import NavWalk, panel_keys, shorter_way
 from elite_access.object_list import LIGHT_YEAR_M
@@ -65,6 +66,34 @@ class Matching(unittest.TestCase):
         self.assertEqual([r.id for r in found.matches], [2])
         self.assertEqual(found.say(), 'Mission: Unidentified signal source, 329 light seconds, mission objective, 1 of 1')
         self.assertEqual(search('trading', rows).matches, [])  # the game does not show what it is
+
+    def test_the_signals_of_a_mission_as_the_running_game_had_them(self):
+        """2027-01-02: only the moons were found, because of the threat level and because of the code without a kind."""
+        rows = (NavRow(1, 'LHS 1604 B 5 d', 'landable moon', None, 2.4e11, mission=True),
+                NavRow(2, '$USS_Mission; $USS_Type_MissionTarget; $USS_ThreatLevel:#threatLevel=2;', None, None, 2.4e11, mission=True),
+                NavRow(3, '$USS_Mission; $USS;', None, None, 2.4e11, mission=True), NavRow(4, '$USS;', None, None, 7e10))
+        for lang in ('en', 'ko'):
+            with self.subTest(lang=lang), use_language(lang):
+                for typed in ('mission', 'miss'):
+                    found = search(typed, rows)
+                    self.assertEqual([r.id for r in found.matches][:2], [2, 3])  # before the moon
+                    self.assertTrue(found.say().startswith('Mission: Target [Threat 2], '))
+                    self.assertTrue(found.step(1).startswith('Mission: Unidentified signal source, '))
+        with use_language('en'):
+            self.assertEqual([r.id for r in search('mission', rows).matches], [2, 3, 1])
+            self.assertEqual([r.id for r in search('unidentified', rows).matches], [4, 3])
+
+    def test_the_journal_names_the_kinds_of_sources(self):
+        found = SignalWords()
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'Journal.1.log').write_text(''.join(json.dumps(event) + '\n' for event in (
+                {'event': 'USSDrop', 'USSType': '$USS_Type_MissionTarget;', 'USSType_Localised': 'Ziel', 'USSThreat': 2},
+                {'event': 'FSSSignalDiscovered', 'SignalName': '$USS_PowerConvoy;', 'SignalName_Localised': 'Unidentified signal source',
+                 'USSType': '$USS_Type_PowerConvoy;', 'USSType_Localised': 'Power Convoy'})), encoding='utf-8')
+            found.update(Path(folder))
+        self.assertEqual(found.name('$USS_Mission; $USS_Type_MissionTarget; $USS_ThreatLevel:#threatLevel=2;'), 'Mission: Ziel [Threat 2]')
+        self.assertEqual(found.name('$USS_Type_PowerConvoy; $USS_ThreatLevel:#threatLevel=5;'), 'Power Convoy [Threat 5]')
+        self.assertEqual(found.name('$USS_PowerConvoy;'), 'Unidentified signal source')  # not before the game says it
 
     def test_what_is_said(self):
         s = search('step')
