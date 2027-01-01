@@ -337,6 +337,7 @@ def read_hud_telemetry(
     speed_bars: int | None = None
     turn_zone: tuple[int, int] | None = None
     turn_limits: tuple[float, float] | None = None
+    weapon_charge: float | None = None
     fuel_pct: int | None = None
     board_light: str | None = None
     brake_light: str | None = None
@@ -350,7 +351,7 @@ def read_hud_telemetry(
         nonlocal heat_warning, hull_warning, fsd_cooldown_hud
         nonlocal docking_info_text, docking_speed_text, docking_speed_correct, docking_speed_too_fast
         nonlocal target_shield_state, target_shield_pct, target_hull_text, target_info_lines
-        nonlocal target_module_name, target_module_health, legal_plate_text, speed_bars, turn_zone, turn_limits
+        nonlocal target_module_name, target_module_health, legal_plate_text, speed_bars, turn_zone, turn_limits, weapon_charge
         nonlocal fuel_pct, board_light, brake_light
 
         crefs = _batch_refs(graph, root, ('_content', 'content'), cache, single_fn=_read_reference_fast)
@@ -372,7 +373,7 @@ def read_hud_telemetry(
         if need_target_summary:
             c_ref_fields.append('targetPanel')
         if need_target_combat:
-            c_ref_fields.extend(('targetShields', 'targetHullIndicator', 'legalPlate'))
+            c_ref_fields.extend(('targetShields', 'targetHullIndicator', 'legalPlate', 'powerManagement'))
         if need_distance:
             c_ref_fields.append('cruisePanel')
         if topic == 'all':
@@ -486,6 +487,7 @@ def read_hud_telemetry(
                 target_module_health,
                 legal_plate_text,
             ) = _read_target_combat_details(graph, content, cache, content_refs=content_refs)
+            weapon_charge = _read_weapon_charge(graph, content_refs.get('powerManagement'), cache)
 
             if _shown_material(graph, content_refs.get('targetPanel'), cache) is not None:
                 # A chunk or a material has no hull, pilot or modules. What stands there is left from the last ship.
@@ -698,6 +700,7 @@ def read_hud_telemetry(
         speed_bars=speed_bars,
         turn_zone=turn_zone,
         turn_limits=turn_limits,
+        weapon_charge=weapon_charge,
         fuel_pct=fuel_pct,
         board_light=board_light,
         brake_light=brake_light,
@@ -713,6 +716,16 @@ def _shown_material(graph: DiscoveryPacket, tgt_sub: Any, cache: UISessionCache 
         return None
     mat_sub = _read_reference_fast(graph, tgt_sub, 'infoContainerMaterial', cache)
     return mat_sub if mat_sub is not None and mat_sub.get('own_visible') is not False else None
+
+
+def _read_weapon_charge(graph: DiscoveryPacket, power: dict | None, cache: UISessionCache | None) -> float | None:
+    """How full the game draws the bar next to "Wep", from 0 to 1. When it is empty, the guns stop with "thermal overload".
+
+    Found on 1 January 2027, when all three bars were full and read 1. The distributor itself had shown the charge running out in the fight
+    before, 4 seconds after three lasers were switched on."""
+    weapons = _read_reference_fast(graph, power, 'weapons', cache) if power is not None else None
+    charge = _read_number_field(graph, weapons, '_powerValue', cache) if weapons is not None else None
+    return float(charge) if isinstance(charge, (int, float)) and 0.0 <= charge <= 1.0 else None
 
 
 def _info_holder(graph: DiscoveryPacket, tgt_sub: dict, cache: UISessionCache | None) -> dict:

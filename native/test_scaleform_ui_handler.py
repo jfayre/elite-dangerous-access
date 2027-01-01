@@ -3140,10 +3140,13 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             mod_vis=True,
             legal_status='WANTED',
             shown=None,
+            charge=0.14,
         ):
             refs = {
                 (1, '_content'): {'as3': 2, 'own_visible': True},
                 (2, 'targetPanel'): {'as3': 3, 'own_visible': True},
+                (2, 'powerManagement'): {'as3': 8, 'own_visible': True},
+                (8, 'weapons'): {'as3': 81, 'own_visible': True},
                 (3, 'info'): {'as3': 31, 'own_visible': True, 'text': info_raw},
                 (3, 'moduleHealth'): {'as3': 32, 'own_visible': mod_vis},
                 (2, 'targetShields'): {'as3': 4, 'own_visible': True},
@@ -3190,7 +3193,7 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
                  patch('native.scaleform.hud.telemetry._read_reference_fast', side_effect=_fake_ref), \
                  patch('native.scaleform.hud.telemetry._read_text_ref', side_effect=lambda _g, obj, fld, _c: texts.get((obj['as3'], fld))), \
                  patch('native.scaleform.hud.telemetry._read_field_fast', side_effect=lambda _g, obj, fld, _k, _c: fields.get((obj['as3'], fld))), \
-                 patch('native.scaleform.hud.telemetry._read_number_field', return_value=None), \
+                 patch('native.scaleform.hud.telemetry._read_number_field', side_effect=lambda _g, obj, fld, _c: charge if (obj['as3'], fld) == (81, '_powerValue') else None), \
                  patch('native.scaleform.hud.telemetry._read_dynamic_object_strings', return_value={'info': info_raw}), \
                  patch('native.scaleform.hud.telemetry._finish_packet', return_value={'validated': True, 'identity_and_file_verified_at_end': True}):
                 snap = read_hud_telemetry(_FakeSession(), game=_FakeSession.game, topic=topic)
@@ -3212,6 +3215,10 @@ class UnifiedScaleformHandlerTests(unittest.TestCase):
             # Note: inner targetShields.shields is allowed; verify cockpit-only fields weren't touched
             if forbidden != 'shields':
                 self.assertNotIn(forbidden, touched)
+
+        self.assertEqual(snap_active.weapon_charge, 0.14)
+        for nonsense in (1.5, -0.1, None):
+            self.assertIsNone(_run_combat('combat', charge=nonsense)[0].weapon_charge)
 
         # 2027-01-01: after cargo was targeted, the panel's own field went on naming a dead pilot as Wanted, and the new target was Clean.
         snap_new, _ = _run_combat('combat', info_raw='Ed Darkstrider\nExpert\nWanted', shown='JP Sulin\nMaster\nClean')

@@ -79,7 +79,7 @@ _SHORTCUT_HELP_EN = (
     '- Left Alt + A: Toggle horizon audio beacon\n'
     '- Left Alt + L: Position over the landing pad, or whether the ground below is fit for landing\n'
     '- Left Alt + N: Find flat ground nearby and let the beacon lead there. Press again for the next place\n'
-    '- Left Alt + T: Target (name, distance, and shields, hull and subsystem for a ship) and weapon/hardpoint status\n'
+    '- Left Alt + T: Target (name, distance, and shields, hull and subsystem for a ship), weapon/hardpoint status and the charge of the weapons\n'
     '- Left Alt + B: 3D radar summary (nearby star/body and ship contacts)\n'
     '- Left Alt + F: Nearest star bearing and fuel-scoop status (hazard zone, heat, fuel, scoop rate)\n'
     '- Left Alt + E: Hostile ship count, nearest hostile bearing, distance, closing cue, and lock status\n'
