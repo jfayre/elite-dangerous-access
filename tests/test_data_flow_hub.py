@@ -883,6 +883,9 @@ class DataFlowHubTests(unittest.TestCase):
                 def _toggle_scoop_guidance(self):
                     pass
 
+                def _start_stick_keys(self):
+                    pass
+
             h = _Harness()
             h.stop = threading.Event()
             h.stop_transition = threading.Lock()
