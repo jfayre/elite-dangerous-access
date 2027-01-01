@@ -6,32 +6,33 @@ This page describes every key and feature of the mod in full. If you are new to 
 
 1. [Preset keys](#preset-keys)
 2. [Cockpit panels](#cockpit-panels)
-3. [Ship dashboard](#ship-dashboard)
-4. [Left Alt keys](#left-alt-keys)
-5. [Global keys](#global-keys)
-6. [Beacon sounds](#beacon-sounds)
-7. [Prompts of the ship](#prompts-of-the-ship)
-8. [Object list](#object-list)
-9. [Synthesis](#synthesis)
-10. [Finding a place on the Navigation tab](#finding-a-place-on-the-navigation-tab)
-11. [Navigation details line by line](#navigation-details-line-by-line)
-12. [Reading a mission](#reading-a-mission)
-13. [Buying and selling goods](#buying-and-selling-goods)
-14. [Fitting modules to the ship](#fitting-modules-to-the-ship)
-15. [Galaxy map and system map](#galaxy-map-and-system-map)
-16. [Arrival at a star](#arrival-at-a-star)
-17. [Supercruise by hand](#supercruise-by-hand)
-18. [A planet or star in the way](#a-planet-or-star-in-the-way)
-19. [Around a planet](#around-a-planet)
-20. [Landing on open ground](#landing-on-open-ground)
-21. [Driving an SRV](#driving-an-srv)
-22. [Docking](#docking)
-23. [Obstacles](#obstacles)
-24. [Interdictions](#interdictions)
-25. [Fire groups](#fire-groups)
-26. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-27. [Combat](#combat)
-28. [Full Spectrum Scanner](#full-spectrum-scanner)
+3. [Options of the game](#options-of-the-game)
+4. [Ship dashboard](#ship-dashboard)
+5. [Left Alt keys](#left-alt-keys)
+6. [Global keys](#global-keys)
+7. [Beacon sounds](#beacon-sounds)
+8. [Prompts of the ship](#prompts-of-the-ship)
+9. [Object list](#object-list)
+10. [Synthesis](#synthesis)
+11. [Finding a place on the Navigation tab](#finding-a-place-on-the-navigation-tab)
+12. [Navigation details line by line](#navigation-details-line-by-line)
+13. [Reading a mission](#reading-a-mission)
+14. [Buying and selling goods](#buying-and-selling-goods)
+15. [Fitting modules to the ship](#fitting-modules-to-the-ship)
+16. [Galaxy map and system map](#galaxy-map-and-system-map)
+17. [Arrival at a star](#arrival-at-a-star)
+18. [Supercruise by hand](#supercruise-by-hand)
+19. [A planet or star in the way](#a-planet-or-star-in-the-way)
+20. [Around a planet](#around-a-planet)
+21. [Landing on open ground](#landing-on-open-ground)
+22. [Driving an SRV](#driving-an-srv)
+23. [Docking](#docking)
+24. [Obstacles](#obstacles)
+25. [Interdictions](#interdictions)
+26. [Fire groups](#fire-groups)
+27. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+28. [Combat](#combat)
+29. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
@@ -50,6 +51,14 @@ These are the keys of the `EliteAccessKeyboard` preset, which you apply on the *
 - `3`: **Role Panel** (Helm, SRV, Fighters).
 - `4`: **Internal Panel** (Home, Modules, Fire Groups, Ship, Inventory/Cargo, Status).
 - Inside panels: `Q`/`E` switch top tabs, Arrow keys move focus, `Space`/`Enter` selects, `Backspace`/`Escape` goes back.
+
+## Options of the game
+
+Some rows in the game's options hold further settings, and the mod says "collapsed" or "expanded" on them. `=` (Equals) opens and closes such a row. Under **Audio**, for example, it opens **Voice Volume**, and the rows below it then set the voices of the ship, the suit and other pilots one by one. The mod says the state on the button of the row and leaves it out on the slider.
+
+A list to choose from, such as **Optimise For**, also says "collapsed". `Space` opens that one.
+
+`=` is the game's own default for the control **UI Nested Toggle**, and the preset keeps it.
 
 ## Ship dashboard
 

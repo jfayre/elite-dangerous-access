@@ -1571,6 +1571,37 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         self.assertEqual(dhit['texts'], ('Cancel',))
         self.assertIn('Press key to bind Pitch Up', dhit['description'])
 
+    def test_option_rows_say_collapsed_only_when_something_can_open(self):
+        # The buttons of a row are combo boxes. With two choices the game hides the arrow, and there is no list to open.
+        nodes = {
+            0x01: _n(0x01, 'content'), 0x10: _n(0x10, 'row'), 0x11: _n(0x11, 'label', kind='text'),
+            0x12: _n(0x12, 'valuesContainer'), 0x13: _n(0x13, 'combo'), 0x14: _n(0x14, 'labelField', kind='text'),
+            0x15: _n(0x15, 'arrow'), 0x16: _n(0x16, 'slider'),
+        }
+        objs = {
+            0x01: _o(0x01, 'components::Content', values={'_isChildFocused': True}),
+            0x10: _o(0x10, 'frontend.components::OptionItemRenderer', values={'_isChildFocused': True}),
+            0x12: _o(0x12, 'core.components::HSqueezePane', values={'_isChildFocused': True}),
+            0x13: _o(0x13, 'frontend.components::ComboBoxItemRenderer', values={'_isFocused': True, '_menuVisible': False}),
+            0x16: _o(0x16, 'frontend.components::SliderItemRenderer',
+                     values={'_isFocused': False, '_currValue': 1.0, '_minValue': 0.0, '_maxValue': 1.0}),
+        }
+        g = _FakeGraph(nodes, objs, {0x01: [nodes[0x10]], 0x10: [nodes[0x11], nodes[0x12]], 0x12: [nodes[0x16], nodes[0x13]],
+                                     0x13: [nodes[0x14], nodes[0x15]], 0x16: []}, {0x11: 'Voice volume', 0x14: 'unmuted'})
+        shut, opened, plain = ({'canExpand': True, 'expanded': False}, {'canExpand': True, 'expanded': True},
+                               {'canExpand': False, 'expanded': False})
+        for data, arrow, on_slider, expected in (
+            (shut, False, False, False), (opened, False, False, True), (plain, False, False, None), (None, False, False, None),
+            (plain, True, False, False), (shut, False, True, None), (opened, False, True, None),
+        ):
+            with self.subTest(data=data, arrow=arrow, on_slider=on_slider):
+                objs[0x10]['values']['_data'] = data
+                nodes[0x15]['own_visible'] = arrow
+                objs[0x13]['values']['_isFocused'], objs[0x16]['values']['_isFocused'] = not on_slider, on_slider
+                hit = _walk_focus_tree(g, nodes[0x01], root_class='OptionScreen2App')
+                self.assertEqual(hit['texts'][0], 'Voice volume')
+                self.assertIs(hit['expanded'], expected)
+
     def test_options_audio_slider_and_mute_rows_exclude_keybind_tags_while_controls_keep_them(self):
         # 1. Audio row with verified AbstractOptionItemSkin._skin.label._skin.textField + [muteBtn, SliderItemRenderer]
         anodes = {
