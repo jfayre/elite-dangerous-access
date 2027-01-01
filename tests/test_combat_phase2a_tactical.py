@@ -499,6 +499,20 @@ class TurretCallTests(unittest.TestCase):
             ['Pulse Laser turrets deactivated'], ['Multi-Cannon turrets deactivated']])
         self.assertEqual(self._run(self.LASERS + self.CANNONS), [['Pulse Laser and Multi-Cannon turrets activated']])
 
+    def test_it_says_how_many_when_only_some_came_on(self):
+        # 2027-01-01: a press before all guns were out switched on one of three lasers, and the mod said they were activated.
+        self.assertEqual(self._run((), (1,), (1,), self.LASERS), [
+            [], [], ['1 of 3 Pulse Laser turrets activated'], ['Pulse Laser turrets activated']])
+        self.assertEqual(self._run((1, 4, 5), (1, 4, 5))[1], ['Multi-Cannon and 1 of 3 Pulse Laser turrets activated'])
+        self.assertEqual(self._run(self.LASERS, (2, 3), (2, 3))[2], ['1 of 3 Pulse Laser turrets deactivated'])
+
+    def test_guns_that_follow_at_once_are_not_counted(self):
+        mon, said = CombatTacticalMonitor(), []
+        for now, on in ((0.0, ()), (1.0, (1,)), (1.2, self.LASERS), (1.4, self.LASERS)):
+            guns = tuple(SimpleNamespace(entity=e, on=e in on, name='Pulse Laser') for e in self.LASERS)
+            said += [text for text, _, _ in mon.update(now=now, combat_active=True, turrets=guns).alerts]
+        self.assertEqual(said, ['Pulse Laser turrets activated'])
+
     def test_a_gap_in_the_readings_is_no_change(self):
         self.assertEqual(self._run(self.LASERS, None, self.LASERS, None, ()), [
             ['Pulse Laser turrets activated'], [], [], [], ['Pulse Laser turrets deactivated']])

@@ -118,11 +118,11 @@ class GunRangeTests(unittest.TestCase):
         self.assertEqual({g[:2] for g in self.turrets()}, {(GUNS[1][0], True)})
 
     def test_turrets_that_are_not_out_are_left_out(self):
-        for state in (0, 1, 2, 4):
+        for state, there in ((0, False), (1, True), (2, True), (3, True), (4, False)):  # on the way out they count already, for "1 of 3"
             with self.subTest(state=state):
                 self.cache = GunCache()
                 self.turret(0, TURRETED, on=0, state=state)
-                self.assertEqual(self.turrets(), set())
+                self.assertEqual(bool(self.turrets()), there)
 
     def test_turrets_of_others_are_never_ours(self):
         self.turret(2, TURRETED, on=1)

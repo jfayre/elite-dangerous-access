@@ -77,14 +77,14 @@ _MOST_GUNS = 16
 _LONGEST_M = 100_000.0
 
 FIXED, GIMBALLED, TURRETED = 0, 1, 3  # the mounts
-_READY = struct.pack('<I', 3)  # the state of a gun that is out
+_COMING_OUT, _READY = (1, 2), 3  # the states of a gun
 
 Ranges = tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True)
 class Turret:
-    """One of our turreted guns that is out and ready. It has the fields that ``surroundings.with_names`` needs."""
+    """One of our turreted guns that is out or on the way out. It has the fields that ``surroundings.with_names`` needs."""
     entity: int
     on: bool  # it fires by itself
     name_key: str | None = None
@@ -104,7 +104,7 @@ class GunCache:
     tried_at: float = -1e9
     ranges: Ranges | None = None
     locked: bool | None = None  # see guns_locked
-    turrets: tuple[Turret, ...] | None = None  # those that are out, in any fire group, or None when that is not known
+    turrets: tuple[Turret, ...] | None = None  # those that are out or coming out, in any fire group, or None when that is not known
     ranges_at: float = -1e9
     target: int = 0  # the ship whose hits are read
     hit_places: tuple[int, int] | None = None  # its damage tracker, and who owns our ship
@@ -144,7 +144,7 @@ def _read_guns(session: Any, known: dict[str, Any], guns: tuple[Gun, ...], names
     size = max(known['range'], known['full_damage'], known['mount_kind']) + 4
     for mount, control, entity in guns:
         held = session.object_fields(mount, known['mount_type'], (active, state, on))
-        in_group, ready = held[active] == b'\x01', held[state] == _READY
+        in_group, ready = held[active] == b'\x01', struct.unpack('<I', held[state])[0] in (*_COMING_OUT, _READY)
         if not in_group and not ready:
             continue
         fields = session.object_fields(control, known['control_type'], (numbers, lock))
