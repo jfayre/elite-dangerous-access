@@ -223,7 +223,7 @@ class TacticalMonitorsMixin:
         docked_now = _val('vehicle.docked') is True
         supercruise_now, glide_now, _leaving = self._flight_mode()
         overheating_now = _val('warning.overheating') is True
-        scooping_now = _val('flight.scooping_fuel') is True
+        scooping_now = self._scoops_or_nears(getattr(latest_snap, 'primary_body', None))
         body_name_now = _val('location.body')
         dest_name_now = _val('navigation.destination')
         near_planet_now = bool(
@@ -422,6 +422,8 @@ class TacticalMonitorsMixin:
             )
             if alerts:
                 all_alerts.extend(alerts)
+        if self._scoop_is_tracked():  # "Good scooping speed" says it there
+            all_alerts = [a for a in all_alerts if a[2] != 'survival:scoop_rate']
         if all_alerts:
             ordered = sorted(all_alerts, key=lambda item: -item[1])
             seen_txt: list[str] = []
@@ -646,20 +648,18 @@ class TacticalMonitorsMixin:
             or (target_is_ship and (hardpoints_now or in_danger_now))
         )
 
+        shown_cmp = provider.latest_compass_snapshot(max_age_s=1.5) if isinstance(provider, UIProvider) else None
         latest_cmp = (
-            self._resolve_live_compass_snapshot(
-                provider.latest_compass_snapshot(max_age_s=1.5),
-                allow_radar_fallback=True,
-            )
+            self._resolve_live_compass_snapshot(shown_cmp, allow_radar_fallback=True)
             if isinstance(provider, UIProvider)
             else None
         )
         cmp_is_target = bool(latest_cmp is not None and getattr(latest_cmp, 'source', None) == 'radar_target')
         journal_target_val = _val('target.locked')
         journal_target_active = (journal_target_val is not None)
-        # With the scoop open its panel takes the compass's place, and the canister on it is still the target.
-        scooping = is_scoop_reading(latest_cmp) and bool(getattr(latest_cmp, 'active', False))
-        scoop_m = scoop_target_distance_m(latest_cmp)
+        # With the scoop open its panel takes the compass's place, and the canister on it is still the target, wherever the beacon is.
+        scooping = is_scoop_reading(shown_cmp) and bool(getattr(shown_cmp, 'active', False))
+        scoop_m = scoop_target_distance_m(shown_cmp)
         if scoop_m is not None and scoop_m <= PROXIMITY_ONLY_MAX_M:
             self._scoop_target_close_at = now_m
         t_locked = bool(
@@ -752,6 +752,7 @@ class TacticalMonitorsMixin:
         zone_mps = (limits[0] * full_mps, limits[1] * full_mps) if limits and full_mps else None
         verbosity = getattr(self.controller, 'verbosity', 'normal') if self.controller is not None else 'normal'
         docking_now = bool(getattr(self, '_docking_granted_active', False) or getattr(self, '_docking_computer_active', False))
+        allow_speech = (gui_focus_now in (None, 0) and not dash_open_now)
         res = mon.update(
             now=time.monotonic(),
             combat_active=combat_active,
@@ -771,6 +772,8 @@ class TacticalMonitorsMixin:
             # Only ships have a speed worth matching. Both speeds come from the same reading.
             target_handle=getattr(rad_snap, 'targeted_handle', 0) if target_is_ship and not (docking_now or scooping) else 0,
             own_hit=getattr(rad_snap, 'own_hit', None),
+            # While a panel or the dashboard is open nothing is spoken, so a change waits until it is closed.
+            turrets=getattr(rad_snap, 'turrets', None) if allow_speech else None,
             target_speed_mps=getattr(rad_snap, 'targeted_speed_mps', None),
             own_speed_mps=getattr(rad_snap, 'own_speed_mps', None),
             target_shield_pct=t_shield,
@@ -806,7 +809,6 @@ class TacticalMonitorsMixin:
             })
         self._record_shots(combat_snap, latest_cmp, t_dist_txt)
 
-        allow_speech = (gui_focus_now in (None, 0) and not dash_open_now)
         if res.alerts and allow_speech:
             msgs = [
                 self.engine.make_message(text, prio, f'{key}:{time.monotonic_ns()}', scope='status')

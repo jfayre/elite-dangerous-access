@@ -35,6 +35,15 @@ class RouteLineTests(unittest.TestCase):
             self._press(ROUTE),
             'Current system Sharur, Route to Matet, 4 jumps, next jump Tarnkappe, class L, not scoopable, Docked')
 
+    def test_a_station_at_the_end_of_the_route_is_named(self):
+        for name, said in (('Jerry Garcia - Bob Weir', 'Jerry Garcia - Bob Weir in Matet'), ('', 'a place in Matet, name not known')):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    self._press({**ROUTE, 'End': {'SystemAddress': 15, 'Name': name}}),
+                    f'Current system Sharur, Route to {said}, 4 jumps, next jump Tarnkappe, class L, not scoopable, Docked')
+        # An end in another system than the last one is from an older route.
+        self.assertIn('Route to Matet, 4 jumps', self._press({**ROUTE, 'End': {'SystemAddress': 14, 'Name': 'Battuta Station'}}))
+
     def test_without_a_route_the_destination_is_not_named(self):
         self.assertEqual(self._press(None), 'Current system Sharur, No route plotted, Docked')
 

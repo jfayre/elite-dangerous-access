@@ -4,60 +4,13 @@ It knows nothing about keys or memory. The rows come from ``read_navigation_list
 """
 from __future__ import annotations
 
-import json
-from pathlib import Path
 import re
 from typing import Any, Iterable
 import unicodedata
 
 from .i18n import t
 from .object_list import distance_text
-
-NEWEST_JOURNALS = 3  # our own choice. A system tells its signals on every arrival, so the words are in the newest files.
-# What the game draws for a body that nobody scanned. Seen on build b1e9c86c on 2026-12-30.
-SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored'}
-
-
-class SignalWords:
-    """The words for the codes that the list uses for signals, as the game's journal has them.
-
-    The journal says "Unidentified signal source" for a source that the game does not name either, although its code tells what it is.
-    """
-
-    def __init__(self) -> None:
-        from native.scaleform.screens.navigation import without_size  # not at the top, because the mod starts without the screen readers
-        self._without_size = without_size
-        self._words = dict(SHOWN_AS)
-        self._read: dict[Path, int] = {}
-
-    def update(self, folder: Path | None) -> None:
-        """Read what is new in the newest journals."""
-        try:
-            files = sorted(folder.glob('Journal.*.log'), key=lambda p: p.stat().st_mtime)[-NEWEST_JOURNALS:] if folder else ()
-            for path in files:
-                with path.open('rb') as file:
-                    file.seek(self._read.get(path, 0))
-                    data = file.read()
-                whole = data.rfind(b'\n') + 1  # the game may be writing the last line
-                self._read[path] = self._read.get(path, 0) + whole
-                for line in data[:whole].splitlines():
-                    if b'"FSSSignalDiscovered"' in line and b'"SignalName_Localised"' in line:
-                        self._learn(line)
-        except OSError:
-            pass  # the words known so far still count
-
-    def _learn(self, line: bytes) -> None:
-        try:
-            event = json.loads(line)
-        except ValueError:
-            return
-        code, words = event.get('SignalName'), event.get('SignalName_Localised')
-        if isinstance(code, str) and isinstance(words, str) and words.strip():
-            self._words[code] = words.strip()
-
-    def name(self, raw: str) -> str | None:
-        """The name as the game shows it, or None for a code without known words."""
-        return self._words.get(raw) if raw.startswith('$') else self._without_size(raw) or None
+from .signal_words import SignalWords
 
 
 def _plain(text: str) -> str:

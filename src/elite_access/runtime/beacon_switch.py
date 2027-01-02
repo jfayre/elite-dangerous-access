@@ -12,7 +12,7 @@ import time
 from ..destination import current_destination
 from ..i18n import pick, t
 from .beacon_line import BeaconSubject
-from .object_tracking import GROUND, tracked_name
+from .object_tracking import GROUND, SCOOP, tracked_name
 
 GONE_S = 1.5  # our own choice: one missed reading does not end the choice
 UNNAMED = ('radar',)  # the radar shows a target that the list of objects does not know
@@ -42,10 +42,10 @@ class BeaconSwitchMixin:
         return found, objects is not None
 
     def _picked_subject(self, now: float) -> BeaconSubject | None:
-        """What the beacon is on. Near flat ground to land on it rests, but that is still what the pilot picked."""
+        """What the beacon is on. Near flat ground to land on and in the scooping zone it rests, but that is still what the pilot picked."""
         subject = self._beacon_subject(now)
         tracked = getattr(self, '_tracked_object', None)
-        if subject is None and self._beacon_choice is None and tracked is not None and tracked.key[0] == GROUND:
+        if subject is None and self._beacon_choice is None and tracked is not None and tracked.key[0] in (GROUND, SCOOP):
             return BeaconSubject(('tracked', tracked.key), t('추적 중인 {name}', 'tracked {name}', name=tracked.name))
         return subject
 
@@ -77,7 +77,7 @@ class BeaconSwitchMixin:
         self._beacon_choice = BeaconChoice(self._targeted_now()[0], self._read_valid_state('flight.supercruise') is True)
         self._point_beacon_afresh()
         after = self._beacon_subject(now)
-        if after is None or _on_target(after):  # the compass shows nothing, or the cargo scoop is out for a canister
+        if after is None or _on_target(after):  # the compass shows nothing
             self._forget_beacon_choice()
             return t('목적지 방향을 알 수 없음, 비콘 유지: {what}', 'No direction to the destination, beacon stays on {what}', what=before.text)
         return self._say_beacon_on(after, after.text if self._is_next_jump(after) else t('목적지, {name}', 'destination, {name}', name=after.text))

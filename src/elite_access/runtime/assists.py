@@ -12,7 +12,7 @@ from ..environment import bindings_unchanged, read_bindings
 from ..i18n import pick, t
 from ..spatial_beacon import SpatialCompassBeacon
 from ..star_avoidance import format_star_evasion_callout
-from ..stick_input import SteeringSticks
+from ..stick_input import SteeringSticks, StickKeys
 from ..ui import UIProvider
 from ..windows import InputGuard, foreground_pid
 from .constants import DRIVES_OR_FLIES, drives
@@ -87,6 +87,13 @@ class AssistsMixin:
         if obs is None:
             return False, 0
         return obs.gate.human_input_state()
+
+    def _start_stick_keys(self) -> None:
+        """Let the buttons from the settings do what the mod's Left Alt keys do, while the game is in front."""
+        keys, gate = getattr(self, '_stick_key_settings', None), self.dashboard_gate
+        if keys and gate is not None:
+            self.stick_keys = StickKeys(keys, lambda letter: self._is_game_foreground() and gate.press_mod_key(letter))
+            self.stick_keys.start()
 
     def _steering_probe(self) -> tuple[bool, int]:
         """Like ``_human_input_probe``, and it also notices the stick or controller that turns the ship."""

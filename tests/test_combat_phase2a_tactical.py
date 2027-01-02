@@ -479,6 +479,53 @@ class SpeedMatchSpeechTests(unittest.TestCase):
         self.assertEqual(self._run([(n, 7, 60, 100) for n in range(4)], verbosity='quiet'), [])
 
 
+class TurretCallTests(unittest.TestCase):
+    LASERS, CANNONS = (1, 2, 3), (4, 5)
+
+    def _run(self, *steps, **fixed):
+        """Each step is None or which guns are switched on, and the answer is what was said at each."""
+        mon, said = CombatTacticalMonitor(), []
+        for i, on in enumerate(steps):
+            guns = None if on is None else tuple(
+                SimpleNamespace(entity=e, on=e in on, name=name) for name, es in (('Pulse Laser', self.LASERS), ('Multi-Cannon', self.CANNONS)) for e in es)
+            res = mon.update(now=float(i), combat_active=True, turrets=guns, **fixed)
+            said.append([text for text, _, key in res.alerts if key == 'combat:turrets'])
+        return said
+
+    def test_each_kind_of_turret_is_named(self):
+        # 2026-12-31: the owner fought with the turrets off, because nothing said so.
+        self.assertEqual(self._run((), self.LASERS, self.LASERS + self.CANNONS, self.CANNONS, ()), [
+            [], ['Pulse Laser turrets activated'], ['Multi-Cannon turrets activated'],
+            ['Pulse Laser turrets deactivated'], ['Multi-Cannon turrets deactivated']])
+        self.assertEqual(self._run(self.LASERS + self.CANNONS), [['Pulse Laser and Multi-Cannon turrets activated']])
+
+    def test_it_says_how_many_when_only_some_came_on(self):
+        # 2027-01-01: a press before all guns were out switched on one of three lasers, and the mod said they were activated.
+        self.assertEqual(self._run((), (1,), (1,), self.LASERS), [
+            [], [], ['1 of 3 Pulse Laser turrets activated'], ['Pulse Laser turrets activated']])
+        self.assertEqual(self._run((1, 4, 5), (1, 4, 5))[1], ['Multi-Cannon and 1 of 3 Pulse Laser turrets activated'])
+        self.assertEqual(self._run(self.LASERS, (2, 3), (2, 3))[2], ['1 of 3 Pulse Laser turrets deactivated'])
+
+    def test_guns_that_follow_at_once_are_not_counted(self):
+        mon, said = CombatTacticalMonitor(), []
+        for now, on in ((0.0, ()), (1.0, (1,)), (1.2, self.LASERS), (1.4, self.LASERS)):
+            guns = tuple(SimpleNamespace(entity=e, on=e in on, name='Pulse Laser') for e in self.LASERS)
+            said += [text for text, _, _ in mon.update(now=now, combat_active=True, turrets=guns).alerts]
+        self.assertEqual(said, ['Pulse Laser turrets activated'])
+
+    def test_a_gap_in_the_readings_is_no_change(self):
+        self.assertEqual(self._run(self.LASERS, None, self.LASERS, None, ()), [
+            ['Pulse Laser turrets activated'], [], [], [], ['Pulse Laser turrets deactivated']])
+
+    def test_it_is_said_in_quiet_mode_too(self):
+        self.assertEqual(self._run(self.LASERS, verbosity='quiet'), [['Pulse Laser turrets activated']])
+
+    def test_turrets_that_were_put_away_say_nothing_and_start_switched_off(self):
+        mon, gun = CombatTacticalMonitor(), SimpleNamespace(entity=1, on=True, name=None)
+        said = [[a[0] for a in mon.update(now=float(i), combat_active=True, turrets=guns).alerts] for i, guns in enumerate(((gun,), (), (gun,)))]
+        self.assertEqual(said, [['Turrets activated'], [], ['Turrets activated']])
+
+
 class OwnHitTickTests(unittest.TestCase):
     def _run(self, steps):
         """Steps are time, target, our last hit on it, its shields and its hull. The answer is when a tick came."""

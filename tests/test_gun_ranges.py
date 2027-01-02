@@ -71,6 +71,70 @@ class GunRangeTests(unittest.TestCase):
         self.assertEqual(self.arm((TURRETED, 0), (GIMBALLED, 1)), (cannon, True))
         self.assertEqual(self.arm((TURRETED, 1), (TURRETED, 1)), ((), False))
 
+    def turret(self, i, kind, on, state=3, active=1, symbol='Hpt_PulseLaser_Turret_Medium'):
+        mount, control, item, text = self.mount(i), self.control(i), 0xA00000 + i * 0x1000, 0xB00000 + i * 0x1000
+        self.memory.put(mount + KNOWN['mount_active'], '<B', active)
+        self.memory.put(mount + KNOWN['mount_state'], '<I', state)
+        self.memory.put(mount + KNOWN['mount_on'], '<I', on)
+        self.memory.put(NUMBERS + i * 0x100 + KNOWN['mount_kind'], '<I', kind)
+        self.memory.add(item, 0x100)
+        self.memory.add(text, 0x80)
+        self.memory.put(control + KNOWN['control_item'], '<Q', item)
+        self.memory.put(item + KNOWN['item_symbol'], '<Q', text)
+        self.memory.put(text, '<Q', len(symbol))
+        self.memory.put(text + 0x14, f'{len(symbol)}s', symbol.encode())
+
+    def turrets(self, now=10.0):
+        self.look(now)
+        return None if self.cache.turrets is None else {(g.entity, g.on, g.name_key) for g in self.cache.turrets}
+
+    def test_turrets_say_whether_they_are_switched_on(self):
+        # 2026-12-31: three turreted lasers went to 1 together when their trigger was pressed. The Multi-Cannons stayed at 0.
+        name = 'Hpt_PulseLaser_Turret_Medium_name'
+        self.turret(0, TURRETED, on=0)
+        self.turret(1, GIMBALLED, on=0)
+        self.assertEqual(self.turrets(), {(GUNS[0][0], False, name)})
+        for i, count in enumerate((1, 2, 256), 1):  # the game counts and only asks whether it is above 0
+            self.memory.put(self.mount(0) + KNOWN['mount_on'], '<I', count)
+            self.assertEqual(self.turrets(10.0 + i * RANGES_EVERY_S), {(GUNS[0][0], True, name)})
+
+    def test_a_name_that_fails_costs_nothing_else(self):
+        self.turret(0, TURRETED, on=1)
+        self.memory.put(self.control(0) + KNOWN['control_item'], '<Q', 0xA00000 + 0x1000)  # nothing that may be read
+        self.turret(1, GIMBALLED, on=0)
+        self.memory.before_read = self.fail_at(0xA00000 + 0x1000)
+        self.assertEqual(self.turrets(), {(GUNS[0][0], True, None)})
+        self.assertEqual(self.cache.ranges, ((4000.0, 2000.0),))
+
+    @staticmethod
+    def fail_at(place):
+        def check(at):
+            if place <= at < place + 0x1000:
+                raise ValueError('not there')
+        return check
+
+    def test_a_turret_of_another_fire_group_still_counts(self):
+        self.turret(1, TURRETED, on=1, active=0)
+        self.assertEqual({g[:2] for g in self.turrets()}, {(GUNS[1][0], True)})
+
+    def test_turrets_that_are_not_out_are_left_out(self):
+        for state, there in ((0, False), (1, True), (2, True), (3, True), (4, False)):  # on the way out they count already, for "1 of 3"
+            with self.subTest(state=state):
+                self.cache = GunCache()
+                self.turret(0, TURRETED, on=0, state=state)
+                self.assertEqual(bool(self.turrets()), there)
+
+    def test_turrets_of_others_are_never_ours(self):
+        self.turret(2, TURRETED, on=1)
+        self.assertEqual(self.turrets(), set())
+
+    def test_an_unknown_gun_hides_the_range_but_not_the_turrets(self):
+        self.turret(0, TURRETED, on=1)
+        self.turret(1, GIMBALLED, on=0)
+        self.memory.put(self.control(1) + KNOWN['control_numbers'], '<Q', 0)
+        self.assertEqual({g[:2] for g in self.turrets()}, {(GUNS[0][0], True)})
+        self.assertIsNone(self.cache.ranges)
+
     def test_fixed_guns_have_no_lock_of_their_own(self):
         self.assertIsNone(self.arm((FIXED, 0), (FIXED, 0))[1])
         self.assertEqual(self.arm((TURRETED, 1), (FIXED, 0)), (((4000.0, 2000.0),), None))

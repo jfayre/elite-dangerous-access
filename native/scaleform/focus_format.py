@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from native.frontier_tokens import clean_frontier_text
-from native.scaleform._i18n import _ordinal_text, _pick, _t
+from native.scaleform._i18n import _pick, _t
 from native.scaleform.cuts import fit_line, more_text
 from native.scaleform.labels import (
     POPUP_LABELS,
@@ -337,10 +337,7 @@ def format_ui_focus(obs: UIFocusSnapshot, *,
         parts.append(_pick('선택됨', 'selected'))
     if obs.enabled is False:
         parts.append(_pick('사용할 수 없음', 'unavailable'))
-    # Outfitting and the Codex say no place in a list. Next to their prices and counts, more numbers only confuse.
-    if type(obs.focused_index) is int and obs.focused_index >= 0 and not is_fire_group and (
-            obs.root_class not in ('Outfitting3App', 'CodexApp')):
-        parts.append(_ordinal_text(obs.focused_index + 1))
+    # The place in a list (focused_index) is never spoken. It only tells rows with the same name apart.
 
     # TradeCargoMenu2App BuySellPopup stockStepper: while stepping quantity (0 -> 1 -> ... -> N),
     # omit the unchanged commodity title on subsequent ticks so counting stays responsive.

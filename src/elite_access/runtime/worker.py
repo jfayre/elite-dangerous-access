@@ -51,6 +51,8 @@ from .nav_search_keys import NavSearchMixin
 from .hotkeys import HotkeysMixin
 from .lifecycle import LifecycleMixin
 from .landing import LandingMixin
+from .scooping import ScoopingMixin
+from .mission_offers import MissionOffersMixin
 from .monitors_flight import FlightMonitorsMixin
 from .monitors_tactical import TacticalMonitorsMixin
 from .poll_loop import PollLoopMixin
@@ -83,6 +85,7 @@ class ProductWorker(
     BeaconSwitchMixin,
     AssistLineMixin,
     DrivePromptMixin,
+    MissionOffersMixin,
     FssSyncMixin,
     OnFootMixin,
     ObjectTrackingMixin,
@@ -91,6 +94,7 @@ class ProductWorker(
     NavSearchMixin,
     SrvDriveMixin,
     LandingMixin,
+    ScoopingMixin,
 ):
     JOURNAL_POLL_INTERVAL_S = 0.15
     STATUS_POLL_INTERVAL_S = 0.05
@@ -180,6 +184,8 @@ class ProductWorker(
         self._horizon_beacon_enabled = init_settings.horizon_beacon_enabled
         self._proximity_audio_enabled = init_settings.proximity_audio_enabled
         self._srv_route_always = init_settings.srv_route_always
+        self._stick_key_settings = init_settings.stick_keys
+        self.stick_keys = None
         self._seamless_post_jump_beacon = init_settings.seamless_post_jump_beacon
         self._horizon_error_announced = False
         self._docking_error_announced = False

@@ -54,6 +54,17 @@ class ResolveDestinationTests(unittest.TestCase):
         # Without a target list, memory cannot say that nothing is locked.
         self.assertEqual(resolve_destination(_nav(locked=-1, address=0, count=0), old, ROUTE, 'Orna').name, 'Fuzong Base')
 
+    def test_the_next_jump_stays_when_the_station_target_is_cleared(self):
+        # Recorded on 2026-12-31. The game locked the same system again by itself in supercruise, and the jump worked.
+        nothing, jump = _nav(locked=-1, address=0), {'System': OTEGINE, 'Body': 0, 'Name': 'Otegine'}
+        dest = resolve_destination(nothing, jump, ROUTE, 'Orna')
+        self.assertEqual((dest.name, dest.other_system), ('Otegine', True))
+        self.assertAlmostEqual(dest.distance_ly, 4.49, places=2)
+        # The file still names the system for a moment after the route was cleared, and after the ship arrived there.
+        for route, system in (({'Route': []}, 'Orna'), (None, 'Orna'), (ROUTE, 'Otegine')):
+            with self.subTest(route=route, system=system):
+                self.assertIsNone(resolve_destination(nothing, jump, route, system))
+
     def test_route_name_is_kept_while_the_current_system_is_unknown(self):
         self.assertEqual(resolve_destination(_nav(), None, ROUTE, None), Destination('Otegine'))
 
@@ -197,12 +208,13 @@ class WorkerDestinationTests(unittest.TestCase):
 class StatusFromMemory(unittest.TestCase):
     """The status from memory had no destination and no planet, so the mod led around the planet the owner flew to (2026-12-26)."""
 
-    def _extra(self, status, nav=None):
+    def _extra(self, status, nav=None, route=None):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'Status.json'
             path.write_text(json.dumps({'event': 'Status', **status}), encoding='utf-8')
             worker = SimpleNamespace(
-                _status_json_path=path, _latest_ship_state_snapshot=lambda: SimpleNamespace(nav_target=nav), _latest_data_flow_snapshot=lambda: None)
+                _status_json_path=path, _latest_ship_state_snapshot=lambda: SimpleNamespace(nav_target=nav), _latest_data_flow_snapshot=lambda: None,
+                engine=SimpleNamespace(companion_snapshot=lambda _kind: route), _read_valid_state={'location.system': 'Orna'}.get)
             return SessionBootstrapMixin._native_status_enrichment(worker)
 
     def test_the_games_own_file_fills_in_what_memory_lacks(self):
@@ -213,6 +225,11 @@ class StatusFromMemory(unittest.TestCase):
     def test_a_destination_that_was_just_cleared_does_not_come_back(self):
         old = {'Destination': {'System': OTEGINE, 'Body': 27, 'Name': 'Aldrich Station'}}
         self.assertIsNone(self._extra(old, _nav(address=0, locked=-1)))
+
+    def test_the_next_jump_stays_when_the_station_target_is_cleared(self):
+        jump = {'Destination': {'System': OTEGINE, 'Body': 0, 'Name': 'Otegine'}}
+        self.assertEqual(self._extra(jump, _nav(address=0, locked=-1), ROUTE), jump)
+        self.assertIsNone(self._extra(jump, _nav(address=0, locked=-1), {'Route': []}))
 
     def test_a_port_and_the_planet_itself_are_the_same_place(self):
         self.assertTrue(same_place(8, 8, 'Dromi 3 a', 'Aitkins Hub'))

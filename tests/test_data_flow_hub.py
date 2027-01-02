@@ -877,7 +877,14 @@ class DataFlowHubTests(unittest.TestCase):
             from elite_access.product_provider import ProviderStopProof
 
             class _Harness(SessionBootstrapMixin):
-                pass
+                def _scoop_guidance_line(self):
+                    return '', False
+
+                def _toggle_scoop_guidance(self):
+                    pass
+
+                def _start_stick_keys(self):
+                    pass
 
             h = _Harness()
             h.stop = threading.Event()
@@ -1465,7 +1472,7 @@ class DataFlowHubTests(unittest.TestCase):
         import tempfile
 
         from elite_access.accessibility import AccessibilityEngine
-        from elite_access.dashboard import _format_mission_name
+        from elite_access.missions import mission_name
         from elite_access.i18n import t
         from elite_access.official_ingress import append_official_sample
         from elite_access.trace import TraceStore
@@ -1531,8 +1538,8 @@ class DataFlowHubTests(unittest.TestCase):
             finally:
                 store.close()
         active_by_id = {m['MissionID']: m for m in engine.active_missions()}
-        self.assertEqual(_format_mission_name(active_by_id[901]), 'Source and Return 6 units of Grain')
-        self.assertEqual(_format_mission_name(active_by_id[902]), t('임무 {mid}', 'Mission {mid}', mid=902))
+        self.assertEqual(mission_name(active_by_id[901]), 'Source and Return 6 units of Grain')
+        self.assertEqual(mission_name(active_by_id[902]), t('임무 {mid}', 'Mission {mid}', mid=902))
 
     def test_loadout_cache_not_poisoned_by_slot_error_or_unvalidated_packet(self):
         import struct

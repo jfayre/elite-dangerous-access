@@ -14,7 +14,7 @@ from native.scaleform.focus_list import _resolve_scrolling_list_index
 from native.scaleform.labels import POPUP_LABELS, _ROW_CLASS_HINTS, _control_fallback_label, _short_class_name
 from native.scaleform.memory import _read_fields_fast
 from native.scaleform.reading import Focus, Reader, Reading
-from native.scaleform.screens._batch import _children, _read_string_fields_fast
+from native.scaleform.screens._batch import _children, _read_string_fields_fast, parts_by_name
 from native.scaleform.screens.cockpit_panels import _peek_dialog_panel_shim, _peek_role_panel_screen_title
 from native.scaleform.screens.location_details import location_details
 from native.scaleform.screens.missions_and_codex import _MISSION_DETAILS_CLASSES, _collect_mission_details_texts
@@ -43,7 +43,10 @@ def add_description(reading: Reading, text: str | None) -> None:
 
 
 def combo_box(focus: Focus, reading: Reading) -> None:
-    """Whether the list of a combo box is open, and its prompt while nothing is chosen."""
+    """Whether the list of a combo box is open, and its prompt while nothing is chosen.
+
+    With two choices the game hides the arrow and just switches between them, so there is no list to speak of.
+    """
     if focus.short_cls not in ('ComboBox', 'ComboBoxItemRenderer'):
         return
     names = ('{}', 'core.components:ComboBox::{}')
@@ -51,7 +54,8 @@ def combo_box(focus: Focus, reading: Reading) -> None:
         fields = [name.format('_menuVisible') for name in names]
         shown = _read_fields_fast(focus.graph, focus.obj, tuple((name, 'boolean') for name in fields), focus.cache)
         value = next((shown[name] for name in fields if shown.get(name) is not None), None)
-        if isinstance(value, bool):
+        arrow = parts_by_name(focus.graph, focus.node, ('arrow',), depth=4, hidden=True).get('arrow') if value is False else None
+        if isinstance(value, bool) and not (arrow and arrow.get('own_visible') is False):
             reading.expanded = value
     if not reading.texts:
         fields = [name.format('_defaultPrompt') for name in names]

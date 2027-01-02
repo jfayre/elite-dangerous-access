@@ -19,6 +19,7 @@ from .approach_callouts import DROP_RANGE_KM, ApproachCallouts, format_milestone
 from .approach_speed import ApproachSpeedCoach
 from .cargo_scoop_monitor import CargoScoopMonitor
 from .disengage_prompt import DISENGAGE_REARM_S, spoken_disengage_prompt
+from .destination import route_goal
 from .flight_coaching import (
     PRECISION_SPEED_COOLDOWN_S,
     PRECISION_SPEED_WARN_MS,
@@ -179,8 +180,9 @@ def format_route_readiness(
 ) -> str:
     """Format the plotted route between stars, the fuel and the jump readiness (Left Alt + R).
 
-    It never names the destination, because Left Alt + D does (the owner's choice, 2026-12-24). The game keeps
-    a route when the player picks a destination in the current system, so the two can differ.
+    It names the station or other place at the end of the route (the owner's wish, 2026-12-31), but never the destination,
+    because Left Alt + D does (2026-12-24). The game keeps a route when the player picks a destination in the current
+    system, so the two can differ.
     """
     parts: list[str] = []
     if system_name:
@@ -214,11 +216,9 @@ def format_route_readiness(
             route_status_added = True
         elif cur_idx < 0:
             first_entry = route_list[0] if isinstance(route_list[0], dict) else {}
-            final_entry = route_list[-1] if isinstance(route_list[-1], dict) else {}
             raw_first = first_entry.get('StarSystem')
-            raw_final = final_entry.get('StarSystem')
             first_sys = raw_first.strip() if isinstance(raw_first, str) and raw_first.strip() else None
-            final_sys = raw_final.strip() if isinstance(raw_final, str) and raw_final.strip() else None
+            final_sys = route_goal(nav_route)
             if system_name:
                 if final_sys:
                     parts.append(t(
@@ -247,10 +247,9 @@ def format_route_readiness(
 
     if isinstance(next_hop, dict) and isinstance(next_hop.get('StarSystem'), str):
         hop_sys = next_hop['StarSystem'].strip()
-        final_sys = route_list[-1].get('StarSystem') if isinstance(route_list[-1], dict) else None
         parts.append(t(
             '{final}까지 경로, {hops}회', 'Route to {final}, {jumps}',
-            final=final_sys.strip() if isinstance(final_sys, str) and final_sys.strip() else hop_sys,
+            final=route_goal(nav_route) or hop_sys,
             hops=remaining_hops, jumps=plural_en(remaining_hops, 'jump'),
         ))
         parts.append(t('다음 도약 {hop}', 'next jump {hop}', hop=hop_sys))
@@ -861,6 +860,8 @@ class FlightStateMonitor:
             alerts += self._cargo_scoop.update(snapshot, compass_snap, now)
         elif not cargo_scoop:
             self._cargo_scoop.forget_target()
+        elif getattr(compass_snap, 'source', None) == 'compass':
+            self._cargo_scoop.rest(now)
 
         # Normal space: detect crossing into <= 7.5 km docking request distance
         if not self._station_drop_armed:

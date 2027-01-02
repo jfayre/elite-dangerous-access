@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from .accessibility import CRITICAL, FOCUS, WARNING
 from .combat_arbiter import format_bound_action, parse_distance_meters
-from .i18n import pick, t
+from .i18n import join_names, pick, t
 from .speed_match import SpeedMatch
 
 
@@ -115,6 +115,9 @@ def _closing_callout(meters: float) -> str:
     return pick(f'{km}킬로미터', '1 kilometer' if km == 1 else f'{km} kilometers')
 
 
+TURRETS_SETTLE_S = 0.4  # our own choice: how long guns of one kind may differ before that is said
+
+
 class CombatTacticalMonitor:
     """Stateful edge detector for combat target vitals, rear-crossing, survival thresholds, and Pips."""
 
@@ -159,6 +162,8 @@ class CombatTacticalMonitor:
         self._active_target_key: str | None = None
         self._own_hit_on = 0  # the target, and when we last hit it
         self._own_hit_last = 0
+        self._turrets_on: dict[int, bool] = {}  # as it was last said
+        self._turrets_mixed_since: float | None = None
         self._prev_target_shield: float | None = None
         self._prev_target_hull: float | None = None
         self._target_shield_50_spoken: bool = False
@@ -234,6 +239,39 @@ class CombatTacticalMonitor:
         self._turn_zone_spoken = state
         return state
 
+    def _update_turrets(self, now: float, turrets: Sequence[Any] | None) -> list[str]:
+        """What to say about turrets that were switched on or off, by the pilot or by the game. None means that nobody knows.
+
+        They start switched off. Turrets that were put away are not in the list, and "Hardpoints retracted" says enough about them.
+        A press before all guns are out switches on only those that are ready, and then the line says how many, as in "1 of 3"."""
+        if turrets is None:
+            return []
+        alike: dict[str, list[bool]] = {}
+        for g in turrets:
+            alike.setdefault(g.name or '', []).append(g.on)
+        changed = [g for g in turrets if g.on != self._turrets_on.get(g.entity, False)]
+        if any(len(set(alike[g.name or ''])) > 1 for g in changed):  # the others may follow in the next reading
+            if self._turrets_mixed_since is None:
+                self._turrets_mixed_since = now
+            if now - self._turrets_mixed_since < TURRETS_SETTLE_S:
+                return []
+        self._turrets_mixed_since = None
+        self._turrets_on = {g.entity: g.on for g in turrets}
+        lines = []
+        for on in (True, False):
+            whole, part = [], []
+            for name in dict.fromkeys(g.name or '' for g in changed if g.on is on):
+                count, total = alike[name].count(on), len(alike[name])
+                if count == total:
+                    whole.append(name)
+                else:
+                    part.append(t('{total}개 중 {count}개 {name}', '{count} of {total} {name}', count=count, total=total, name=name).strip())
+            if whole or part:
+                who = join_names([n for n in (*whole, *part) if n], sep=pick(', ', ' and '))
+                what = pick('포탑 활성화', 'turrets activated') if on else pick('포탑 비활성화', 'turrets deactivated')
+                lines.append(f'{who} {what}' if who else what.capitalize())
+        return lines
+
     def _update_aspect(self, now: float, aspect_deg: float | None) -> str | None:
         """Return 'tail' or 'head_on' when that has just become true, given None unless it matters now."""
         state = None
@@ -268,6 +306,7 @@ class CombatTacticalMonitor:
         turn_zone_mps: tuple[float, float] | None = None,
         target_handle: int = 0,
         own_hit: int | None = None,
+        turrets: Sequence[Any] | None = None,
         target_speed_mps: float | None = None,
         own_speed_mps: float | None = None,
         target_shield_pct: Any = None,
@@ -292,6 +331,9 @@ class CombatTacticalMonitor:
         quiet = (verbosity == 'quiet')
         just_locked = False
         just_finished_scan = False
+
+        for line in self._update_turrets(now, turrets):
+            out.alerts.append((line, FOCUS + 12, 'combat:turrets'))
 
         clean_name = target_name.strip() if isinstance(target_name, str) and target_name.strip() else None
         is_scanning_name = bool(clean_name and 'scanning' in clean_name.casefold())

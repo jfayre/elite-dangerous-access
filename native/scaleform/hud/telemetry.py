@@ -197,14 +197,11 @@ def _read_target_combat_details(
         else _read_reference_fast(graph, content, 'targetPanel', cache)
     )
     if tgt_sub is not None and tgt_sub.get('own_visible') is not False:
-        for ln in _read_multiline_text_ref(graph, tgt_sub, 'info', cache):
+        icd_sub = _read_reference_fast(graph, tgt_sub, 'infoContainerDefault', cache)
+        for ln in _read_multiline_text_ref(graph, _info_holder(graph, tgt_sub, cache), 'info', cache):
             if ln not in t_info_lines:
                 t_info_lines.append(ln)
-        icd_sub = _read_reference_fast(graph, tgt_sub, 'infoContainerDefault', cache)
         if icd_sub is not None and icd_sub.get('own_visible') is not False:
-            for ln in _read_multiline_text_ref(graph, icd_sub, 'info', cache):
-                if ln not in t_info_lines:
-                    t_info_lines.append(ln)
             anon = _read_text_ref(graph, icd_sub, 'anonymousAccess', cache)
             if anon and anon not in t_info_lines:
                 t_info_lines.append(anon)
@@ -218,9 +215,7 @@ def _read_target_combat_details(
 
         sys_targeted = _read_field_fast(graph, tgt_sub, '_systemTargeted', 'boolean', cache)
         if sys_targeted is not False:
-            mh_sub = _read_reference_fast(graph, tgt_sub, 'moduleHealth', cache)
-            if (mh_sub is None or mh_sub.get('own_visible') is False) and icd_sub is not None and icd_sub.get('own_visible') is not False:
-                mh_sub = _read_reference_fast(graph, icd_sub, 'moduleHealth', cache)
+            mh_sub = _read_reference_fast(graph, _info_holder(graph, tgt_sub, cache), 'moduleHealth', cache)
             if mh_sub is not None and mh_sub.get('own_visible') is not False:
                 t_mod_name = _read_text_ref(graph, mh_sub, 'moduleName', cache)
                 t_mod_health = _clean_percent_text(_read_text_ref(graph, mh_sub, 'sysHealthNum', cache))
@@ -342,6 +337,7 @@ def read_hud_telemetry(
     speed_bars: int | None = None
     turn_zone: tuple[int, int] | None = None
     turn_limits: tuple[float, float] | None = None
+    weapon_charge: float | None = None
     fuel_pct: int | None = None
     board_light: str | None = None
     brake_light: str | None = None
@@ -355,7 +351,7 @@ def read_hud_telemetry(
         nonlocal heat_warning, hull_warning, fsd_cooldown_hud
         nonlocal docking_info_text, docking_speed_text, docking_speed_correct, docking_speed_too_fast
         nonlocal target_shield_state, target_shield_pct, target_hull_text, target_info_lines
-        nonlocal target_module_name, target_module_health, legal_plate_text, speed_bars, turn_zone, turn_limits
+        nonlocal target_module_name, target_module_health, legal_plate_text, speed_bars, turn_zone, turn_limits, weapon_charge
         nonlocal fuel_pct, board_light, brake_light
 
         crefs = _batch_refs(graph, root, ('_content', 'content'), cache, single_fn=_read_reference_fast)
@@ -377,7 +373,7 @@ def read_hud_telemetry(
         if need_target_summary:
             c_ref_fields.append('targetPanel')
         if need_target_combat:
-            c_ref_fields.extend(('targetShields', 'targetHullIndicator', 'legalPlate'))
+            c_ref_fields.extend(('targetShields', 'targetHullIndicator', 'legalPlate', 'powerManagement'))
         if need_distance:
             c_ref_fields.append('cruisePanel')
         if topic == 'all':
@@ -491,6 +487,7 @@ def read_hud_telemetry(
                 target_module_health,
                 legal_plate_text,
             ) = _read_target_combat_details(graph, content, cache, content_refs=content_refs)
+            weapon_charge = _read_weapon_charge(graph, content_refs.get('powerManagement'), cache)
 
             if _shown_material(graph, content_refs.get('targetPanel'), cache) is not None:
                 # A chunk or a material has no hull, pilot or modules. What stands there is left from the last ship.
@@ -703,6 +700,7 @@ def read_hud_telemetry(
         speed_bars=speed_bars,
         turn_zone=turn_zone,
         turn_limits=turn_limits,
+        weapon_charge=weapon_charge,
         fuel_pct=fuel_pct,
         board_light=board_light,
         brake_light=brake_light,
@@ -718,6 +716,25 @@ def _shown_material(graph: DiscoveryPacket, tgt_sub: Any, cache: UISessionCache 
         return None
     mat_sub = _read_reference_fast(graph, tgt_sub, 'infoContainerMaterial', cache)
     return mat_sub if mat_sub is not None and mat_sub.get('own_visible') is not False else None
+
+
+def _read_weapon_charge(graph: DiscoveryPacket, power: dict | None, cache: UISessionCache | None) -> float | None:
+    """How full the game draws the bar next to "Wep", from 0 to 1. When it is empty, the guns stop with "thermal overload".
+
+    Found on 1 January 2027, when all three bars were full and read 1. The distributor itself had shown the charge running out in the fight
+    before, 4 seconds after three lasers were switched on."""
+    weapons = _read_reference_fast(graph, power, 'weapons', cache) if power is not None else None
+    charge = _read_number_field(graph, weapons, '_powerValue', cache) if weapons is not None else None
+    return float(charge) if isinstance(charge, (int, float)) and 0.0 <= charge <= 1.0 else None
+
+
+def _info_holder(graph: DiscoveryPacket, tgt_sub: dict, cache: UISessionCache | None) -> dict:
+    """The part of the target panel whose ``info`` names the target.
+
+    The panel has an ``info`` of its own, but after cargo was targeted the game builds that part anew, and the panel's field stays with the
+    old text. On 1 January 2027 it went on naming a dead pilot as Wanted while a Clean one was targeted."""
+    default = _read_reference_fast(graph, tgt_sub, 'infoContainerDefault', cache)
+    return default if default is not None and default.get('own_visible') is not False else tgt_sub
 
 
 def _read_target_panel_summary(
@@ -750,7 +767,7 @@ def _read_target_panel_summary(
                 mat_name = headers[0]
     if mat_name:
         return mat_name, (ship_nm or type_nm), dist
-    info_line = _read_first_line_text_ref(graph, tgt_sub, 'info', cache)
+    info_line = _read_first_line_text_ref(graph, _info_holder(graph, tgt_sub, cache), 'info', cache)
     if info_line and ship_nm and info_line != ship_nm:
         # The line is the name of a station or a pilot, or a phrase of the panel such as "Private".
         told = _read_dynamic_object_strings(graph, tgt_sub, '_targetData', ('info',), cache, raw_text=True).get('info')

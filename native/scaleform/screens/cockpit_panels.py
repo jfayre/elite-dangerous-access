@@ -6,7 +6,7 @@ import re
 from elite_access.native_client import NativeReadError
 from native.menu_discovery import DiscoveryPacket
 from native.menu_watch_probe import PacketAnchorChanged
-from native.scaleform._i18n import _t
+from native.scaleform._i18n import _pick, _t
 from native.scaleform.dom import (
     _collect_named_texts,
     _find_ancestor,
@@ -146,6 +146,17 @@ def _peek_role_panel_screen_title(
                         pass
             return None
     return None
+
+
+def refinery_item(focus: Focus, reading: Reading) -> None:
+    """'Bin 1, Bertrandite, 16%' or 'Hopper, Coltan, 20%'. The same mineral can be in both, and Vent belongs to the hopper."""
+    if focus.short_cls == 'RefineryButton':
+        part = _pick('호퍼', 'Hopper')
+    elif reading.focused_index is None:
+        part = _pick('저장칸', 'Bin')
+    else:
+        part, reading.focused_index = _t('저장칸 {}', 'Bin {}', reading.focused_index + 1), None
+    reading.texts = (part, *reading.texts)
 
 
 def internal_panel(focus: Focus, reading: Reading) -> None:

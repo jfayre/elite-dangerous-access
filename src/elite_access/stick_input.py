@@ -1,4 +1,6 @@
-"""Notices when the pilot steers with a stick or a controller, so that the mod does not steer against them.
+"""Notices when the pilot steers with a stick or a controller, and lets buttons of a stick do what the mod's keys do.
+
+The mod must not steer against the pilot.
 
 The game's key bindings name the axes for pitch, yaw and roll, and the game's own list of devices says which
 hardware a name stands for. Only those axes are read, so a throttle lever that rests anywhere counts for nothing.
@@ -13,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import threading
 import time
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Mapping
 import xml.etree.ElementTree as ET
 
 STEERING_AXES = tuple(
@@ -21,6 +23,8 @@ STEERING_AXES = tuple(
 STICK_REST = 0.08  # our own choice, as part of the way from the middle to the end
 PAD_REST = 0.27  # just above what Microsoft names for the looser right thumb stick
 SEARCH_AGAIN_S = 10.0
+BUTTONS_EVERY_S = 0.015  # a short press lasts about 0.2 seconds
+MOST_BUTTONS = 32  # Windows' joystick functions know no more
 # Windows calls the axes X, Y, Z, R, U and V. R is the twist. U and V for the fifth and sixth axis are not tried.
 _WINDOWS_AXIS = {'Joy_XAxis': 0, 'Joy_YAxis': 1, 'Joy_ZAxis': 2, 'Joy_RZAxis': 3, 'Joy_RXAxis': 4, 'Joy_RYAxis': 5}
 _PAD_AXIS = {'LStickX': 0, 'LStickY': 1, 'RStickX': 2, 'RStickY': 3}
@@ -117,9 +121,18 @@ class WindowsDevices:
                 found[slot] = (caps.maker, caps.product)
         return found
 
-    def stick(self, slot: int) -> tuple[float, ...] | None:
+    def _info(self, slot: int) -> _JoyInfo | None:
         info = _JoyInfo(size=ctypes.sizeof(_JoyInfo), flags=0xFF)
-        if self._joy.joyGetPosEx(slot, ctypes.byref(info)):
+        return None if self._joy.joyGetPosEx(slot, ctypes.byref(info)) else info
+
+    def buttons(self, slot: int) -> int | None:
+        """One bit for each button that is held, the first button in the lowest bit."""
+        info = self._info(slot)
+        return None if info is None else info.buttons
+
+    def stick(self, slot: int) -> tuple[float, ...] | None:
+        info = self._info(slot)
+        if info is None:
             return None
         return tuple(
             (2.0 * (getattr(info, a) - low) / (high - low) - 1.0) if high > low else 0.0
@@ -211,3 +224,70 @@ class SteeringSticks:
             if steering:
                 self._last_ns = now
             return steering, self._last_ns
+
+
+def stick_keys(raw: Any) -> dict[str, str]:
+    """The valid part of a setting such as {"231D0201:4": "t"}, which is a device, one of its buttons and the letter of a Left Alt key."""
+    found = {}
+    for place, letter in raw.items() if isinstance(raw, Mapping) else ():
+        device, _, number = str(place).partition(':')
+        if (len(device) == 8 and device_ids(device, None) and number.isdecimal() and 1 <= int(number) <= MOST_BUTTONS
+                and isinstance(letter, str) and len(letter) == 1 and letter.isascii() and letter.isalpha()):
+            found[f'{device.upper()}:{int(number)}'] = letter.lower()
+    return found
+
+
+class StickKeys:
+    """Watches the chosen buttons and hands over the letter when one goes down."""
+
+    def __init__(self, keys: Mapping[str, str], press: Callable[[str], Any], *, open_devices: Callable[[], Any] = WindowsDevices,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._letters: dict[tuple[int, int], dict[int, str]] = {}
+        for place, letter in keys.items():
+            device, _, number = place.partition(':')
+            for ids in device_ids(device, None):
+                self._letters.setdefault(ids, {})[int(number) - 1] = letter
+        self._press, self._open, self._clock = press, open_devices, clock
+        self._devices: Any = None
+        self._slots: dict[int, tuple[int, int]] = {}
+        self._held: dict[int, int] = {}
+        self._searched = float('-inf')
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def look(self) -> None:
+        """Read the buttons once. A button that was already held when the stick was found does not count."""
+        now = self._clock()
+        if len(self._slots) < len(self._letters) and now - self._searched >= SEARCH_AGAIN_S:
+            self._searched = now
+            if self._devices is None:
+                self._devices = self._open()
+            self._slots = {slot: ids for slot, ids in self._devices.sticks().items() if ids in self._letters}
+        for slot, ids in list(self._slots.items()):
+            held = self._devices.buttons(slot)
+            if held is None:  # unplugged, so look for it again later
+                del self._slots[slot]
+                self._held.pop(slot, None)
+                continue
+            new = held & ~self._held.get(slot, held)
+            self._held[slot] = held
+            for bit, letter in self._letters[ids].items():
+                if new >> bit & 1:
+                    self._press(letter)
+
+    def _run(self) -> None:
+        while not self._stop.wait(BUTTONS_EVERY_S if self._slots else 1.0):
+            try:
+                self.look()
+            except (OSError, AttributeError, ValueError, KeyError):
+                self._slots = {}
+
+    def start(self) -> None:
+        if self._letters and self._thread is None:
+            self._thread = threading.Thread(target=self._run, name='stick-keys', daemon=True)
+            self._thread.start()
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)

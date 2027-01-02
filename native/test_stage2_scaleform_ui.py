@@ -357,7 +357,7 @@ class Part1BilingualAndControlFlowTests(unittest.TestCase):
             out = format_ui_focus(snap)
             self.assertEqual(
                 out,
-                'Options, Pitch Up, collapsed, selected, unavailable, item 2, Description: Adjust ship pitch.',
+                'Options, Pitch Up, collapsed, selected, unavailable, Description: Adjust ship pitch.',
             )
             self.assertFalse(_HANGUL_RE.search(out))
 
@@ -1571,6 +1571,37 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
         self.assertEqual(dhit['texts'], ('Cancel',))
         self.assertIn('Press key to bind Pitch Up', dhit['description'])
 
+    def test_option_rows_say_collapsed_only_when_something_can_open(self):
+        # The buttons of a row are combo boxes. With two choices the game hides the arrow, and there is no list to open.
+        nodes = {
+            0x01: _n(0x01, 'content'), 0x10: _n(0x10, 'row'), 0x11: _n(0x11, 'label', kind='text'),
+            0x12: _n(0x12, 'valuesContainer'), 0x13: _n(0x13, 'combo'), 0x14: _n(0x14, 'labelField', kind='text'),
+            0x15: _n(0x15, 'arrow'), 0x16: _n(0x16, 'slider'),
+        }
+        objs = {
+            0x01: _o(0x01, 'components::Content', values={'_isChildFocused': True}),
+            0x10: _o(0x10, 'frontend.components::OptionItemRenderer', values={'_isChildFocused': True}),
+            0x12: _o(0x12, 'core.components::HSqueezePane', values={'_isChildFocused': True}),
+            0x13: _o(0x13, 'frontend.components::ComboBoxItemRenderer', values={'_isFocused': True, '_menuVisible': False}),
+            0x16: _o(0x16, 'frontend.components::SliderItemRenderer',
+                     values={'_isFocused': False, '_currValue': 1.0, '_minValue': 0.0, '_maxValue': 1.0}),
+        }
+        g = _FakeGraph(nodes, objs, {0x01: [nodes[0x10]], 0x10: [nodes[0x11], nodes[0x12]], 0x12: [nodes[0x16], nodes[0x13]],
+                                     0x13: [nodes[0x14], nodes[0x15]], 0x16: []}, {0x11: 'Voice volume', 0x14: 'unmuted'})
+        shut, opened, plain = ({'canExpand': True, 'expanded': False}, {'canExpand': True, 'expanded': True},
+                               {'canExpand': False, 'expanded': False})
+        for data, arrow, on_slider, expected in (
+            (shut, False, False, False), (opened, False, False, True), (plain, False, False, None), (None, False, False, None),
+            (plain, True, False, False), (shut, False, True, None), (opened, False, True, None),
+        ):
+            with self.subTest(data=data, arrow=arrow, on_slider=on_slider):
+                objs[0x10]['values']['_data'] = data
+                nodes[0x15]['own_visible'] = arrow
+                objs[0x13]['values']['_isFocused'], objs[0x16]['values']['_isFocused'] = not on_slider, on_slider
+                hit = _walk_focus_tree(g, nodes[0x01], root_class='OptionScreen2App')
+                self.assertEqual(hit['texts'][0], 'Voice volume')
+                self.assertIs(hit['expanded'], expected)
+
     def test_options_audio_slider_and_mute_rows_exclude_keybind_tags_while_controls_keep_them(self):
         # 1. Audio row with verified AbstractOptionItemSkin._skin.label._skin.textField + [muteBtn, SliderItemRenderer]
         anodes = {
@@ -2062,9 +2093,9 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
             {0x121: 'Set Navigation Filters', 0x124: 'Stars', 0x127: 'Asteroid Clusters'},
             refs_map={(ext_root['as3'], '_content'): objs[0x100]},
         )
-        for lang, expected_chk, expected_pos in (
-            ('ko', '선택 안 됨', '1번째'),
-            ('en', 'unchecked', 'item 1'),
+        for lang, expected_chk in (
+            ('ko', '선택 안 됨'),
+            ('en', 'unchecked'),
         ):
             with self.subTest(case='popup_open_unset_focus', lang=lang), use_language(lang):
                 chosen = (
@@ -2080,7 +2111,7 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
                 spoken = format_ui_focus(snap)
                 self.assertIn('Set Navigation Filters', spoken)
                 self.assertIn('Stars', spoken)
-                self.assertIn(expected_pos, spoken)
+                self.assertTrue(spoken.endswith(expected_chk), spoken)
                 self.assertNotIn('Transactions', spoken)
 
         # Case 2: Visible HUDPopup whose radio items have not mounted yet must return None
@@ -2721,12 +2752,14 @@ class Part3Stage2RootsAndExtractorsTests(unittest.TestCase):
                 (objs[at]['as3'], '_focusedChild'): objs[to] for at, to in (refs or {}).items()})
             return _walk_focus_tree(graph, nodes[0x40], root_class='CockpitInternalPanelApp', in_focus_scope=in_focus_scope)
 
-        for lang in ('ko', 'en'):
+        for lang, bin_name, hopper in (('ko', '저장칸', '호퍼'), ('en', 'Bin', 'Hopper')):
             with use_language(lang):
-                self.assertEqual(walk(refs={0x41: 0x43})['texts'], ('Rutile', '52%'))
-                self.assertEqual(walk(refs={0x41: 0x42})['texts'], ('Haematite', '28%'))
+                # Every item says which part it is in, because the same mineral can be in a bin and in the hopper.
+                self.assertEqual(walk(refs={0x41: 0x43})['texts'], (f'{bin_name} 2', 'Rutile', '52%'))
+                self.assertEqual(walk(refs={0x41: 0x42})['texts'], (f'{bin_name} 1', 'Haematite', '28%'))
+                self.assertIsNone(walk(refs={0x41: 0x42})['focused_index'])  # or it would also say 'item 1'
                 # A bin that was left earlier must not be read instead of the hopper, or while the focus is outside.
-                self.assertEqual(walk(vent=True, refs={0x41: 0x43})['texts'], ('Vent',))
+                self.assertEqual(walk(vent=True, refs={0x41: 0x43})['texts'], (hopper, 'Vent'))
                 self.assertIsNone(walk(refs={0x41: 0x43, 0x44: 0x45}))
                 self.assertIsNone(walk(refs={0x41: 0x43}, in_focus_scope=False))
                 self.assertIsNone(walk())

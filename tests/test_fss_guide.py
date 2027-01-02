@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import math
+from pathlib import Path
 import queue
 import struct
 import threading
@@ -20,6 +21,7 @@ from elite_access.protocol import Observation
 from elite_access.runtime import fss_sync
 from elite_access.spatial_beacon import ALIGN_ENTER_DEG
 from elite_access.ui.fss_polling import FssPollingMixin
+from elite_access.ui.reader import _DefaultScaleformReader
 from native import fss_bridge
 from native.singleton_recipes import KNOWN_SINGLETON_VTABLES_BY_BUILD
 
@@ -131,7 +133,8 @@ class BridgeTests(unittest.TestCase):
 
 
 class SystemListTests(unittest.TestCase):
-    SYSTEM, ARRAY, OBJECTS = 0x200040000, 0x200050000, 0x200060000
+    SYSTEM, OBJECTS = 0x200040000, 0x200060000
+    BODIES, OTHERS = 0x200050000, 0x200054000  # the two tables: marks of the places in use, then a key and a pointer each
 
     def setUp(self):
         patcher = mock.patch.object(fss_bridge, '_finish_packet', lambda s, discard_only: s.discard())
@@ -141,13 +144,14 @@ class SystemListTests(unittest.TestCase):
         head, self.batches, self.gone = bytearray(0x2A0), 0, set()
         struct.pack_into('<Q', head, 0, session.module_base + RECIPE.system_vtable_rva)
         pointers = [self.OBJECTS + i * 0x1000 for i in range(20)]
-        struct.pack_into('<QQ', head, 0x290, len(pointers), self.ARRAY)
         session.memory[self.SYSTEM] = head
-        session.memory[self.ARRAY] = bytearray(struct.pack('<21Q', *pointers, pointers[0]))
+        self._table(0x168, self.BODIES, 64, {3 * i: pointer for i, pointer in enumerate(pointers[:15])}, {1: pointers[0]})
+        self._table(0x1A8, self.OTHERS, 128, {127 - 20 * i: pointer for i, pointer in enumerate(pointers[15:])}, {5: pointers[1]})
         for i, pointer in enumerate(pointers):
             raw = bytearray(0xB8)
             struct.pack_into('<I', raw, 0x10, {3: 74, 18: 95}.get(i, 1000 + i))
             struct.pack_into('<4f', raw, 0xA8, 0.47, 0.1, 0.456, 0.488)
+            struct.pack_into('<2B', raw, 0x1C, 0, 1)  # found
             struct.pack_into('<Q', raw, 0, session.module_base + RECIPE.body_vtable_rva)
             session.memory[pointer] = raw
         struct.pack_into('<Q', session.memory[session.CTRL + 0x80], 0x138, self.SYSTEM)
@@ -160,15 +164,25 @@ class SystemListTests(unittest.TestCase):
 
         session.read_batch = read_batch
 
+    def _table(self, at, address, room, used, stale):
+        """``stale`` are left-overs in places that are not in use any more, as seen in the game."""
+        raw = bytearray(room // 8 + room * 16)
+        for place, pointer in {**used, **stale}.items():
+            struct.pack_into('<QQ', raw, room // 8 + place * 16, 0x2F00 + place, pointer)
+        raw[:room // 8] = sum(1 << place for place in used).to_bytes(room // 8, 'little')
+        self.session.memory[address] = raw
+        struct.pack_into('<3Q', self.session.memory[self.SYSTEM], at, len(used), room, address)
+
     def test_directions_of_what_is_still_to_be_found(self):
         for i, (state, position) in enumerate((((1, 0, 1), (0.0, 0.0, 5e11)), ((1, 0, 0), (3e10, 0.0, -4e10)),
-                                               ((1, 1, 1), (5e9, 0.0, 0.0)), ((0, 0, 0), (5e9, 0.0, 0.0)),
+                                               ((1, 1, 1), (5e9, 0.0, 0.0)), ((0, 1, 1), (5e9, 0.0, 0.0)),
                                                ((1, 0, 0), (math.nan, 0.0, 0.0)), ((1, 0, 0), (0.0, 0.0, 0.0)))):
             struct.pack_into('<3B', self.session.memory[self.OBJECTS + i * 0x1000], 0x1C, *state)
             struct.pack_into('<3d', self.session.memory[self.OBJECTS + i * 0x1000], 0x20, *position)
         known = fss_bridge.FssSignals()
         got = fss_bridge.read_fss_state(self.session, known)
         self.assertEqual(dict(got.unfound), {1000: (0.0, 0.0, 1.0), 1001: (0.6, 0.0, -0.8)})
+        self.assertEqual((got.bodies, len(got.unreadable)), (18, 2))
         self.assertEqual({i: round(place, 2) for i, place in got.tunings.items()}, {1000: 0.47, 1001: 0.47})
         batches = self.batches
         fss_bridge.read_fss_state(self.session, known)
@@ -179,7 +193,19 @@ class SystemListTests(unittest.TestCase):
         self.assertGreater(self.batches, batches)
         self.assertIsNone(self.session.packet_id)
 
-    def test_nothing_is_kept_from_the_last_opening(self):
+    def test_a_signal_out_of_view_stays(self):
+        """31 December 2026, RBS 742: turning away took signals out of the list in view, and the guide lost its target."""
+        self._place(2, (5e11, 0.0, 0.0), False)
+        self._place(16, (-5e11, 0.0, 0.0), False, 0.01)
+        known = fss_bridge.FssSignals()
+        for in_view in (1, 0):
+            for i in (2, 16):
+                self.session.memory[self.OBJECTS + i * 0x1000][0x1C] = in_view
+            known._tried = 0.0
+            got = fss_bridge.read_fss_state(self.session, known)
+            self.assertEqual(dict(got.unfound), {1002: (1.0, 0.0, 0.0), 1016: (-1.0, 0.0, 0.0)})
+
+    def test_a_failed_reading_keeps_the_list(self):
         clock = [100.0]
         with mock.patch.object(fss_bridge.time, 'monotonic', lambda: clock[0]):
             known = fss_bridge.FssSignals()
@@ -188,11 +214,9 @@ class SystemListTests(unittest.TestCase):
             struct.pack_into('<Q', self.session.memory[self.SYSTEM], 0, 1)
             clock[0] += 1.0
             self.assertIsNotNone(fss_bridge.read_fss_state(self.session, known).unfound)
-            clock[0] += 30.0
-            self.assertIsNone(fss_bridge.read_fss_state(self.session, known).unfound)
 
     def test_another_object_or_a_mad_count_is_not_used(self):
-        for offset, value in ((0, 1), (0x290, 1 << 40), (0x290, 0), (0x298, 3)):
+        for offset, value in ((0, 1), (0x168, 1 << 40), (0x168, 14), (0x170, 100), (0x170, 1 << 40), (0x178, 3), (0x1A8, 7)):
             with self.subTest(offset=offset, value=value):
                 self.setUp()
                 struct.pack_into('<Q', self.session.memory[self.SYSTEM], offset, value)
@@ -204,12 +228,55 @@ class SystemListTests(unittest.TestCase):
         for i, change in enumerate((lambda raw: struct.pack_into('<Q', raw, 0, 1),
                                     lambda raw: struct.pack_into('<f', raw, 0xA8, math.nan))):
             raw = self.session.memory[self.OBJECTS + i * 0x1000]
-            raw[0x1C] = 1
+            raw[0x1D] = 0
             struct.pack_into('<3d', raw, 0x20, 0.0, 0.0, 5e11)
             change(raw)
         got = fss_bridge.read_fss_state(self.session, fss_bridge.FssSignals())
         self.assertEqual((got.unfound, len(got.unreadable)), ((), 2))
         self.assertIn('1000: unknown type', got.unreadable)
+
+
+    def _place(self, i, position, found, tuning=0.47):
+        raw = self.session.memory[self.OBJECTS + i * 0x1000]
+        struct.pack_into('<3B', raw, 0x1C, 1, int(found), 1)
+        struct.pack_into('<3d', raw, 0x20, *position)
+        struct.pack_into('<f', raw, 0xA8, tuning)
+        return raw
+
+    def _at_rbs_742(self):
+        """The distances and angles from the star while the game said 'Adaptive zoom blocked' (31 December 2026)."""
+        star = self._place(0, (0.0, 0.0, 602.8e6), True)
+        struct.pack_into('<4f', star, 0xA8, 0.0, 0.0, 0.0, 0.0)  # a star has no place on the bar
+        for i, (off, light_seconds) in enumerate(((23.0, 1516), (38.8, 270), (98.9, 1224), (10.0, 1.0)), 1):
+            far, a = light_seconds * 299_792_458.0, math.radians(off)
+            self._place(i, (far * math.sin(a), 0.0, far * math.cos(a)), False)
+        return SimpleNamespace(captured_mono=100.0, distance_m=602.9e6, radius_m=347_983_456.0, is_star=True, is_planet=False)
+
+    def test_what_the_star_covers_is_hidden(self):
+        near, clock = self._at_rbs_742(), [101.0]
+        with mock.patch.object(fss_bridge.time, 'monotonic', lambda: clock[0]):
+            known = fss_bridge.FssSignals()
+            got = fss_bridge.read_fss_state(self.session, known, near)
+            self.assertEqual((set(got.hidden), got.hidden_by), ({1001}, 'star'))  # and not 1004, which is in front of it
+            clock[0] += 2.0  # the ship has moved out while the scanner is open. The size stays, and the distance is the list's own
+            self._place(0, (0.0, 0.0, 1000e6), True)
+            struct.pack_into('<4f', self.session.memory[self.OBJECTS], 0xA8, 0.0, 0.0, 0.0, 0.0)
+            self.assertEqual(set(fss_bridge.read_fss_state(self.session, known, near).hidden), set())
+            clock[0] += 30.0  # opened again. The old reading of the star does not count any more
+            self._at_rbs_742()
+            known = fss_bridge.FssSignals()
+            self.assertEqual(set(fss_bridge.read_fss_state(self.session, known, near).hidden), set())
+
+    def test_nothing_is_hidden_when_the_body_is_not_certain(self):
+        for change in ({'distance_m': 700e6}, {'distance_m': None}, {'radius_m': None}, {'radius_m': 700e6}, {'captured_mono': 50.0}):
+            with self.subTest(change), mock.patch.object(fss_bridge.time, 'monotonic', lambda: 101.0):
+                self.setUp()
+                near = SimpleNamespace(**{**vars(self._at_rbs_742()), **change})
+                got = fss_bridge.read_fss_state(self.session, fss_bridge.FssSignals(), near)
+                self.assertEqual((len(got.unfound), set(got.hidden)), (4, set()))
+        self.setUp()
+        self._at_rbs_742()
+        self.assertEqual(set(fss_bridge.read_fss_state(self.session, fss_bridge.FssSignals()).hidden), set())
 
 
 class DirectionTests(unittest.TestCase):
@@ -251,27 +318,44 @@ class DirectionTests(unittest.TestCase):
 
 
 class ReopenedScreenTests(unittest.TestCase):
-    def test_nothing_remembered_from_the_last_opening_is_used(self):
+    def test_every_opening_starts_afresh(self):
+        """31 December 2026: main menu and Resume within 3 seconds, and the mod named no type any more."""
+        provider = FssPollingMixin()
+        provider._lock, provider._wake, provider._input_gate = threading.RLock(), threading.Event(), None
+        provider._context, state = None, SimpleNamespace(last_fss_poll=0.0, last_fss_text_poll=0.0, last_fss_menu_poll=0.0)
+        reader = _DefaultScaleformReader(Path('.'))
+        reader._ensure_session = lambda _context: (mock.Mock(), None)
+        used = []
+        with mock.patch.object(fss_bridge, 'read_fss_state', side_effect=lambda _s, signals, _near: used.append(signals) or 'state'), \
+                mock.patch.object(fss_bridge.FssScreen, 'read_text', autospec=True, side_effect=lambda screen, _s: used.append(screen)):
+            for _opening in range(2):
+                provider.set_fss_monitoring(True, callback=lambda *_args: None)
+                for _ in range(2):
+                    state.last_fss_text_poll = 0.0
+                    provider._poll_fss(reader, state, 9, True)
+                provider.set_fss_monitoring(False)
+        self.assertEqual([used.index(one) for one in used], [0, 1, 0, 1, 4, 5, 4, 5])
+
+    def test_looks_for_the_screen_again_when_it_shows_nothing(self):
         screen = fss_bridge.FssScreen()
         session = mock.Mock(build_id=BUILD, packet_id=None, module_base=0)
-        used, clock = [], [100.0]
+        used, shown = [], iter([fss_bridge.FssText('Icy bodies'), None, fss_bridge.FssText(''),
+                                 fss_bridge.FssText(''), fss_bridge.FssText('Icy bodies')])
 
         def read(_io, _session, cache, resource, _slot, _manager):
             used.append((resource, cache))
-            return fss_bridge.FssText('Icy bodies')
+            return next(shown)
 
-        with mock.patch.object(fss_bridge.time, 'monotonic', lambda: clock[0]), \
-                mock.patch.object(fss_bridge, 'ModuleWatchReads'), \
+        with mock.patch.object(fss_bridge, 'ModuleWatchReads'), \
                 mock.patch.object(fss_bridge, '_finish_packet', return_value={'validated': True}), \
                 mock.patch.object(fss_bridge, '_discard'), \
-                mock.patch.object(screen, '_resources', side_effect=[[(1, 0, 0)], [(2, 0, 0)]]), \
+                mock.patch.object(screen, '_resources', side_effect=[[(1, 0, 0)], [(2, 0, 0)], [(3, 0, 0), (4, 0, 0)]]), \
                 mock.patch.object(screen, '_read', side_effect=read):
-            for wait in (0.0, 0.2, 60.0):  # a minute away from the scanner, then opened again
-                clock[0] += wait
-                self.assertEqual(screen.read_text(session).tuned_type, 'Icy bodies')
-        self.assertEqual([resource for resource, _cache in used], [1, 1, 2])
+            said = [screen.read_text(session) for _ in range(4)]
+        self.assertEqual([text and text.tuned_type for text in said], ['Icy bodies', None, '', 'Icy bodies'])
+        self.assertEqual([resource for resource, _cache in used], [1, 1, 2, 3, 4])  # 3 is the old screen, still there and empty
         self.assertIs(used[0][1], used[1][1])
-        self.assertIsNot(used[1][1], used[2][1])
+        self.assertEqual(len({id(cache) for _resource, cache in used}), 3)
 
 
 class GuideTests(unittest.TestCase):
@@ -382,6 +466,22 @@ class GuideTests(unittest.TestCase):
                 self.assertEqual(self._look(view(), both, 0.2, 0.47, places), [])  # only once the tuner rests
                 self.assertEqual(self._look(view(), both, 2.0, 0.47, places), [line])
 
+    def test_any_place_among_the_gas_giants_leads_to_one_and_counts_them_all(self):
+        """31 December 2026: "Gas giants" without a number, and a signal only when the tuner happened to be close to it."""
+        both, places = {1: view(5, 0).forward, 2: view(60, 0).forward}, {1: 0.7162, 2: 0.6912}
+        for lang, lines, tune in (
+                ('en', ['Gas giants, 2 left', 'Signal 1, gas giant, 5 right'], 'Centred, tune much higher'),
+                ('ko', ['Gas giants, 2개 남음', '신호 1, 가스 행성, 오른쪽 5도'], '중앙, 주파수를 많이 높이세요')):
+            for where in (view(), zoomed(view(), 1.2)):
+                with self.subTest(lang, zoom=where.zoom), use_language(lang):
+                    self.setUp()
+                    said = self._look(where, both, 2.0, 0.615, places, 'Gas giants')
+                    self.assertEqual(said[0], lines[0])
+                    self.assertEqual(self.guide.target, 1)
+                    if where.zoom == 1.0:
+                        self.assertEqual(said, lines)
+                        self.assertEqual(self._look(view(5, 0), both, 2.0, 0.615, places), [tune])
+
     def test_no_target_while_the_tuner_is_on_nothing(self):
         self.assertEqual(self._look(view(), {1: view(5, 0).forward}, 2.0, 0.7, {1: 0.01}), [])
         self.assertIsNone(self.guide.target)
@@ -457,13 +557,13 @@ class GuideTests(unittest.TestCase):
         with use_language('en'):
             self.assertEqual(tuned(0.47), ['Type, none left'])
             self.assertEqual(tuned(0.9), ['Type, 1 left'])
-            self.assertEqual(tuned(0.65), ['Type'])  # another kind of gas giant is left
+            self.assertEqual(tuned(0.65), ['Type, 1 left'])  # gas giants are at many places of the bar
             self.assertEqual(tuned(0.355), ['Type'])  # between two types
             self.assertEqual(tuned(0.47, unfound=None), ['Type'])
             self.assertEqual(tuned(0.47, unreadable=('5: x',)), ['Type'])
             self.assertEqual(tuned(0.47, body_count=3, bodies=2), ['Type'])
             self.assertEqual(tuned(0.33, body_count=3, bodies=2), ['Type, none left'])  # a cluster is no body
-            self.assertEqual(tuned(0.9, zoom=50.0), ['Type'])
+            self.assertEqual(tuned(0.9, zoom=50.0), ['Type, 1 left'])
 
     def test_types_follow_the_table_of_the_game(self):
         with use_language('en'):
@@ -476,7 +576,7 @@ class GuideTests(unittest.TestCase):
             self.assertTrue(same_type(0.46, 0.48))
             self.assertFalse(same_type(0.45, 0.46))
             self.assertFalse(same_type(0.355, 0.355))
-            self.assertFalse(same_type(0.65, 0.9))  # two of the kinds of gas giant
+            self.assertTrue(same_type(0.65, 0.9))  # two of the kinds of gas giant, which the scanner calls the same
             self.assertEqual(describe_types([0.47, 0.355]), '')
 
     def test_says_what_to_press_before_the_discovery_scan(self):
@@ -707,7 +807,7 @@ class SignalTests(unittest.TestCase):
 
     def test_unused_and_unusable_ones(self):
         self.assertIsNone(signal(ident=0xFFFFFFFF))
-        self.assertIsNone(signal(state=(0, 0, 0)))
+        self.assertFalse(signal(state=(0, 0, 0)).found)  # only out of view
         star = signal(state=(1, 1, 1), tuning=(0.0,) * 4)  # has no place on the bar, and arriving finds it
         self.assertTrue(star.is_body and star.found)
         for damage in ({'tuning': (math.nan, 0.1, 0.0, 0.1)}, {'position': (math.nan, 0.0, 0.0)},
@@ -771,3 +871,49 @@ class OutOfViewTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HiddenSignalTests(unittest.TestCase):
+    def test_visible_signals_come_first_and_a_hidden_one_says_why(self):
+        for lang, first, last, centred, planet, free in (
+                ('en', 'Signal 1, icy body, 40 right', 'Signal 2, icy body, behind the star, 5 left', 'Centred, behind the star',
+                 'Behind the planet', 'Matches'),
+                ('ko', '신호 1, 얼음 천체, 오른쪽 40도', '신호 2, 얼음 천체, 항성 뒤에 있음, 왼쪽 5도', '중앙, 항성 뒤에 있음',
+                 '행성 뒤에 있음', '주파수 일치')):
+            with self.subTest(lang), use_language(lang):
+                now = [0.0]
+                guide = FssGuide(clock=lambda: now[0])
+                there = {1: view(-5).forward, 2: view(40).forward}
+
+                def look(where, signals, hidden=(1,), by='star'):
+                    said = []
+                    for _ in range(10):
+                        now[0] += 0.1
+                        shot = replace(snap(where, signals, 0.47), hidden=frozenset(hidden), hidden_by=by)
+                        said += [text for key, text in guide.update(shot) if key == 'fss:aim']
+                    return said
+
+                self.assertEqual(look(view(), there), [first])  # the nearer one is hidden
+                self.assertEqual(look(view(), {1: there[1]}), [last])
+                self.assertEqual(look(view(-5), {1: there[1]}), [centred])
+                self.assertEqual(look(view(-5), {1: there[1]}, by='planet'), [planet])
+                self.assertEqual(look(view(-5), {1: there[1]}, hidden=()), [free])
+
+    def test_a_target_that_gets_hidden_is_left_for_a_visible_one(self):
+        now = [0.0]
+        guide = FssGuide(clock=lambda: now[0])
+        there = {1: view(5).forward, 2: view(40).forward}
+        for hidden, target in (((), 1), ((1,), 2), ((1, 2), 2)):
+            for _ in range(5):
+                now[0] += 0.1
+                guide.update(replace(snap(view(), there, 0.47), hidden=frozenset(hidden), hidden_by='star'))
+            self.assertEqual(guide.target, target)
+
+    def test_a_visible_one_of_the_type_comes_before_a_hidden_one_that_matches(self):
+        now = [0.0]
+        guide = FssGuide(clock=lambda: now[0])
+        there = {1: view(5).forward, 2: view(40).forward}
+        for _ in range(5):
+            now[0] += 0.1
+            guide.update(replace(snap(view(), there, 0.47, {1: 0.47, 2: 0.486}), hidden=frozenset({1}), hidden_by='star'))
+        self.assertEqual(guide.target, 2)

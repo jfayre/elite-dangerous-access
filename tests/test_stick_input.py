@@ -10,7 +10,9 @@ from unittest.mock import patch
 
 from elite_access.compass_align_assist import CompassAlignAssist
 from elite_access.runtime.assists import AssistsMixin
-from elite_access.stick_input import Axis, SteeringSticks, device_ids, steering_axes
+from elite_access.dashboard_input import DashboardKeyGate
+from elite_access.launcher_settings import LauncherSettings, load_launcher_settings, save_launcher_settings
+from elite_access.stick_input import SEARCH_AGAIN_S, Axis, SteeringSticks, StickKeys, device_ids, steering_axes, stick_keys
 
 BINDS = b'''<?xml version="1.0" encoding="UTF-8" ?>
 <Root PresetName="Mine" MajorVersion="4" MinorVersion="2">
@@ -41,6 +43,94 @@ class _Devices:
 
     def pad(self, slot):
         return self.thumbs.get(slot)
+
+
+class _Buttons:
+    def __init__(self):
+        self.connected, self.held = {0: (0x231D, 0x0201)}, 0
+
+    def sticks(self):
+        return dict(self.connected)
+
+    def buttons(self, slot):
+        return self.held if slot in self.connected else None
+
+
+class StickKeyTests(unittest.TestCase):
+    """Buttons of a stick that do what a Left Alt key of the mod does."""
+
+    def setUp(self):
+        self.devices, self.pressed, self.now = _Buttons(), [], 0.0
+        self.keys = StickKeys({'231D0201:4': 't', '231D0201:7': 'r'}, self.pressed.append, open_devices=lambda: self.devices, clock=lambda: self.now)
+        self.keys.look()
+
+    def hold(self, *buttons):
+        self.devices.held = sum(1 << b - 1 for b in buttons)
+        self.keys.look()
+        return ''.join(self.pressed)
+
+    def test_a_press_counts_once_however_long_it_is_held(self):
+        self.assertEqual(self.hold(4), 't')
+        self.assertEqual(self.hold(4), 't')
+        self.assertEqual(self.hold(), 't')
+        self.assertEqual(self.hold(4), 'tt')
+
+    def test_other_buttons_do_nothing_and_do_not_get_in_the_way(self):
+        self.assertEqual(self.hold(1, 2), '')  # the trigger
+        self.assertEqual(self.hold(1, 2, 4), 't')
+        self.assertEqual(self.hold(1, 4, 7), 'tr')
+
+    def test_a_button_held_at_the_start_does_not_count(self):
+        self.devices.held, pressed = 1 << 3, []
+        keys = StickKeys({'231D0201:4': 't'}, pressed.append, open_devices=lambda: self.devices)
+        keys.look()
+        keys.look()
+        self.assertEqual(pressed, [])
+
+    def test_a_stick_that_was_unplugged_is_found_again(self):
+        stick = self.devices.connected.pop(0)
+        self.keys.look()
+        self.devices.connected[3] = stick
+        self.assertEqual(self.hold(4), '')
+        self.now = SEARCH_AGAIN_S
+        self.hold()
+        self.assertEqual(self.hold(4), 't')
+
+    def test_the_thread_starts_and_ends(self):
+        keys = StickKeys({'231D0201:4': 't'}, self.pressed.append, open_devices=lambda: self.devices)
+        keys.start()
+        keys.close()
+        self.assertFalse(keys._thread.is_alive())
+
+    def test_only_a_sensible_setting_is_taken(self):
+        self.assertEqual(stick_keys({'231d0201:4': 'T', '231D0201:33': 'r', '231D0201:0': 'r', 'x:1': 'r', '231D0201:5': 'tt', '231D0201:6': 4}), {'231D0201:4': 't'})
+        for nonsense in (None, [], 'x', {}):
+            self.assertEqual(stick_keys(nonsense), {})
+        with TemporaryDirectory() as folder:
+            save_launcher_settings(Path(folder), LauncherSettings(stick_keys={'231D0201:4': 't'}))
+            self.assertEqual(load_launcher_settings(Path(folder)).stick_keys, {'231D0201:4': 't'})
+
+    def test_it_does_the_same_as_the_key_and_keeps_quiet_where_the_key_does(self):
+        gate = DashboardKeyGate()
+        self.assertTrue(gate.press_mod_key('t'))
+        self.assertEqual(gate.commands.get_nowait(), 'hud:combat_status')
+        self.assertFalse(gate.press_mod_key('z'))  # no key of the mod
+        for blocked in ({'in_game_blocked': True}, {'text_input_blocked': True}):
+            gate = DashboardKeyGate()
+            gate.configure(**blocked)
+            self.assertFalse(gate.press_mod_key('t'))
+
+    def test_the_worker_listens_only_while_the_game_is_in_front(self):
+        gate, front = DashboardKeyGate(), [False]
+        worker = SimpleNamespace(_stick_key_settings={'231D0201:4': 't'}, dashboard_gate=gate, _is_game_foreground=lambda: front[0], stick_keys=None)
+        with patch('elite_access.runtime.assists.StickKeys') as keys:
+            AssistsMixin._start_stick_keys(worker)
+            press = keys.call_args.args[1]
+        press('t')
+        self.assertTrue(gate.commands.empty())
+        front[0] = True
+        press('t')
+        self.assertEqual(gate.commands.get_nowait(), 'hud:combat_status')
 
 
 class StickInputTests(unittest.TestCase):

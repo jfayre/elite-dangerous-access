@@ -284,21 +284,23 @@ class RadarCompassMixin:
     ):
         """Choose what the beacon points at. ``for_destination`` is for cues about the destination, such as the drop."""
         if getattr(self, '_beacon_choice', None) is not None:
-            return snapshot  # the pilot gave the destination the beacon with Left Alt + Q (beacon_switch.py)
+            # The pilot gave the destination the beacon with Left Alt + Q (beacon_switch.py), also while the scoop panel comes first.
+            return getattr(snapshot, 'destination', None) or snapshot
+        flags = getattr(self, '_cached_flight_flags', None)
+        if not isinstance(flags, dict):
+            flags = {}
+        radar_allowed = bool(allow_radar_fallback or self._is_beacon_tracking_active())
+        # During an interdiction the beacon has to lead to the escape vector.
+        if radar_allowed and not for_destination and not flags.get('interdicted'):
+            tracked = getattr(self, '_tracked_compass_snapshot', lambda: None)()
+            if tracked is not None:
+                return tracked
         if snapshot is not None and getattr(snapshot, 'source', None) == 'cargo_scoop' and getattr(snapshot, 'scoop_out_of_cone', False):
             live_rad = self._build_radar_target_compass_snapshot(snapshot, from_callback=from_callback)
             if live_rad is not None:
                 return live_rad
-        radar_allowed = bool(allow_radar_fallback or self._is_beacon_tracking_active())
         if not radar_allowed:
             return snapshot
-        flags = getattr(self, '_cached_flight_flags', None)
-        if not isinstance(flags, dict):
-            flags = {}
-        # During an interdiction the beacon has to lead to the escape vector.
-        tracked = None if for_destination or flags.get('interdicted') else getattr(self, '_tracked_compass_snapshot', lambda: None)()
-        if tracked is not None:
-            return tracked
 
         in_nav_locked_phase = bool(
             flags.get('supercruise', False)
@@ -678,7 +680,7 @@ class RadarCompassMixin:
         ooc_snap = getattr(self, '_last_scoop_out_of_cone_snap', None)
         ooc_ts = float(getattr(self, '_last_scoop_out_of_cone_mono', 0.0) or 0.0)
         if tpos is not None and ooc_snap is not None and (now_m - ooc_ts) <= 1.5:
-            live_cmp = self._build_radar_target_compass_snapshot(ooc_snap, from_callback=True)
+            live_cmp = self._resolve_live_compass_snapshot(ooc_snap, from_callback=True)
             if live_cmp is not None:
                 try:
                     self._push_effective_compass_to_assists(live_cmp, from_callback=True)

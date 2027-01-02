@@ -319,7 +319,7 @@ def new_commander(focus: Focus, reading: Reading) -> None:
     if short_cls == 'PackageItem':
         card = _read_package_card(graph, node, obj, ancestors, reading.focused_index, cache)
         if card:
-            # Position is already part of the card text ("1 of 2"); drop the generic "item N".
+            # The card text itself holds the position ("1 of 2").
             reading.texts, reading.focused_index = card, None
             return
     elif (node.get('name') or '') in _LOCATION_BUTTON_NAMES:
