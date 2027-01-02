@@ -80,9 +80,9 @@ class ShipFeedbackTests(unittest.TestCase):
         gold = [{'Name': 'Gold', 'Proportion': 12.0}]
         with use_language('en'):
             self.assertEqual(self._prospect(Materials=gold, MotherlodeMaterial='Alexandrite', Remaining=62.4), [
-                'Asteroid: Gold 12%. Core: Alexandrite. 62% remaining'])
+                'Asteroid: Gold 12%. Core Detected: Alexandrite. 62% remaining'])
             self.assertEqual(self._prospect(Materials=gold, Remaining=0.3), ['Asteroid: Gold 12%. Less than 1% remaining'])
-            self.assertEqual(self._prospect(Materials=gold, Remaining=0.0), ['Asteroid depleted'])
+            self.assertEqual(self._prospect(Materials=gold, Remaining=0.0), ['Asteroid is depleted'])
 
     def test_a_prospected_asteroid_leaves_out_what_the_game_did_not_say(self):
         with use_language('en'):

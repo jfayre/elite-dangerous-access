@@ -384,11 +384,14 @@ class ShipOperationFeedback:
         return name if grade in name.split() else f'{grade} {name}'
 
     def _asteroid_text(self, data: Mapping[str, Any]) -> str:
-        """What a prospector limpet found: the minerals, the largest share first, the core and how much is left."""
+        """What a prospector limpet found: the minerals, the largest share first, the core and how much is left.
+
+        "Core Detected", "Material Content" and "Asteroid is depleted" are the game's own words.
+        """
         left = data.get('Remaining')
         left = left if type(left) in (int, float) else None
         if left is not None and left <= 0:
-            return pick('소행성 고갈됨', 'Asteroid depleted')
+            return pick('소행성 고갈됨', 'Asteroid is depleted')
         rows = data.get('Materials')
         found = [row for row in (rows if isinstance(rows, list) else ())
                  if isinstance(row, Mapping) and row.get('Name') and type(row.get('Proportion')) in (int, float)]
@@ -398,7 +401,7 @@ class ShipOperationFeedback:
         core = data.get('MotherlodeMaterial')
         if core:
             name = self.engine.cargo_names.name({'Name': core, 'Name_Localised': data.get('MotherlodeMaterial_Localised')})
-            parts.append(t('코어: {name}', 'Core: {name}', name=name))
+            parts.append(t('코어 감지됨: {name}', 'Core Detected: {name}', name=name))
         content = data.get('Content_Localised')
         if isinstance(content, str) and content.strip():
             parts.append(content.strip())
