@@ -523,6 +523,10 @@ Open the Internal Panel with `4` and press `E` until you hear "Fire Groups". The
 4. The last column says "new group". Putting something in it creates that group.
 5. `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read a summary one line at a time. It says what is on each trigger in each group, and then what is not assigned to any group.
 
+### Refinery
+
+The refinery is on the Inventory tab of the Internal Panel. It has two parts, and every item says which one it is in. "Bin 1, Bertrandite, 16%" is a bin of the refinery. "Hopper, Coltan, 20%" is a mineral in the hopper, where fragments wait. "Hopper, Vent" is the game's button beside those minerals.
+
 ## Weapon range and the lock tone
 
 In combat, a steady tone tells you that your gun is locked on and that its shots reach the ship. The tone gets louder as your hits get stronger.
