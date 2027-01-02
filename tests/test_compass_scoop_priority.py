@@ -22,7 +22,7 @@ _ICON = 0xB0100
 
 
 class CompassScoopPriorityTests(unittest.TestCase):
-    def read(self, *, scoop=True, canister=True, material=True, compass=True):
+    def read(self, *, scoop=True, canister=True, material=True, compass=True, driver_nose=None):
         mem = _SchedulerHudMemory(app_cls='CockpitGaugePanelApp')
         cache = UISessionCache(mem.module_base)
         shown = {_COMPASS: compass, _SCOOP: scoop, _BOX: canister, _MATERIAL: material}
@@ -58,7 +58,7 @@ class CompassScoopPriorityTests(unittest.TestCase):
              patch('native.scaleform.hud.telemetry._read_reference_fast', side_effect=ref), \
              patch(here + '_display_node_with_name', side_effect=lambda graph, addr, **_k: graph.nodes[addr]), \
              patch(here + '_read_target_panel_summary', return_value=('Rutile', 'Chunk', '42m') if material else ('Coriolis', 'Station', '9km')):
-            return read_compass_state(mem.make_session(supports_read_batch=True), game=mem.game, cache=cache)
+            return read_compass_state(mem.make_session(supports_read_batch=True), game=mem.game, cache=cache, driver_nose=driver_nose)
 
     def test_a_canister_on_the_scoop_panel_comes_before_the_destination(self):
         snapshot = self.read()
@@ -71,6 +71,16 @@ class CompassScoopPriorityTests(unittest.TestCase):
     def test_a_canister_out_of_view_does_not_hand_over_to_the_destination(self):
         snapshot = self.read(canister=False)
         self.assertEqual((snapshot.source, snapshot.scoop_out_of_cone), ('cargo_scoop', True))
+
+    def test_the_scoop_reading_still_tells_where_the_destination_is(self):
+        for canister in (True, False):
+            destination = self.read(canister=canister).destination
+            self.assertEqual((destination.source, destination.active), ('compass', True))
+        self.assertIsNone(self.read(compass=False).destination)
+
+    def test_an_srv_keeps_the_compass_because_its_routes_need_it(self):
+        for canister in (True, False):
+            self.assertEqual(self.read(canister=canister, driver_nose=(0.0, 0.0, 1.0)).source, 'compass')
 
     def test_the_destination_stays_while_nothing_is_there_to_scoop(self):
         for case in ({'scoop': False}, {'canister': False, 'material': False}):

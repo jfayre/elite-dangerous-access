@@ -24,7 +24,13 @@ COMPASS = CompassSnapshot(
     elevation_deg=0.0, off_axis_deg=90.0, aligned=False, validated=True, source='compass')
 STATION = SpaceObject(('station', 1), 'station', 900.0, (1.0, 0.0, 0.0), name='Dimery Prospect', is_target=True)
 PIRATE = SpaceObject(('ship', 2), 'ship', 1500.0, (1.0, 0.0, 0.0), model='Viper Mk III', affiliation='hostile_red', is_target=True)
+CHUNK = SpaceObject(('chunk', 4), 'chunk', 42.0, (1.0, 0.0, 0.0), name='Rutile', is_target=True)
 ROCK = SpaceObject(('rock', 3), 'rock', 800.0, (0.0, 0.0, 1.0), size_m=400.0)
+
+
+def _scoop_panel(**changes):
+    """The scoop panel with something to scoop while a destination is set, as ``read_compass_state`` gives it."""
+    return replace(COMPASS, **{'source': 'cargo_scoop', 'azimuth_deg': 2.0, 'target_name': 'Rutile', 'destination': COMPASS, **changes})
 
 
 class _Ship(ObjectTrackingMixin, BeaconLineMixin, BeaconSwitchMixin, RadarCompassMixin):
@@ -198,6 +204,28 @@ class BeaconSwitchTests(unittest.TestCase):
         now = time.monotonic()
         self.assertIsNone(monitor.update(ship._beacon_subject(now), now))
         self.assertIsNone(monitor.update(ship._beacon_subject(now), now + 5.0))
+
+    def test_the_destination_can_be_picked_while_the_scoop_panel_is_about_cargo(self):
+        for out_of_view in (False, True):
+            with self.subTest(out_of_view=out_of_view):
+                ship = _Ship(CHUNK, **{'controls.cargo_scoop': True})
+                ship._on_compass_sample(_scoop_panel(scoop_out_of_cone=out_of_view), from_callback=False)
+                self.assertEqual(ship._latest_raw_compass_snap.source, 'cargo_scoop')
+                self.assertEqual(ship.press(), 'Beacon on destination, Mawson Dock')
+                ship._on_radar_sample(ship._latest_radar_snap)
+                self.assertEqual(ship._latest_raw_compass_snap.source, 'compass')
+                ship.press()
+                self.assertEqual(ship._latest_raw_compass_snap.source, 'cargo_scoop')
+
+    def test_tracked_cargo_keeps_the_beacon_when_the_target_leaves_the_view_of_the_scoop(self):
+        for destination in (COMPASS, None):
+            with self.subTest(destination=destination is not None):
+                ship = _Ship(CHUNK, **{'controls.cargo_scoop': True})
+                ship._toggle_tracking(CHUNK, (CHUNK,))
+                ship._on_compass_sample(_scoop_panel(scoop_out_of_cone=True, destination=destination), from_callback=False)
+                self.assertEqual(ship._latest_raw_compass_snap.source, 'tracked')
+                ship._on_radar_sample(ship._latest_radar_snap)
+                self.assertEqual(ship._latest_raw_compass_snap.source, 'tracked')
 
     def test_the_key(self):
         gate = DashboardKeyGate()

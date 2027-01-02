@@ -448,6 +448,7 @@ class CompassSnapshot:
     target_name: str | None = None
     target_distance: str | None = None
     side_only: bool = False  # in the SRV, when an arrow gives the side and nobody knows the angle
+    destination: CompassSnapshot | None = None  # the compass, while the scoop panel comes before it
 
     def to_record(self) -> dict[str, Any]:
         rec: dict[str, Any] = {

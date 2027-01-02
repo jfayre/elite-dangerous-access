@@ -341,9 +341,13 @@ def read_compass_state(
         except Exception:
             scoop_visible = False
         # With a destination set, both displays show. The scoop panel counts while it is about something to scoop.
-        if scoop_visible and not scoop_canister_visible and cmp_visible and prev_dir in (1, 2, 3, 4):
-            target_panel = _read_reference_fast(graph, content, 'targetPanel', cache)
-            scoop_visible = _shown_material(graph, target_panel, cache) is not None
+        # In an SRV the compass stays, because its routes are planned from the compass or the target.
+        if scoop_visible and cmp_visible and prev_dir in (1, 2, 3, 4):
+            if driver_nose is not None:
+                scoop_visible = False
+            elif not scoop_canister_visible:
+                target_panel = _read_reference_fast(graph, content, 'targetPanel', cache)
+                scoop_visible = _shown_material(graph, target_panel, cache) is not None
         if not (cmp_visible and prev_dir in (1, 2, 3, 4)) and not scoop_visible:
             try:
                 locked_name, _locked_type, _locked_dist = _read_target_panel_summary(graph, content, cache)
@@ -503,10 +507,10 @@ def read_compass_state(
             or not found_gauge):
         return None
 
-    active = bool(cmp_visible and prev_dir in (1, 2, 3, 4)) and not scoop_visible
-    if active:
+    destination = None
+    if cmp_visible and prev_dir in (1, 2, 3, 4):
         vec, az_deg, el_deg, off_deg, aligned = compass_vector_from_twips(raw_x, raw_y, prev_dir)
-        return CompassSnapshot(
+        destination = CompassSnapshot(
             active=True,
             in_front=(prev_dir in (1, 2)),
             prev_dir=prev_dir,
@@ -522,6 +526,8 @@ def read_compass_state(
             request_count=io.count,
             source='compass',
         )
+        if not scoop_visible:
+            return destination
 
     if scoop_visible:
         if scoop_canister_visible:
@@ -555,6 +561,7 @@ def read_compass_state(
                 scoop_warning=scoop_warning,
                 target_name=scoop_target_name,
                 target_distance=scoop_target_dist,
+                destination=destination,
             )
         if scoop_target_name or scoop_target_dist:
             exit_vec, exit_az, exit_el, exit_off = cargo_scoop_exit_vector_from_twips(
@@ -585,6 +592,7 @@ def read_compass_state(
                 scoop_warning=scoop_warning,
                 target_name=scoop_target_name,
                 target_distance=scoop_target_dist,
+                destination=destination,
             )
         return CompassSnapshot(
             active=False,
@@ -599,6 +607,7 @@ def read_compass_state(
             scoop_warning=scoop_warning,
             target_name=scoop_target_name,
             target_distance=scoop_target_dist,
+            destination=destination,
         )
 
     if loc_ptr_result is not None and not has_locked_target:
