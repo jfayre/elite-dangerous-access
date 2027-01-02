@@ -12,10 +12,11 @@ from unittest import mock
 
 from elite_access.dashboard_input import DashboardKeyGate
 from elite_access.i18n import use_language
-from elite_access.nav_search import NavSearch, SignalWords
+from elite_access.nav_search import NavSearch
 from elite_access.nav_walk import NavWalk, panel_keys, shorter_way
 from elite_access.object_list import LIGHT_YEAR_M
 from elite_access.runtime.nav_search_keys import NavSearchMixin
+from elite_access.signal_words import SignalWords
 from native.scaleform.screens.navigation import NavList, NavRow
 
 SITE = {'$MULTIPLAYER_SCENARIO14_TITLE;': 'Resource Extraction Site', '$MULTIPLAYER_SCENARIO78_TITLE;': 'Resource Extraction Site [High]',
