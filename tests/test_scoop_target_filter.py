@@ -1,6 +1,7 @@
 """The canister being scooped must never raise an obstacle warning, a hum or a detour."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import queue
 from threading import Event, RLock, Thread, get_ident
@@ -58,6 +59,15 @@ class ScoopTargetMatchTests(unittest.TestCase):
                 cleared = without_scoop_target(col, cmp_snap)
                 self.assertEqual((cleared.impact_state, cleared.proximity_state, cleared.impact_distance_m), (0, 0, None))
                 self.assertEqual(cleared.ship_position, col.ship_position)
+
+    def test_tracked_cargo_that_the_scoop_is_led_to_counts_like_the_panel(self):
+        to_the_right = (math.sin(math.radians(40.0)), math.cos(math.radians(40.0)), 0.0)
+        tracked = replace(_canister('42m', to_the_right, source='tracked'), azimuth_deg=40.0)
+        self.assertFalse(is_scoop_target(PROX, tracked))  # the scoop is in, so it is something to keep clear of
+        led = replace(tracked, scoop_path_error=6.0)
+        self.assertTrue(is_scoop_target(PROX, led))
+        self.assertTrue(is_scoop_target(_collision(1, 0, 42.0, (27.0, 0.0, 32.2)), led))  # its angle is a real one, unlike the panel's
+        self.assertFalse(is_scoop_target(_collision(1, 0, 42.0, (-6.0, 0.0, 41.5)), led))
 
     def test_other_objects_still_count(self):
         for name, col, cmp_snap in (

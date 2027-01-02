@@ -860,6 +860,8 @@ class FlightStateMonitor:
             alerts += self._cargo_scoop.update(snapshot, compass_snap, now)
         elif not cargo_scoop:
             self._cargo_scoop.forget_target()
+        elif getattr(compass_snap, 'source', None) == 'compass':
+            self._cargo_scoop.rest(now)
 
         # Normal space: detect crossing into <= 7.5 km docking request distance
         if not self._station_drop_armed:

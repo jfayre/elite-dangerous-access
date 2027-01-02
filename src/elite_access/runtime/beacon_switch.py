@@ -77,7 +77,7 @@ class BeaconSwitchMixin:
         self._beacon_choice = BeaconChoice(self._targeted_now()[0], self._read_valid_state('flight.supercruise') is True)
         self._point_beacon_afresh()
         after = self._beacon_subject(now)
-        if after is None or _on_target(after):  # the compass shows nothing, or the cargo scoop is out for a canister
+        if after is None or _on_target(after):  # the compass shows nothing
             self._forget_beacon_choice()
             return t('목적지 방향을 알 수 없음, 비콘 유지: {what}', 'No direction to the destination, beacon stays on {what}', what=before.text)
         return self._say_beacon_on(after, after.text if self._is_next_jump(after) else t('목적지, {name}', 'destination, {name}', name=after.text))

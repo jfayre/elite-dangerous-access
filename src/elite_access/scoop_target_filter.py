@@ -38,8 +38,9 @@ def fresh_scoop_reference(stored: tuple[Any, float] | None, now: float) -> Any:
 
 
 def is_scoop_reading(compass_snap: Any) -> bool:
-    """Whether a compass reading is about a canister on the cargo scoop panel."""
-    return getattr(compass_snap, 'source', None) == 'cargo_scoop'
+    """Whether a compass reading is about something to scoop, on the cargo scoop panel or tracked while the scoop is led to it."""
+    source = getattr(compass_snap, 'source', None)
+    return source == 'cargo_scoop' or (source == 'tracked' and getattr(compass_snap, 'scoop_path_error', None) is not None)
 
 
 def _is_proximity_only(collision_snap: Any) -> bool:
@@ -49,7 +50,7 @@ def _is_proximity_only(collision_snap: Any) -> bool:
 
 def _canister_direction(compass_snap: Any) -> Any:
     """Real direction (right, forward, up). Readings from the scoop panel use a doubled scale."""
-    if getattr(compass_snap, 'scoop_path_error', None) is None:
+    if getattr(compass_snap, 'source', None) != 'cargo_scoop' or getattr(compass_snap, 'scoop_path_error', None) is None:
         return getattr(compass_snap, 'vector', None)
     from native.scaleform.hud.compass_math import cargo_scoop_true_deg
 
@@ -60,7 +61,7 @@ def _canister_direction(compass_snap: Any) -> Any:
 
 
 def scoop_target_distance_m(compass_snap: Any) -> float | None:
-    """Distance to the canister on the cargo scoop panel, or None when none is being scooped."""
+    """Distance to the canister, or None when none is being scooped."""
     if not is_scoop_reading(compass_snap) or not getattr(compass_snap, 'active', False):
         return None
     km = parse_normal_space_distance_km(getattr(compass_snap, 'target_distance', None))

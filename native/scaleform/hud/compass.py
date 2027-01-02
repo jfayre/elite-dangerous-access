@@ -31,7 +31,7 @@ from native.scaleform.hud.compass_math import (
     driver_pointer_direction,
     location_pointer_vector_from_deg,
 )
-from native.scaleform.hud.telemetry import _read_target_panel_summary
+from native.scaleform.hud.telemetry import _read_target_panel_summary, _shown_material
 from native.scaleform.memory import (
     _cached_class_name,
     _display_node_with_name,
@@ -273,74 +273,81 @@ def read_compass_state(
                 except Exception:
                     cmp_visible = False
 
-        if not (cmp_visible and prev_dir in (1, 2, 3, 4)):
-            try:
-                cs_ref = _read_reference_fast(graph, content, 'cargoScoop', cache)
-                if cs_ref is not None and cs_ref.get('own_visible') is not False:
-                    scoop_visible = True
-                    cs_vals = _batch_fields(
-                        graph, cs_ref,
-                        (('_width', 'number'), ('_height', 'number'),
-                         ('_centralWidth', 'number'), ('_centralHeight', 'number')),
-                        cache, single_fn=_read_field_fast,
-                    )
-                    w_val = cs_vals.get('_width')
-                    h_val = cs_vals.get('_height')
-                    cw_val = cs_vals.get('_centralWidth')
-                    ch_val = cs_vals.get('_centralHeight')
-                    if isinstance(w_val, (int, float)) and w_val > 1.0:
-                        scoop_width = float(w_val)
-                    if isinstance(h_val, (int, float)) and h_val > 1.0:
-                        scoop_height = float(h_val)
-                    if isinstance(cw_val, (int, float)) and cw_val > 1.0:
-                        scoop_cwidth = float(cw_val)
-                    if isinstance(ch_val, (int, float)) and ch_val > 1.0:
-                        scoop_cheight = float(ch_val)
+        try:
+            cs_ref = _read_reference_fast(graph, content, 'cargoScoop', cache)
+            if cs_ref is not None and cs_ref.get('own_visible') is not False:
+                scoop_visible = True
+                cs_vals = _batch_fields(
+                    graph, cs_ref,
+                    (('_width', 'number'), ('_height', 'number'),
+                     ('_centralWidth', 'number'), ('_centralHeight', 'number')),
+                    cache, single_fn=_read_field_fast,
+                )
+                w_val = cs_vals.get('_width')
+                h_val = cs_vals.get('_height')
+                cw_val = cs_vals.get('_centralWidth')
+                ch_val = cs_vals.get('_centralHeight')
+                if isinstance(w_val, (int, float)) and w_val > 1.0:
+                    scoop_width = float(w_val)
+                if isinstance(h_val, (int, float)) and h_val > 1.0:
+                    scoop_height = float(h_val)
+                if isinstance(cw_val, (int, float)) and cw_val > 1.0:
+                    scoop_cwidth = float(cw_val)
+                if isinstance(ch_val, (int, float)) and ch_val > 1.0:
+                    scoop_cheight = float(ch_val)
 
-                    cs_refs = _batch_refs(graph, cs_ref, ('canisterBox', 'info'), cache, single_fn=_read_reference_fast)
-                    cbox_ref = cs_refs.get('canisterBox')
-                    if cbox_ref is not None:
-                        cbox_vis = cbox_ref.get('own_visible') is not False
-                        cb_disp = cbox_ref.get('display')
-                        if cb_disp and cb_disp in graph.nodes:
-                            cb_node = _display_node_with_name(graph, cb_disp, path=[])
-                            for ch in graph.menu.children(cb_node)[:8]:
-                                if ch.get('own_visible') is False:
-                                    continue
-                                if ch.get('name') == 'canisterIcon' or ch.get('kind') == 'container':
-                                    icon_disp = ch['address']
-                                    icon_slot = ch['owner_slot']
-                                    gptr_raw = io.read(
-                                        icon_disp + _DISPLAY_GEOM_PTR_OFFSET, 8, icon_slot, icon_disp, 0xe8,
+                cs_refs = _batch_refs(graph, cs_ref, ('canisterBox', 'info'), cache, single_fn=_read_reference_fast)
+                cbox_ref = cs_refs.get('canisterBox')
+                if cbox_ref is not None:
+                    cbox_vis = cbox_ref.get('own_visible') is not False
+                    cb_disp = cbox_ref.get('display')
+                    if cb_disp and cb_disp in graph.nodes:
+                        cb_node = _display_node_with_name(graph, cb_disp, path=[])
+                        for ch in graph.menu.children(cb_node)[:8]:
+                            if ch.get('own_visible') is False:
+                                continue
+                            if ch.get('name') == 'canisterIcon' or ch.get('kind') == 'container':
+                                icon_disp = ch['address']
+                                icon_slot = ch['owner_slot']
+                                gptr_raw = io.read(
+                                    icon_disp + _DISPLAY_GEOM_PTR_OFFSET, 8, icon_slot, icon_disp, 0xe8,
+                                )
+                                gptr = struct.unpack('<Q', gptr_raw)[0]
+                                if gptr and not (gptr & 7):
+                                    xy_raw = io.read(
+                                        gptr, 8, icon_disp + _DISPLAY_GEOM_PTR_OFFSET, gptr, 0x18,
                                     )
-                                    gptr = struct.unpack('<Q', gptr_raw)[0]
-                                    if gptr and not (gptr & 7):
-                                        xy_raw = io.read(
-                                            gptr, 8, icon_disp + _DISPLAY_GEOM_PTR_OFFSET, gptr, 0x18,
-                                        )
-                                        scoop_raw_x, scoop_raw_y = struct.unpack('<2i', xy_raw)
-                                        scoop_icon_has_xy = True
-                                        if cbox_vis:
-                                            scoop_canister_visible = True
-                                    break
-
-                    info_ref = cs_refs.get('info')
-                    if (info_ref is not None and info_ref.get('own_visible') is not False
-                            and info_ref.get('display') in graph.nodes):
-                        info_node = _display_node_with_name(graph, info_ref['display'], path=[])
-                        for _fname, raw_txt in _collect_named_texts(graph, info_node, max_nodes=8):
-                            cleaned = _clean_text_token(raw_txt)
-                            if cleaned:
-                                scoop_warning = cleaned
+                                    scoop_raw_x, scoop_raw_y = struct.unpack('<2i', xy_raw)
+                                    scoop_icon_has_xy = True
+                                    if cbox_vis:
+                                        scoop_canister_visible = True
                                 break
 
-                    scoop_target_name, _tgt_type, scoop_target_dist = _read_target_panel_summary(
-                        graph, content, cache,
-                    )
-            except (NativeReadError, UIReadAborted, PacketAnchorChanged):
-                raise
-            except Exception:
+                info_ref = cs_refs.get('info')
+                if (info_ref is not None and info_ref.get('own_visible') is not False
+                        and info_ref.get('display') in graph.nodes):
+                    info_node = _display_node_with_name(graph, info_ref['display'], path=[])
+                    for _fname, raw_txt in _collect_named_texts(graph, info_node, max_nodes=8):
+                        cleaned = _clean_text_token(raw_txt)
+                        if cleaned:
+                            scoop_warning = cleaned
+                            break
+
+                scoop_target_name, _tgt_type, scoop_target_dist = _read_target_panel_summary(
+                    graph, content, cache,
+                )
+        except (NativeReadError, UIReadAborted, PacketAnchorChanged):
+            raise
+        except Exception:
+            scoop_visible = False
+        # With a destination set, both displays show. The scoop panel counts while it is about something to scoop.
+        # In an SRV the compass stays, because its routes are planned from the compass or the target.
+        if scoop_visible and cmp_visible and prev_dir in (1, 2, 3, 4):
+            if driver_nose is not None:
                 scoop_visible = False
+            elif not scoop_canister_visible:
+                target_panel = _read_reference_fast(graph, content, 'targetPanel', cache)
+                scoop_visible = _shown_material(graph, target_panel, cache) is not None
         if not (cmp_visible and prev_dir in (1, 2, 3, 4)) and not scoop_visible:
             try:
                 locked_name, _locked_type, _locked_dist = _read_target_panel_summary(graph, content, cache)
@@ -500,10 +507,10 @@ def read_compass_state(
             or not found_gauge):
         return None
 
-    active = bool(cmp_visible and prev_dir in (1, 2, 3, 4))
-    if active:
+    destination = None
+    if cmp_visible and prev_dir in (1, 2, 3, 4):
         vec, az_deg, el_deg, off_deg, aligned = compass_vector_from_twips(raw_x, raw_y, prev_dir)
-        return CompassSnapshot(
+        destination = CompassSnapshot(
             active=True,
             in_front=(prev_dir in (1, 2)),
             prev_dir=prev_dir,
@@ -519,6 +526,8 @@ def read_compass_state(
             request_count=io.count,
             source='compass',
         )
+        if not scoop_visible:
+            return destination
 
     if scoop_visible:
         if scoop_canister_visible:
@@ -552,6 +561,7 @@ def read_compass_state(
                 scoop_warning=scoop_warning,
                 target_name=scoop_target_name,
                 target_distance=scoop_target_dist,
+                destination=destination,
             )
         if scoop_target_name or scoop_target_dist:
             exit_vec, exit_az, exit_el, exit_off = cargo_scoop_exit_vector_from_twips(
@@ -582,6 +592,7 @@ def read_compass_state(
                 scoop_warning=scoop_warning,
                 target_name=scoop_target_name,
                 target_distance=scoop_target_dist,
+                destination=destination,
             )
         return CompassSnapshot(
             active=False,
@@ -596,6 +607,7 @@ def read_compass_state(
             scoop_warning=scoop_warning,
             target_name=scoop_target_name,
             target_distance=scoop_target_dist,
+            destination=destination,
         )
 
     if loc_ptr_result is not None and not has_locked_target:

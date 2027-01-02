@@ -648,20 +648,18 @@ class TacticalMonitorsMixin:
             or (target_is_ship and (hardpoints_now or in_danger_now))
         )
 
+        shown_cmp = provider.latest_compass_snapshot(max_age_s=1.5) if isinstance(provider, UIProvider) else None
         latest_cmp = (
-            self._resolve_live_compass_snapshot(
-                provider.latest_compass_snapshot(max_age_s=1.5),
-                allow_radar_fallback=True,
-            )
+            self._resolve_live_compass_snapshot(shown_cmp, allow_radar_fallback=True)
             if isinstance(provider, UIProvider)
             else None
         )
         cmp_is_target = bool(latest_cmp is not None and getattr(latest_cmp, 'source', None) == 'radar_target')
         journal_target_val = _val('target.locked')
         journal_target_active = (journal_target_val is not None)
-        # With the scoop open its panel takes the compass's place, and the canister on it is still the target.
-        scooping = is_scoop_reading(latest_cmp) and bool(getattr(latest_cmp, 'active', False))
-        scoop_m = scoop_target_distance_m(latest_cmp)
+        # With the scoop open its panel takes the compass's place, and the canister on it is still the target, wherever the beacon is.
+        scooping = is_scoop_reading(shown_cmp) and bool(getattr(shown_cmp, 'active', False))
+        scoop_m = scoop_target_distance_m(shown_cmp)
         if scoop_m is not None and scoop_m <= PROXIMITY_ONLY_MAX_M:
             self._scoop_target_close_at = now_m
         t_locked = bool(

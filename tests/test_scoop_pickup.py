@@ -159,6 +159,14 @@ class StaysTheTarget(unittest.TestCase):
         self.assertEqual(self.fly((10.0, self.TARGET()), (11.0, _canister('640m')), (15.0, _canister('500m')), (20.0, _canister('300m'))),
                          ['Target locked: Encrypted Data Storage'])
 
+    def test_moving_the_beacon_elsewhere_does_not_clear_the_target(self):
+        """Left Alt + Q and tracking move the beacon, and the canister on the scoop panel stays targeted."""
+        for source in ('compass', 'tracked'):
+            with self.subTest(source), patch.object(
+                    Worker, '_resolve_live_compass_snapshot', lambda *_a, **_k: SimpleNamespace(source=source, active=True)):
+                self.assertEqual(self.fly((10.0, _canister('640m')), (15.0, _canister('630m')), (20.0, _canister('620m'))),
+                                 ['Target locked: Encrypted Data Storage'])
+
     def test_a_collected_canister_is_not_called_cleared(self):
         self.assertEqual(self.fly((10.0, _canister('60m')), (12.0, _canister('6m')), (12.5, None), (14.0, None)), ['Target locked: Encrypted Data Storage'])
 
