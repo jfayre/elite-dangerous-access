@@ -83,6 +83,14 @@ class Matching(unittest.TestCase):
             self.assertEqual([r.id for r in search('mission', rows).matches], [2, 3, 1])
             self.assertEqual([r.id for r in search('unidentified', rows).matches], [4, 3])
 
+    def test_an_identified_source_without_known_words_is_not_called_unidentified(self):
+        """The game shows the name of such a source, so the mod must not say that nobody knows it."""
+        rows = (NavRow(1, '$USS_Type_VeryValuableSalvage; $USS_ThreatLevel:#threatLevel=0;', None, None, 7e10),
+                NavRow(2, '$USS_Type_VeryValuableSalvage;', None, None, 8e10))
+        found = search('unidentified', rows)
+        self.assertEqual(found.matches, [])
+        self.assertEqual(found.say(), 'Nothing found for unidentified. 2 rows have a name that the mod can not read')
+
     def test_the_journal_names_the_kinds_of_sources(self):
         found = SignalWords()
         with tempfile.TemporaryDirectory() as folder:

@@ -20,7 +20,8 @@ SHOWN_AS = {'$EXT_PANEL_location_not_scanned;': 'Unexplored', '$USS_Mission;': '
             '$USS_Type_WeaponsFire;': 'Weapons fire', '$USS_Type_Salvage;': 'Degraded emissions', '$USS_Type_ValuableSalvage;': 'Encoded emissions',
             '$USS_Type_Convoy;': 'Convoy dispersal pattern'}
 SOURCE = 'Unidentified signal source'  # the game's text for all kinds of sources that were in the list (2027-01-01)
-_SOURCE_CODE = re.compile(r'\$USS(?:_\w+)?;')  # a source that is not identified yet can be just $USS;
+# A source that is not identified yet can be just $USS;. The game shows the name of one with $USS_Type_, so SOURCE would be wrong there.
+_SOURCE_CODE = re.compile(r'\$USS(?:_(?!Type_)\w+)?;')
 _THREAT = re.compile(r'\$USS_ThreatLevel:#threatLevel=(\d+);')
 
 
