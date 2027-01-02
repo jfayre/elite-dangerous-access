@@ -706,6 +706,9 @@ class CombatSurvivalMonitor:
                 )
             if type(fire_group) is int and fire_group >= 0:
                 c_parts.append(t('사격 그룹 {n}', 'Fire group {n}', n=fire_group + 1))
+            charge = _finite_float(getattr(hud_snap, 'weapon_charge', None))
+            if charge is not None and not supercruise:
+                c_parts.append(t('무기 충전 {pct}%', 'Weapons charge {pct}%', pct=round(charge * 100)))
 
             if combat_snap is not None and not supercruise:
                 raw_weapons = list(getattr(combat_snap, 'weapons', None) or ())

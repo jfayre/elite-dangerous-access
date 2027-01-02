@@ -14,7 +14,7 @@ from ..accessibility import AccessibilityEngine
 from ..assistive_controls import AssistiveController
 from ..dashboard import ShipDashboard
 from ..dashboard_input import DashboardKeyGate
-from ..destination import is_cleared, read_status_place
+from ..destination import is_cleared, read_status_place, route_and_system
 from ..desktop import Desktop, DesktopCancelled, is_live_horizons_product
 from ..eddn_contributor import EddnContributor
 from ..environment import discover_install, journal_directory, read_bindings
@@ -409,6 +409,7 @@ class SessionBootstrapMixin:
             self.engine.set_official_clock_offset(self._clock_sync.offset_seconds)
         for source, reader in self.readers:
             self.engine.bind_official_reader(source, reader.reader_run_id)
+        self.engine.missions.catch_up(jdir)
         self.controller = AssistiveController(self.engine, mode='product')
         self.controller.verbosity = self._initial_verbosity
         if getattr(self.controller, '_ship_feedback', None) is not None:
@@ -432,6 +433,8 @@ class SessionBootstrapMixin:
             ui_root_snapshot_getter=self._latest_ui_root_snapshot,
             ship_state_snapshot_getter=self._latest_ship_state_snapshot,
             target_status_getter=self._target_status_text,
+            scoop_guidance_getter=self._scoop_guidance_line,
+            on_toggle_scoop_guidance=self._toggle_scoop_guidance,
         )
         self.cleanup_proof = ProviderStopProof(detail='provider_start_pending')
         toggle_vk, require_alt = self._resolve_toggle_binding('ship')
@@ -458,6 +461,7 @@ class SessionBootstrapMixin:
             self.state['input_observer'] = self.input_observer.start()
             if self.state['input_observer'].get('error'):
                 raise RuntimeError('product_input_observer_start_failed')
+        self._start_stick_keys()
         avoid_clock = (
             self.input_observer.gate.clock_ns
             if self.input_observer is not None
@@ -556,7 +560,7 @@ class SessionBootstrapMixin:
                     dest['Body'] = raw_bid
             extra['Destination'] = dest
         _readable, file_destination, file_body = read_status_place(self)
-        if not dest_name and file_destination is not None and not is_cleared(nav_t):
+        if not dest_name and file_destination is not None and not is_cleared(nav_t, file_destination, *route_and_system(self)):
             extra['Destination'] = file_destination
 
         body_name = ''

@@ -44,6 +44,11 @@ def cargo_scoop_true_deg(guide_deg: float) -> float:
     return math.degrees(math.atan(float(guide_deg) / CARGO_SCOOP_CAPTURE_CONE_DEG * CARGO_SCOOP_BOX_EDGE_TAN))
 
 
+def cargo_scoop_allowed_m(distance_m: float) -> float:
+    """How far beside the scoop a canister at this distance may be to count as lined up."""
+    return CARGO_SCOOP_REACH_M + max(0.0, distance_m - CARGO_SCOOP_REACH_RANGE_M) * CARGO_SCOOP_REACH_WIDENING
+
+
 def cargo_scoop_path_error(
     sx: float, sy: float, distance_text: str | None,
 ) -> tuple[float, float] | tuple[None, None]:
@@ -57,8 +62,7 @@ def cargo_scoop_path_error(
         return None, None
     distance_m = float(match.group(1).replace(',', '')) * (1000.0 if match.group(2).lower() == 'km' else 1.0)
     miss_m = math.hypot(sx, sy) * CARGO_SCOOP_BOX_EDGE_TAN * distance_m
-    allowed_m = CARGO_SCOOP_REACH_M + max(0.0, distance_m - CARGO_SCOOP_REACH_RANGE_M) * CARGO_SCOOP_REACH_WIDENING
-    return round(miss_m, 2), round(miss_m / allowed_m, 3)
+    return round(miss_m, 2), round(miss_m / cargo_scoop_allowed_m(distance_m), 3)
 
 
 def cargo_scoop_exit_vector_from_twips(

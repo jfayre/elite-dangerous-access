@@ -9,6 +9,7 @@ import unittest
 from elite_access.i18n import use_language
 from elite_access.menu_acquisition import HostContextProof
 from elite_access.ui import UIProvider
+from native.scaleform.focus_format import format_ui_focus
 from native.scaleform.models import UIFocusSnapshot
 from test_ui_provider import CLOSED, CONTEXT
 
@@ -59,13 +60,13 @@ class ListRowSettleTests(unittest.TestCase):
 
     def test_the_old_name_with_the_new_number_is_not_spoken(self):
         self.rows = [_row(2, 'Dromi 1', '633Ls'), _row(2, 'Mawson Dock', '634Ls')]
-        self.assertEqual(self.spoken(), 'Mawson Dock, 634Ls, item 3')
+        self.assertEqual(self.spoken(), 'Mawson Dock, 634Ls')
 
     def test_the_old_name_is_known_even_when_that_row_was_never_spoken(self):
         self.rows = [_row(2, 'Mawson Dock', '634Ls')]
         self.assertIn('Mawson Dock', self.spoken(started=False))
         self.rows = [_row(3, 'Mawson Dock', '634Ls'), _row(3, "Pilots' Memorial", '634Ls')]
-        self.assertEqual(self.spoken(), "Pilots' Memorial, 634Ls, item 4")
+        self.assertEqual(self.spoken(), "Pilots' Memorial, 634Ls")
 
     def test_two_rows_with_the_same_name_are_both_spoken_while_the_distance_ticks(self):
         ticks = iter(range(1, 10_000))
@@ -73,7 +74,7 @@ class ListRowSettleTests(unittest.TestCase):
         self.rows = [lambda: _row(2, 'Dromi 1', f'{next(ticks)}Ls')]
         text = self.spoken()
         self.assertGreaterEqual(time.monotonic() - start, self.provider.LIST_ROW_CONFIRM_S - 0.02)
-        self.assertRegex(text, r'^Dromi 1, \d+Ls, item 3$')
+        self.assertRegex(text, r'^Dromi 1, \d+Ls$')
 
     def test_only_a_moved_number_in_the_same_list_asks_for_another_look(self):
         needs = UIProvider._needs_list_row_settle
@@ -84,6 +85,18 @@ class ListRowSettleTests(unittest.TestCase):
         self.assertFalse(needs(old, _row(2, 'Dromi 1', '634Ls', section='other')))
         self.assertFalse(needs(old, _row(None, 'Dromi 1', '634Ls')))
         self.assertFalse(needs(None, old))
+
+
+class SpokenPlaceTests(unittest.TestCase):
+    def test_no_row_says_its_place_in_the_list(self):
+        with use_language('en'):
+            self.assertEqual(format_ui_focus(_row(3, 'Westerfeld Depot', 'planetary port', '11.3Mm')),
+                             'External Panel, Navigation, Westerfeld Depot, planetary port, 11.3Mm')
+            found = UIFocusSnapshot(
+                screen_kind='map', root_class='MapUIApp', screen_label='Galaxy Map', section_name='gmNameSearchComponent',
+                section_label='Search Results', popup_label=None, control_name=None,
+                control_class='components.itemRenderers::SearchResultButton', texts=('Matet',), focused_index=1)
+            self.assertEqual(format_ui_focus(found), 'Galaxy Map, Search Results, Matet')
 
 
 if __name__ == '__main__':

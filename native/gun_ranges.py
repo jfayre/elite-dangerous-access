@@ -1,4 +1,4 @@
-"""How far the player's own guns reach, whether they are locked on and when they last hit, read from the game's memory. Read-only.
+"""How far the player's own guns reach, whether they are locked on, which turrets are switched on and when a gun last hit. Read-only.
 
 Every gun is a thing of its own with two components that matter here. All places are for 4.5.0.2.
 
@@ -15,6 +15,13 @@ Every gun is a thing of its own with two components that matter here. All places
   count. In a fight on 29 December 2026 it stood still from the moment the target was out of our reach, while police ships went on
   hitting it. +0xD8 leads to the last attacker of any kind, with the ship's entity at +0xC8 there, and +0x120 is the time of that hit.
 
+A turret fires by itself once its trigger was pressed, and +0x378 of its ``HardpointModule`` is above 0 from then on. It is a counter. The
+game's own functions (RVA 0x2f92ae0, 0x2fb3770 and 0x2fafba0) add one, take one away and ask whether it is above 0. In four recorded fights on
+31 December 2026 three turreted lasers went to 1 together and never fired while it was 0, and the gimballed guns stayed at 0. The game sets
+it back to 0 when the guns are put away, and both times that a target was destroyed or lost it went to 0 at that moment too. +0x360 is the
+state of the gun, where 1 and 2 are on the way out, 3 is ready, 4 is on the way in and 0 is put away. +0x350 of ``WeaponControl`` leads to
+the item, and +0x78 there to its symbol, such as "Hpt_PulseLaser_Turret_Medium". The name stands in the game's texts under the symbol with "_name".
+
 Turrets are left out of the first two answers, because the lock tone is only for guns that the pilot has to aim (decided by the fork's owner).
 
 ``SensorSystem`` +0x4E0 holds the same address as +0x1A0 of the guns on its ship, which tells our own guns from all others.
@@ -29,7 +36,7 @@ import math
 import struct
 from typing import Any
 
-from native.component_lists import Row, entries, packet, pointer, read_each
+from native.component_lists import Row, entries, letters, packet, pointer, read_each
 from native.surroundings import KNOWN_SURROUNDINGS_BY_BUILD
 
 KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
@@ -38,10 +45,14 @@ KNOWN_GUNS_BY_BUILD: dict[str, dict[str, Any]] = {
         'mount_type': 0x53F92B0,
         'mount_active': 0x68,
         'mount_ship': 0x1A0,
+        'mount_state': 0x360,
+        'mount_on': 0x378,
         'controls': (0x6079410, 0x640),
         'control_type': 0x53FB270,
         'control_numbers': 0x5E0,
         'control_locked': 0xD0,
+        'control_item': 0x350,
+        'item_symbol': 0x78,
         'sensor_ship': 0x4E0,
         'range': 0x68,
         'full_damage': 0x70,
@@ -66,26 +77,42 @@ _MOST_GUNS = 16
 _LONGEST_M = 100_000.0
 
 FIXED, GIMBALLED, TURRETED = 0, 1, 3  # the mounts
+_COMING_OUT, _READY = (1, 2), 3  # the states of a gun
 
 Ranges = tuple[tuple[float, float], ...]
 
 
+@dataclass(frozen=True)
+class Turret:
+    """One of our turreted guns that is out or on the way out. It has the fields that ``surroundings.with_names`` needs."""
+    entity: int
+    on: bool  # it fires by itself
+    name_key: str | None = None
+    name: str | None = None
+    kind: str = 'gun'
+
+
+Gun = tuple[int, int, int]  # the addresses of its mount and its control, and its entity
+
+
 @dataclass
 class GunCache:
-    guns: tuple[tuple[int, int], ...] = ()  # the two components of each of our guns
+    guns: tuple[Gun, ...] = ()
+    names: dict[int, str] = field(default_factory=dict)  # the key of the name of each gun, by entity
     guns_at: float = -1e9
     sensor: int = 0
     tried_at: float = -1e9
     ranges: Ranges | None = None
     locked: bool | None = None  # see guns_locked
+    turrets: tuple[Turret, ...] | None = None  # those that are out or coming out, in any fire group, or None when that is not known
     ranges_at: float = -1e9
     target: int = 0  # the ship whose hits are read
     hit_places: tuple[int, int] | None = None  # its damage tracker, and who owns our ship
     hit_sought_at: float = -1e9
 
 
-def _find_guns(session: Any, known: dict[str, Any], sensor: int, sensor_type: int) -> tuple[tuple[int, int], ...]:
-    """Our own guns, each as the addresses of its mount and its control."""
+def _find_guns(session: Any, known: dict[str, Any], sensor: int, sensor_type: int) -> tuple[Gun, ...]:
+    """All guns of our own ship."""
     at = known['sensor_ship']
     ship = pointer(session.object_fields(sensor, sensor_type, ((at, 8),))[(at, 8)])
     if not ship:
@@ -98,34 +125,53 @@ def _find_guns(session: Any, known: dict[str, Any], sensor: int, sensor_type: in
     for entity, address, _raw, slot, block, length in of_type('mounts', 'mount_type'):
         if pointer(session.read(address + known['mount_ship'], 8, slot, block, length)) == ship:
             mounts[entity] = address
-    return tuple((mounts[row[0]], row[1]) for row in of_type('controls', 'control_type') if row[0] in mounts)[:_MOST_GUNS]
+    return tuple((mounts[row[0]], row[1], row[0]) for row in of_type('controls', 'control_type') if row[0] in mounts)[:_MOST_GUNS]
 
 
-def _read_ranges(session: Any, known: dict[str, Any], guns: tuple[tuple[int, int], ...]) -> tuple[Ranges | None, bool | None]:
-    """Maximum range and full damage distance of each gun in the active fire group without the turrets, and whether one is locked on."""
-    out, locks, kinds = [], [], set()
-    active, numbers, lock = (known['mount_active'], 1), (known['control_numbers'], 8), (known['control_locked'], 1)
+def _name_key(session: Any, known: dict[str, Any], control: int) -> str:
+    """Under which key the name of a gun stands in the game's texts."""
+    item_at, symbol_at = known['control_item'], known['item_symbol']
+    item = pointer(session.object_fields(control, known['control_type'], ((item_at, 8),))[(item_at, 8)])
+    symbol = letters(session, item + symbol_at, pointer(session.read(item + symbol_at, 8, control + item_at, item, symbol_at + 8))) if item else ''
+    return f'{symbol}_name' if symbol else ''
+
+
+def _read_guns(session: Any, known: dict[str, Any], guns: tuple[Gun, ...], names: dict[int, str]) -> tuple[Ranges | None, bool | None, tuple[Turret, ...]]:
+    """Maximum range and full damage distance of each gun in the active fire group without the turrets, whether one is locked on, and our turrets."""
+    out, locks, kinds, turrets, all_known = [], [], set(), [], True
+    active, state, on = (known['mount_active'], 1), (known['mount_state'], 4), (known['mount_on'], 4)
+    numbers, lock = (known['control_numbers'], 8), (known['control_locked'], 1)
     size = max(known['range'], known['full_damage'], known['mount_kind']) + 4
-    for mount, control in guns:
-        if session.object_fields(mount, known['mount_type'], (active,))[active] != b'\x01':
+    for mount, control, entity in guns:
+        held = session.object_fields(mount, known['mount_type'], (active, state, on))
+        in_group, ready = held[active] == b'\x01', struct.unpack('<I', held[state])[0] in (*_COMING_OUT, _READY)
+        if not in_group and not ready:
             continue
         fields = session.object_fields(control, known['control_type'], (numbers, lock))
         at = pointer(fields[numbers])
         if not at:
-            return None, None  # with one gun unknown, nobody can say how far the group reaches
+            all_known = all_known and not in_group  # with one gun unknown, nobody can say how far the group reaches
+            continue
         raw = session.read(at, size, control + known['control_numbers'], at, size)
+        kind = struct.unpack_from('<I', raw, known['mount_kind'])[0]
+        if kind == TURRETED and ready:
+            turrets.append(Turret(entity, any(held[on]), names.get(entity)))
+        if not in_group:
+            continue
         far, full = (struct.unpack_from('<f', raw, known[name])[0] for name in ('range', 'full_damage'))
         if not (math.isfinite(far) and math.isfinite(full) and 0.0 <= far <= _LONGEST_M and full >= 0.0):
-            return None, None
+            all_known = False
+            continue
         if far <= 0.0:  # some things on a hardpoint have no range, and they are no guns
             continue
-        kind = struct.unpack_from('<I', raw, known['mount_kind'])[0]
         kinds.add(kind)
         if kind != TURRETED:
             out.append((far, full))
         if kind == GIMBALLED:
             locks.append(fields[lock] == b'\x01')
-    return tuple(out), any(locks) if locks else False if kinds == {TURRETED} else None
+    if not all_known:
+        return None, None, tuple(turrets)
+    return tuple(out), any(locks) if locks else False if kinds == {TURRETED} else None, tuple(turrets)
 
 
 def guns_locked(cache: GunCache) -> bool | None:
@@ -136,26 +182,29 @@ def guns_locked(cache: GunCache) -> bool | None:
 
 
 def read_gun_ranges(session: Any, *, build_id: str | None, sensor: int, sensor_type: int, cache: GunCache, now: float) -> Ranges | None:
-    """The reach of the guns in the active fire group without the turrets, or None when it is not known. The cache keeps the lock."""
+    """The reach of the guns in the active fire group without the turrets, or None when it is not known. The cache keeps the lock and the turrets."""
     known = KNOWN_GUNS_BY_BUILD.get(build_id or '')
     if known is None or not sensor:
         return None
     if cache.sensor != sensor:
-        cache.guns, cache.guns_at, cache.ranges, cache.locked, cache.tried_at, cache.sensor = (), -1e9, None, None, -1e9, sensor
+        cache.guns, cache.guns_at, cache.tried_at, cache.sensor = (), -1e9, -1e9, sensor
+        cache.ranges = cache.locked = cache.turrets = None
     if 0.0 <= now - cache.tried_at < RANGES_EVERY_S:
         return cache.ranges
     cache.tried_at = now
     if not 0.0 <= now - cache.guns_at < GUNS_EVERY_S:
         guns = packet(session, lambda: _find_guns(session, known, sensor, sensor_type))
         if guns is not None:
+            if guns != cache.guns or len(cache.names) < len(guns):  # in packets of their own, so that a name that fails costs nothing else
+                cache.names = read_each(session, [(entity, control) for _mount, control, entity in guns], lambda row: _name_key(session, known, row[1]))
             cache.guns, cache.guns_at = guns, now
-    found = packet(session, lambda: _read_ranges(session, known, cache.guns)) if cache.guns else ((), None)
+    found = packet(session, lambda: _read_guns(session, known, cache.guns, cache.names)) if cache.guns else ((), None, ())
     if found is not None:
-        (cache.ranges, cache.locked), cache.ranges_at = found, now
+        (cache.ranges, cache.locked, cache.turrets), cache.ranges_at = found, now
     else:
         cache.guns_at = -1e9  # a gun may be gone, so look for them again next time
         if not 0.0 <= now - cache.ranges_at < KEEP_S:
-            cache.ranges = cache.locked = None
+            cache.ranges = cache.locked = cache.turrets = None
     return cache.ranges
 
 

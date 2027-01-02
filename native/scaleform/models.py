@@ -364,6 +364,7 @@ class HudTelemetrySnapshot:
     speed_bars: int | None = None  # lit bars on the speed gauge, 0 to 21
     turn_zone: tuple[int, int] | None = None  # lowest and highest blue mark the gauge shows
     turn_limits: tuple[float, float] | None = None  # ends of the blue zone, on the scale of throttle_desired
+    weapon_charge: float | None = None  # how full the bar of the weapons is, from 0 to 1
     fuel_pct: int | None = None  # of an SRV, which has only its reserve tank
     board_light: str | None = None  # the lights of an SRV's gauges, by the names of their frames. "neutral" is off
     brake_light: str | None = None  # on with the hand brake and while the brake key is held
@@ -405,6 +406,7 @@ class HudTelemetrySnapshot:
             'speed_bars': self.speed_bars,
             'turn_zone': list(self.turn_zone) if self.turn_zone else None,
             'turn_limits': list(self.turn_limits) if self.turn_limits else None,
+            'weapon_charge': self.weapon_charge,
             'fuel_pct': self.fuel_pct,
             'board_light': self.board_light,
             'brake_light': self.brake_light,

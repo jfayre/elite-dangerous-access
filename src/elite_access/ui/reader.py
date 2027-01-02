@@ -360,14 +360,17 @@ class _DefaultScaleformReader:
                 return snapshot, time.monotonic_ns()
         return None
 
-    def read_fss(self, context: ProductContext, *, with_text: bool = True):
-        """Scanner state and, when asked for, what its screen writes."""
+    def read_fss(self, context: ProductContext, *, with_text: bool = True, opened: bool = False):
+        """Scanner state and, when asked for, what its screen writes. ``opened``: it was opened since the last call."""
         from native import fss_bridge
 
         session, _cache = self._ensure_session(context)
+        if opened:
+            self._fss_signals = self._fss_screen = None
         if self._fss_signals is None:
             self._fss_signals = fss_bridge.FssSignals()
-        snapshot = fss_bridge.read_fss_state(session, self._fss_signals)
+        ship = self._ship_hub.latest_snapshot() if self._ship_hub is not None else None
+        snapshot = fss_bridge.read_fss_state(session, self._fss_signals, getattr(ship, 'near_body', None))
         if snapshot is None or not with_text:
             return snapshot, None
         if self._fss_screen is None:
@@ -527,9 +530,10 @@ class _DefaultScaleformReader:
             self._ship_hub.read_ground_again(source)
 
     def _with_object_names(self, session, game, snapshot):
-        """Give the things around the ship the game's own names. The radar goes on without them when they cannot be read."""
-        objects = getattr(snapshot, 'surroundings', None)
-        if not objects or not any(o.name_key for o in objects):
+        """Give the things around the ship and our turrets the game's own names. The radar goes on without them when they cannot be read."""
+        around, turrets = getattr(snapshot, 'surroundings', None) or (), getattr(snapshot, 'turrets', None) or ()
+        objects = (*around, *turrets)
+        if not any(o.name_key for o in objects):
             return snapshot
         try:
             from native.surroundings import with_names
@@ -539,7 +543,8 @@ class _DefaultScaleformReader:
                                self._object_texts, time.monotonic())
         except Exception:
             return snapshot
-        return _dc_replace(snapshot, surroundings=named)
+        new = {'surroundings': named[:len(around)], 'turrets': named[len(around):]}
+        return _dc_replace(snapshot, **{k: v for k, v in new.items() if getattr(snapshot, k, None)})
 
     def _ensure_root_hub(self):
         if self._root_hub is None:

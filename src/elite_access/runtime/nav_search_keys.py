@@ -5,8 +5,9 @@ import time
 
 from ..environment import journal_directory
 from ..i18n import t
-from ..nav_search import NavSearch, SignalWords
+from ..nav_search import NavSearch
 from ..nav_walk import NavWalk, panel_keys
+from ..signal_words import SignalWords
 from ..ui import UIProvider
 
 EXTERNAL_PANEL = 2  # GuiFocus

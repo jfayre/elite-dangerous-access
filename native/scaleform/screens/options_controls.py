@@ -16,7 +16,7 @@ from native.scaleform.dom import (
     _safe_from_display,
 )
 from native.scaleform.focus_format import _clean_text_token
-from native.scaleform.memory import _read_reference_fast, _safe_short_class_name
+from native.scaleform.memory import _read_dynamic_object_strings, _read_reference_fast, _safe_short_class_name
 from native.scaleform.models import UIReadAborted, UISessionCache
 from native.scaleform.reading import Focus, Reading
 from native.scaleform.screens.widgets import _SLIDER_CLASSES, _is_non_interactive_chrome
@@ -212,6 +212,11 @@ def options(focus: Focus, reading: Reading) -> None:
     if oir is not None or short_cls == 'OptionItemRenderer':
         oir_node = oir[0] if oir is not None else node
         oir_obj = _safe_from_display(graph, oir_node)
+        # A row with a plus sign opens with the game's "UI Nested Toggle" key. Its slider stays short, because each step is said.
+        if short_cls not in _SLIDER_CLASSES:
+            row = _read_dynamic_object_strings(graph, oir_obj, '_data', ('canExpand', 'expanded'), cache, scalars=True)
+            if row.get('canExpand') is True:
+                reading.expanded = row.get('expanded')
         merged = list(reading.texts)
         row_lbl: str | None = None
         if oir is not None:

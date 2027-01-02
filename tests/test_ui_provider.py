@@ -279,7 +279,7 @@ class UIProviderTests(unittest.TestCase):
         try:
             self.assertTrue(provider.publication_ready.wait(1.5))
             m0 = provider.poll_messages(verified_only=True)
-            self.assertEqual([m.text for m in m0], ['외부 패널, 내비게이션, Nav Beacon, 1번째'])
+            self.assertEqual([m.text for m in m0], ['외부 패널, 내비게이션, Nav Beacon'])
             provider.message_started(m0[0])
             provider.message_finished(m0[0], {'outcome': 'completed', 'status_code': 0}, True)
             first_published.set()
@@ -290,7 +290,7 @@ class UIProviderTests(unittest.TestCase):
             gate.event(ord('S'), False)
             self.assertTrue(provider.publication_ready.wait(1.5), 'settled focus after abort must publish quickly')
             m1 = provider.poll_messages(verified_only=True)
-            self.assertEqual([m.text for m in m1], ['Coelho Station, 2번째'])
+            self.assertEqual([m.text for m in m1], ['Coelho Station'])
             self.assertGreaterEqual(calls['aborted'], 1)
         finally:
             stop.set()
@@ -861,7 +861,7 @@ class UIProviderTests(unittest.TestCase):
         try:
             self.assertTrue(provider.publication_ready.wait(1.5))
             m0 = provider.poll_messages(verified_only=True)
-            self.assertEqual([m.text for m in m0], ['보험 재배포 화면, REDEPLOY, 1번째'])
+            self.assertEqual([m.text for m in m0], ['보험 재배포 화면, REDEPLOY'])
             provider.message_started(m0[0])
             provider.message_finished(m0[0], {'outcome': 'completed', 'status_code': 0}, True)
 
@@ -879,7 +879,7 @@ class UIProviderTests(unittest.TestCase):
             elapsed = time.monotonic() - t0
             self.assertLess(elapsed, 0.5)
             m1 = provider.poll_messages(verified_only=True)
-            self.assertEqual([m.text for m in m1], ['FREE SIDEWINDER, 2번째'])
+            self.assertEqual([m.text for m in m1], ['FREE SIDEWINDER'])
             self.assertEqual(counters['collision'], col_after_open)
             self.assertEqual(counters['radar'], radar_after_open)
             self.assertEqual(counters['hud'], hud_after_open)
@@ -2800,9 +2800,9 @@ class CollectorResolutionTests(unittest.TestCase):
         ))
 
         # 2. Live UIProvider worker test in both KO and EN.
-        for lang, screen_lbl, nav_lbl, info_lbl, ord1, ord2 in (
-            ('ko', '외부 패널', '내비게이션', '정보', '1번째', '2번째'),
-            ('en', 'External Panel', 'Navigation', 'Info', 'item 1', 'item 2'),
+        for lang, screen_lbl, nav_lbl, info_lbl in (
+            ('ko', '외부 패널', '내비게이션', '정보'),
+            ('en', 'External Panel', 'Navigation', 'Info'),
         ):
             with self.subTest(lang=lang), use_language(lang):
                 tick_distances = (
@@ -2917,7 +2917,7 @@ class CollectorResolutionTests(unittest.TestCase):
                 try:
                     # 1. Initial focus announces full panel + section + row + distance + ordinal.
                     m0 = _wait_msg(prov)
-                    self.assertEqual(m0.text, f'{screen_lbl}, {nav_lbl}, Coelho Station, 9.80Mm, {ord1}')
+                    self.assertEqual(m0.text, f'{screen_lbl}, {nav_lbl}, Coelho Station, 9.80Mm')
                     prov.message_started(m0)
                     prov.message_finished(m0, {'outcome': 'completed', 'status_code': 0}, True)
                     prov.publication_ready.clear()
@@ -2937,7 +2937,7 @@ class CollectorResolutionTests(unittest.TestCase):
                     # 3. Repeat speaks the freshest silent distance (4.30Ly) immediately.
                     rep = prov.repeat_messages()
                     self.assertEqual(len(rep), 1)
-                    self.assertEqual(rep[0].text, f'{screen_lbl}, {nav_lbl}, Coelho Station, 4.30Ly, {ord1}')
+                    self.assertEqual(rep[0].text, f'{screen_lbl}, {nav_lbl}, Coelho Station, 4.30Ly')
 
                     # 4. Focus move row 0 -> row 1 -> row 0 announces immediately with fresh distances.
                     with lock:
@@ -2946,7 +2946,7 @@ class CollectorResolutionTests(unittest.TestCase):
                     gate.event(ord('S'), True)
                     gate.event(ord('S'), False)
                     m1 = _wait_msg(prov)
-                    self.assertEqual(m1.text, f'Nav Beacon, 1.20Ls, {ord2}')
+                    self.assertEqual(m1.text, f'Nav Beacon, 1.20Ls')
                     prov.message_started(m1)
                     prov.message_finished(m1, {'outcome': 'completed', 'status_code': 0}, True)
                     prov.publication_ready.clear()
@@ -2956,7 +2956,7 @@ class CollectorResolutionTests(unittest.TestCase):
                     gate.event(ord('W'), True)
                     gate.event(ord('W'), False)
                     m2 = _wait_msg(prov)
-                    self.assertEqual(m2.text, f'Coelho Station, 10.1Mm, {ord1}')
+                    self.assertEqual(m2.text, f'Coelho Station, 10.1Mm')
                     prov.message_started(m2)
                     prov.message_finished(m2, {'outcome': 'completed', 'status_code': 0}, True)
                     prov.publication_ready.clear()
@@ -2967,7 +2967,7 @@ class CollectorResolutionTests(unittest.TestCase):
                     gate.event(ord(' '), True)
                     gate.event(ord(' '), False)
                     m_pop = _wait_msg(prov)
-                    self.assertEqual(m_pop.text, f'{info_lbl}, Coelho Station, 10.2Mm, {ord1}')
+                    self.assertEqual(m_pop.text, f'{info_lbl}, Coelho Station, 10.2Mm')
                     prov.message_started(m_pop)
                     prov.message_finished(m_pop, {'outcome': 'completed', 'status_code': 0}, True)
                     prov.publication_ready.clear()
@@ -2977,7 +2977,7 @@ class CollectorResolutionTests(unittest.TestCase):
                     gate.event(0x08, True)
                     gate.event(0x08, False)
                     m_pop_close = _wait_msg(prov)
-                    self.assertEqual(m_pop_close.text, f'{nav_lbl}, Coelho Station, 10.3Mm, {ord1}')
+                    self.assertEqual(m_pop_close.text, f'{nav_lbl}, Coelho Station, 10.3Mm')
                     prov.message_started(m_pop_close)
                     prov.message_finished(m_pop_close, {'outcome': 'completed', 'status_code': 0}, True)
                     prov.publication_ready.clear()
@@ -2994,7 +2994,7 @@ class CollectorResolutionTests(unittest.TestCase):
                     with lock:
                         state['queue'] = [row0_reopened]
                     m_reopen = _wait_msg(prov)
-                    self.assertEqual(m_reopen.text, f'{screen_lbl}, {nav_lbl}, Coelho Station, 10.5Mm, {ord1}')
+                    self.assertEqual(m_reopen.text, f'{screen_lbl}, {nav_lbl}, Coelho Station, 10.5Mm')
                 finally:
                     stop.set()
                     self.assertTrue(prov.stop().complete)

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import math
 import struct
 import time
-from typing import Any
+from typing import Any, Iterable
 
 from elite_access.native_client import NativeReadError
 from native.current_menu_probe import Limits, number
@@ -47,15 +47,18 @@ _FIRST = 0x80         # first object inside a slab
 _PROGRESS = (0x17C, 4)
 _TUNER = (0x18C, 4)
 _NOT_CALIBRATED = -1.0  # the tuner until the discovery scan was done in this system
-# In a signal object: id, state (first byte 1 while it exists, second byte 1 once found), position in metres from the
+# In a signal object: id, state (first byte 1 while it is in view, second byte 1 once found), position in metres from the
 # camera, place on the tuning bar, half width, lower and upper end of its type's band.
 _NO_ID = 0xFFFFFFFF
 _CLUSTER_BAND = (0.32, 0.35)  # asteroid clusters. The game does not count them as bodies.
 _OBJECT_STATE, _OBJECT_POSITION = 0x1C, 0x20
 _OBJECT_ID, _OBJECT_TUNING, _OBJECT_SIZE = 0x10, 0xA8, 0xB8
-# The scanner points to an object that lists every signal of the system, in view or not, found or not: number of
-# signals, then a pointer to an array of pointers to their objects.
-_SYSTEM, _SYSTEM_COUNT, _SYSTEM_LIST, _SYSTEM_SIZE, _SYSTEM_ROOM = (0x138, 8), 0x290, 0x298, 0x2A0, 1024
+# The scanner points to an object with two tables, which hold every signal of the system, in view or not, found or not: one
+# has the bodies and asteroid clusters, the other the rest. Each is a number of signals, a number of places and a pointer to
+# one bit for each place, set while it is in use, followed by the places: a key and a pointer to the signal. A place that is
+# not in use can still hold an old pointer. (The plain list at +0x290 has only what is in view, so it changes with each turn.)
+# A table is its count, then its room at 0x170 or 0x1B0 and its list at 0x178 or 0x1B8.
+_SYSTEM, _SYSTEM_TABLES, _SYSTEM_SIZE, _SYSTEM_ROOM = (0x138, 8), (0x168, 0x1A8), 0x1C0, 1024
 # The ship moves on, and zoomed in thousands of times that shows, so the positions are read often.
 _OBJECTS_PER_PACKET, _REFRESH_SECONDS = 16, 0.3
 _MATRIX = 0x1A0       # in the camera object: rows right, up, forward, each 3 floats padded to 16 bytes
@@ -63,7 +66,10 @@ _MATRIX = 0x1A0       # in the camera object: rows right, up, forward, each 3 fl
 # scanner zooms in. Compared with how far signals are drawn from the middle, from there up to a zoom of 41500.
 _COVERS = 0x380
 _ROOT_CLASS = 'FssHUDApp'
-_REOPENED_SECONDS = 3.0  # without a reading for this long, the screen may have been closed in between
+# The star or planet beside the ship covers a part of the sky, and the game does not zoom through it. Its size is known from
+# the cockpit. The scanner's list has the body too, and there the distance tells which one it is.
+_NEAR_BODY_SECONDS = 10.0  # our own choice: the cockpit is not read while the scanner is open, so this is from right before
+_SAME_DISTANCE = 0.01      # our own choice
 
 Vec3 = tuple[float, float, float]
 
@@ -79,9 +85,11 @@ class FssSnapshot:
     unfound: tuple[tuple[int, Vec3], ...] | None = None
     # Place on the tuning bar, 0.0 to 1.0, by id, for the same signals.
     tunings: dict[int, float] = field(default_factory=dict)
-    bodies: int = 0  # stars, planets and moons seen in the list since the scanner was opened, found or not
+    bodies: int = 0  # stars, planets and moons in the list, found or not
     unreadable: tuple[str, ...] = ()  # signals still to be found that cannot be used, and why
     calibrated: bool = True  # False until the discovery scan. Then only the view is known, and no signal is read.
+    hidden: frozenset[int] = frozenset()  # ids of signals that the star or planet beside the ship covers
+    hidden_by: str = ''  # 'star' or 'planet'
 
 
 @dataclass(frozen=True)
@@ -91,6 +99,10 @@ class FssText:
     tuned_type: str
     found: tuple[str, str, str, str] | tuple[()] = ()  # name, title of the detail, detail, distance in light seconds
     prompt: str = ''  # what to do first: hold the key of the discovery scan
+
+    @property
+    def says_something(self) -> bool:
+        return bool(self.tuned_type or self.prompt)
 
 
 def _heap(ptr: int) -> bool:
@@ -115,16 +127,17 @@ class FssSignal:
     found: bool
     tuning: float
     direction: Vec3
+    distance: float
 
 
 def parse_signal(raw: bytes, body_vtable: int, other_vtable: int) -> FssSignal | str | None:
-    """One object of the list. None for an unused one, and for one that cannot be used the reason why.
+    """One object of the list. None for one without a number, and for one that cannot be used the reason why.
 
     What an object is, is decided by its type and not by how likely its values look: a limit for the width once hid
     every gas giant. Only what the guide cannot work with is refused, and the caller reports it.
     """
     vtable, ident = struct.unpack_from('<Q', raw)[0], struct.unpack_from('<I', raw, _OBJECT_ID)[0]
-    if ident == _NO_ID or raw[_OBJECT_STATE] == 0:
+    if ident == _NO_ID:
         return None
     if vtable not in (body_vtable, other_vtable):
         return f'{ident}: unknown type'
@@ -132,29 +145,42 @@ def parse_signal(raw: bytes, body_vtable: int, other_vtable: int) -> FssSignal |
     tuning, _width, _low, high = struct.unpack_from('<4f', raw, _OBJECT_TUNING)
     position = struct.unpack_from('<3d', raw, _OBJECT_POSITION)
     size = math.hypot(*position)
-    usable = 0.0 < size < math.inf and 0.0 <= tuning <= 1.0 and high > 0.0  # a star has no place on the bar
+    placed = 0.0 < size < math.inf
+    usable = placed and 0.0 <= tuning <= 1.0 and high > 0.0  # a star has no place on the bar
     if not usable and not found:
         return f'{ident}: tuning {tuning:.4g} of {high:.4g}, distance {size:.4g}'
     is_body = vtable == body_vtable and not _CLUSTER_BAND[0] <= tuning <= _CLUSTER_BAND[1]
     return FssSignal(ident, is_body, found, tuning,
-                     tuple(part / size for part in position) if usable else (0.0, 0.0, 0.0))
+                     tuple(part / size for part in position) if placed else (0.0, 0.0, 0.0), size if placed else 0.0)
+
+
+def covered_by(body: FssSignal, radius: float, signals: Iterable[FssSignal]) -> frozenset[int]:
+    """The signals behind a body, as seen from the ship."""
+    if not 0.0 < radius < body.distance:
+        return frozenset()
+    edge = math.cos(math.asin(radius / body.distance))
+    return frozenset(row.ident for row in signals if row.distance > body.distance and row.ident != body.ident
+                     and sum(a * b for a, b in zip(row.direction, body.direction)) > edge)
 
 
 class FssSignals:
-    """Every signal that is not found yet: its direction, and its place on the tuning bar."""
+    """Every signal that is not found yet: its direction, and its place on the tuning bar. A new one for each opening."""
 
     def __init__(self) -> None:
-        self._last = self._tried = 0.0
+        self._tried = 0.0
         self.unfound: tuple[tuple[int, Vec3], ...] | None = None
         self.tunings: dict[int, float] = {}
-        self.bodies: set[int] = set()  # one can drop out of the list for a while, so they are collected
+        self.bodies = 0
         self.unreadable: tuple[str, ...] = ()
+        self._cover: tuple[int, float, str] | None = None  # id, radius and kind of the body beside the ship
+        self.hidden: frozenset[int] = frozenset()
 
-    def update(self, session: Any, system: int, system_slot: int, recipe: FssRecipe) -> None:
+    @property
+    def hidden_by(self) -> str:
+        return self._cover[2] if self._cover is not None else ''
+
+    def update(self, session: Any, system: int, system_slot: int, recipe: FssRecipe, near: Any = None) -> None:
         now = time.monotonic()
-        if now - self._last > _REOPENED_SECONDS:  # ids can stand for other signals now
-            self._tried, self.unfound, self.tunings, self.bodies, self.unreadable = 0.0, None, {}, set(), ()
-        self._last = now
         if now - self._tried < _REFRESH_SECONDS:
             return
         self._tried, base = now, session.module_base
@@ -164,9 +190,21 @@ class FssSignals:
         rows = [parse_signal(raw, base + recipe.body_vtable_rva, base + recipe.other_vtable_rva) for raw in objects]
         signals = {row.ident: row for row in rows if isinstance(row, FssSignal)}
         self.unreadable = tuple(row for row in rows if isinstance(row, str))
-        self.bodies |= {ident for ident, row in signals.items() if row.is_body}
+        self.bodies = sum(row.is_body for row in signals.values())
         self.unfound = tuple((ident, row.direction) for ident, row in signals.items() if not row.found)
         self.tunings = {ident: signals[ident].tuning for ident, _direction in self.unfound}
+        self._cover = self._cover or self._body_beside(signals.values(), near, now)
+        body = signals.get(self._cover[0]) if self._cover is not None else None
+        self.hidden = covered_by(body, self._cover[1], signals.values()) & self.tunings.keys() if body is not None else frozenset()
+
+    @staticmethod
+    def _body_beside(signals: Iterable[FssSignal], near: Any, now: float) -> tuple[int, float, str] | None:
+        """Which entry of the list is the body that the cockpit was near. None when that is not certain."""
+        far, radius = getattr(near, 'distance_m', None), getattr(near, 'radius_m', None)
+        if not far or not radius or now - near.captured_mono > _NEAR_BODY_SECONDS:
+            return None
+        same = [row for row in signals if row.is_body and abs(row.distance - far) <= _SAME_DISTANCE * far]
+        return (same[0].ident, radius, 'star' if near.is_star else 'planet') if len(same) == 1 else None
 
     @staticmethod
     def _system_slots(session: Any, system: int, slot: int, vtable: int) -> dict[int, int]:
@@ -175,13 +213,26 @@ class FssSignals:
             return {}
         try:
             session.begin(4, 200, fast=True)
-            head = session.read(system, _SYSTEM_SIZE, slot, system, _SYSTEM_SIZE)
-            count, array = struct.unpack_from('<Q', head, _SYSTEM_COUNT)[0], struct.unpack_from('<Q', head, _SYSTEM_LIST)[0]
-            if struct.unpack_from('<Q', head)[0] != vtable or not 0 < count <= _SYSTEM_ROOM or not _heap(array):
+            head, slots = session.read(system, _SYSTEM_SIZE, slot, system, _SYSTEM_SIZE), {}
+            if struct.unpack_from('<Q', head)[0] != vtable:
                 return {}
-            pointers = struct.unpack(f'<{count}Q', session.read(array, count * 8, system + _SYSTEM_LIST, array, count * 8))
+            for at in _SYSTEM_TABLES:
+                count, room, table = struct.unpack_from('<3Q', head, at)
+                if not count:
+                    continue
+                if not count <= room <= _SYSTEM_ROOM or room & room - 1 or not _heap(table):
+                    return {}
+                places = (room + 63) // 64 * 8  # after the bits, which come in groups of 64
+                size = places + room * 16
+                raw = session.read(table, size, system + at + 16, table, size)
+                used = int.from_bytes(raw[:places], 'little') & (1 << room) - 1
+                found = {struct.unpack_from('<Q', raw, place)[0]: table + place
+                         for place in (places + i * 16 + 8 for i in range(room) if used >> i & 1)}
+                if len(found) != count or not all(map(_heap, found)):
+                    return {}  # half a list would look like signals that were found
+                slots |= found
             _finish_packet(session, discard_only=True)
-            return {pointer: array + i * 8 for i, pointer in enumerate(pointers) if _heap(pointer)}
+            return slots
         except PacketAnchorChanged:
             return {}
         finally:
@@ -212,7 +263,8 @@ def _discard(session: Any) -> None:
             pass
 
 
-def read_fss_state(session: Any, signals: FssSignals | None = None) -> FssSnapshot | None:
+def read_fss_state(session: Any, signals: FssSignals | None = None, near: Any = None) -> FssSnapshot | None:
+    """``near`` is the star or planet beside the ship, as the cockpit's reader had it last (``NearBodyView``)."""
     recipe = KNOWN_FSS_RECIPES_BY_BUILD.get(session.build_id)
     ctrl_vt = KNOWN_SINGLETON_VTABLES_BY_BUILD.get(session.build_id, {}).get('FSSCtrl')
     if recipe is None or ctrl_vt is None or session.packet_id is not None:
@@ -243,9 +295,9 @@ def read_fss_state(session: Any, signals: FssSignals | None = None) -> FssSnapsh
         zoom = 1.0 / covers
         if tuner == _NOT_CALIBRATED or signals is None:
             return FssSnapshot(tuner, *rows, zoom, calibrated=tuner != _NOT_CALIBRATED)
-        signals.update(session, struct.unpack('<Q', fields[_SYSTEM])[0], ctrl + _SYSTEM[0], recipe)
+        signals.update(session, struct.unpack('<Q', fields[_SYSTEM])[0], ctrl + _SYSTEM[0], recipe, near)
         return FssSnapshot(tuner, *rows, zoom, signals.unfound, signals.tunings,
-                           len(signals.bodies), signals.unreadable)
+                           signals.bodies, signals.unreadable, hidden=signals.hidden, hidden_by=signals.hidden_by)
     except PacketAnchorChanged:
         return None  # something moved while it was read; the next poll tries again
     finally:
@@ -253,24 +305,18 @@ def read_fss_state(session: Any, signals: FssSignals | None = None) -> FssSnapsh
 
 
 class FssScreen:
-    """The body type the scanner is tuned to, and the details of a signal it has zoomed in on."""
+    """The body type the scanner is tuned to, and the details of a signal it has zoomed in on.
+
+    The game builds this screen anew on every opening and may reuse addresses, so nothing learned about the last one counts.
+    That is why each opening gets a new one of these, and why the class names are kept here and not in the reader's shared cache.
+    """
 
     def __init__(self) -> None:
-        self.invalidate()
-
-    def invalidate(self) -> None:
         self._where: tuple[int, int, int] | None = None
         self._cache: UISessionCache | None = None
-        self._last_read = 0.0
 
     def read_text(self, session: Any) -> FssText | None:
         """What the screen shows, or None when it could not be read."""
-        # The game builds this screen anew on every opening and may reuse addresses, so nothing learned about the
-        # last one counts. That is also why the class names are kept here and not in the reader's shared cache.
-        now = time.monotonic()
-        if now - self._last_read > _REOPENED_SECONDS:
-            self.invalidate()
-        self._last_read = now
         if self._where is None or self._cache is None:
             self._where, self._cache = None, UISessionCache(session.module_base)
         cache = self._cache
@@ -284,14 +330,15 @@ class FssScreen:
             text = None
             if self._where is not None:
                 text = self._read(io, session, cache, *self._where)
-                if text is None:
-                    self._where = None
             else:
                 for where in self._resources(io, session):
-                    text = self._read(io, session, cache, *where)
-                    if text is not None:
-                        self._where = where
+                    here = self._read(io, session, cache, *where)
+                    if here is not None and (text is None or here.says_something):
+                        text, self._where = here, where
+                    if text is not None and text.says_something:
                         break
+            if text is None or not text.says_something:
+                self._where = None  # perhaps this is still the screen of the last opening, so look for it again
             end = _finish_packet(session, discard_only=False)
             return text if isinstance(end, dict) and end.get('validated') is True else None
         except (PacketAnchorChanged, UIReadAborted):

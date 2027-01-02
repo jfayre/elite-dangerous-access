@@ -50,6 +50,14 @@ class RouteHop:
 
 
 @dataclass(frozen=True)
+class RouteEnd:
+    """A station, settlement, carrier, planet or moon where the plotted route ends."""
+
+    system_address: int
+    name: str = ''  # empty when it is not known
+
+
+@dataclass(frozen=True)
 class LocationRouteView:
     """Live location, station, nav-target destination, and plotted route hops."""
 
@@ -66,6 +74,7 @@ class LocationRouteView:
     destination_body_id: int | None = None
     route_hops: tuple[RouteHop, ...] = ()
     route_remaining_jumps: int = 0
+    route_end: RouteEnd | None = None  # None when the route ends at the system itself
 
     @property
     def route_destination(self) -> str:
@@ -319,9 +328,11 @@ class DataFlowSnapshot:
             if hop.distance_ly is not None:
                 entry['Distance'] = hop.distance_ly
             hops.append(entry)
+        end = self.location_route.route_end
         return {
             'event': 'NavRoute',
             'Route': hops,
+            **({'End': {'SystemAddress': end.system_address, 'Name': end.name}} if end is not None else {}),
         }
 
     def to_modules_info_dict(self) -> dict[str, Any]:

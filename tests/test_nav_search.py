@@ -11,10 +11,12 @@ import unittest
 from unittest import mock
 
 from elite_access.dashboard_input import DashboardKeyGate
-from elite_access.nav_search import NavSearch, SignalWords
+from elite_access.i18n import use_language
+from elite_access.nav_search import NavSearch
 from elite_access.nav_walk import NavWalk, panel_keys, shorter_way
 from elite_access.object_list import LIGHT_YEAR_M
 from elite_access.runtime.nav_search_keys import NavSearchMixin
+from elite_access.signal_words import SignalWords
 from native.scaleform.screens.navigation import NavList, NavRow
 
 SITE = {'$MULTIPLAYER_SCENARIO14_TITLE;': 'Resource Extraction Site', '$MULTIPLAYER_SCENARIO78_TITLE;': 'Resource Extraction Site [High]',
@@ -58,6 +60,49 @@ class Matching(unittest.TestCase):
     def test_never_says_what_the_game_does_not_show(self):
         self.assertEqual(self.ids('emissions'), [])
         self.assertTrue(search('unidentified').say().startswith('Unidentified signal source, '))
+
+    def test_the_signal_of_a_mission(self):
+        rows = (NavRow(1, '$USS_WeaponsFire;', None, None, 7e10), NavRow(2, '$USS_Mission; $USS_TradingBeacon;', None, None, 98596462592.0, mission=True))
+        found = search('mission', rows)
+        self.assertEqual([r.id for r in found.matches], [2])
+        self.assertEqual(found.say(), 'Mission: Unidentified signal source, 329 light seconds, mission objective, 1 of 1')
+        self.assertEqual(search('trading', rows).matches, [])  # the game does not show what it is
+
+    def test_the_signals_of_a_mission_as_the_running_game_had_them(self):
+        """2027-01-02: only the moons were found, because of the threat level and because of the code without a kind."""
+        rows = (NavRow(1, 'LHS 1604 B 5 d', 'landable moon', None, 2.4e11, mission=True),
+                NavRow(2, '$USS_Mission; $USS_Type_MissionTarget; $USS_ThreatLevel:#threatLevel=2;', None, None, 2.4e11, mission=True),
+                NavRow(3, '$USS_Mission; $USS;', None, None, 2.4e11, mission=True), NavRow(4, '$USS;', None, None, 7e10))
+        for lang in ('en', 'ko'):
+            with self.subTest(lang=lang), use_language(lang):
+                for typed in ('mission', 'miss'):
+                    found = search(typed, rows)
+                    self.assertEqual([r.id for r in found.matches][:2], [2, 3])  # before the moon
+                    self.assertTrue(found.say().startswith('Mission: Target [Threat 2], '))
+                    self.assertTrue(found.step(1).startswith('Mission: Unidentified signal source, '))
+        with use_language('en'):
+            self.assertEqual([r.id for r in search('mission', rows).matches], [2, 3, 1])
+            self.assertEqual([r.id for r in search('unidentified', rows).matches], [4, 3])
+
+    def test_an_identified_source_without_known_words_is_not_called_unidentified(self):
+        """The game shows the name of such a source, so the mod must not say that nobody knows it."""
+        rows = (NavRow(1, '$USS_Type_VeryValuableSalvage; $USS_ThreatLevel:#threatLevel=0;', None, None, 7e10),
+                NavRow(2, '$USS_Type_VeryValuableSalvage;', None, None, 8e10))
+        found = search('unidentified', rows)
+        self.assertEqual(found.matches, [])
+        self.assertEqual(found.say(), 'Nothing found for unidentified. 2 rows have a name that the mod can not read')
+
+    def test_the_journal_names_the_kinds_of_sources(self):
+        found = SignalWords()
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'Journal.1.log').write_text(''.join(json.dumps(event) + '\n' for event in (
+                {'event': 'USSDrop', 'USSType': '$USS_Type_MissionTarget;', 'USSType_Localised': 'Ziel', 'USSThreat': 2},
+                {'event': 'FSSSignalDiscovered', 'SignalName': '$USS_PowerConvoy;', 'SignalName_Localised': 'Unidentified signal source',
+                 'USSType': '$USS_Type_PowerConvoy;', 'USSType_Localised': 'Power Convoy'})), encoding='utf-8')
+            found.update(Path(folder))
+        self.assertEqual(found.name('$USS_Mission; $USS_Type_MissionTarget; $USS_ThreatLevel:#threatLevel=2;'), 'Mission: Ziel [Threat 2]')
+        self.assertEqual(found.name('$USS_Type_PowerConvoy; $USS_ThreatLevel:#threatLevel=5;'), 'Power Convoy [Threat 5]')
+        self.assertEqual(found.name('$USS_PowerConvoy;'), 'Unidentified signal source')  # not before the game says it
 
     def test_what_is_said(self):
         s = search('step')

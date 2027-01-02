@@ -37,8 +37,12 @@ def _tile_price(graph: DiscoveryPacket, obj: dict, cache: UISessionCache | None,
 
 
 def _fits_nowhere(graph: DiscoveryPacket, obj: dict, cache: UISessionCache | None) -> bool:
-    """Whether the game counts no slot for this module. The tile knows it before the panel says why."""
+    """Whether the game counts no slot for this module. The tile knows it before the panel says why.
+
+    For a module stored at another station (``_storageStatus`` 1) the count is always 0 and means nothing.
+    """
     return (_read_field_fast(graph, obj, '_availableItemSlots', 'uint32', cache) == 0
+            and not _read_field_fast(graph, obj, '_storageStatus', 'uint32', cache)
             and _read_field_fast(graph, obj, '_isEquipped', 'boolean', cache) is False)
 
 

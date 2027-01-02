@@ -235,12 +235,14 @@ class KeyboardPresetTests(unittest.TestCase):
         self.assertEqual(applied['preset_by_context']['general'], PRESET_NAME)
         self.assertEqual(applied['preset_by_context']['ship'], PRESET_NAME)
         self.assertEqual(applied['preset_by_context']['srv'], PRESET_NAME)
-        self.assertEqual(applied['preset_by_context']['on_foot'], 'KeyboardMouseOnly')
+        self.assertEqual(applied['preset_by_context']['on_foot'], PRESET_NAME)
         self.assertTrue((self.bdir / PRESET_FILENAME).is_file())
         self.assertTrue((self.bdir / BACKUP_FILENAME).is_file())
 
         parsed = read_bindings(directory=self.bdir, install_root=self.install)
         self.assertTrue(parsed['confirmed'])
+        # EDCoPilot reads no key at all from a file that starts with a byte order mark.
+        self.assertTrue((self.bdir / PRESET_FILENAME).read_bytes().startswith(b'<?xml '))
         preset_xml = (self.bdir / PRESET_FILENAME).read_text(encoding='utf-8-sig')
         xml_root = ET.fromstring(preset_xml)
 
@@ -393,9 +395,14 @@ class KeyboardPresetTests(unittest.TestCase):
             self.assertEqual(applied['preset_by_context']['general'], PRESET_NAME)
             self.assertEqual(applied['preset_by_context']['ship'], PRESET_NAME)
             self.assertEqual(applied['preset_by_context']['srv'], PRESET_NAME)
-            self.assertEqual(applied['preset_by_context']['on_foot'], 'KeyboardMouseOnly')
+            self.assertEqual(applied['preset_by_context']['on_foot'], PRESET_NAME)
 
             xml_root = ET.fromstring((bdir / PRESET_FILENAME).read_text(encoding='utf-8-sig'))
+            stock = ET.fromstring(km_binds.read_text(encoding='utf-8-sig'))
+            on_foot = [child.tag for child in stock if 'Humanoid' in child.tag]
+            self.assertGreater(len(on_foot), 50)
+            for tag in on_foot:  # the keys on foot stay those of the game
+                self.assertEqual(*(ET.canonicalize(ET.tostring(r.find(tag)), strip_text=True) for r in (xml_root, stock)))
             allowed_stock_pairs = (
                 {'SteerLeftButton', 'BuggyRollLeftButton'},
                 {'SteerRightButton', 'BuggyRollRightButton'},
@@ -463,6 +470,58 @@ class KeyboardPresetTests(unittest.TestCase):
     def _apply(self) -> tuple[dict, ET.Element]:
         result = apply_keyboard_preset(directory=self.bdir, install_root=self.install)
         return result, ET.fromstring((self.bdir / PRESET_FILENAME).read_text(encoding='utf-8-sig'))
+
+    def _write_custom(self, name: str, on_foot_key: str) -> None:
+        (self.bdir / f'{name}.4.2.binds').write_text(
+            f'<Root PresetName="{name}" MajorVersion="4" MinorVersion="2"><HumanoidJumpButton>'
+            f'<Primary Device="Keyboard" Key="{on_foot_key}" /><Secondary Device="{{NoDevice}}" Key="" />'
+            '</HumanoidJumpButton><HumanoidExtra><Primary Device="Keyboard" Key="Key_9" /></HumanoidExtra></Root>',
+            encoding='utf-8')
+
+    def _stock_jump_on(self, key: str) -> None:
+        stock = self.install / 'Products' / 'elite-dangerous-odyssey-64' / 'ControlSchemes' / 'KeyboardMouseOnly.binds'
+        stock.write_text(SAMPLE_BASE_BINDS.replace(
+            '</Root>', f'<HumanoidJumpButton><Primary Device="Keyboard" Key="{key}" />'
+            '<Secondary Device="{NoDevice}" Key="" /></HumanoidJumpButton></Root>'), encoding='utf-8')
+
+    def _select(self, ship: str, on_foot: str) -> None:
+        (self.bdir / 'StartPreset.4.start').write_text(f'{ship}\n{ship}\n{ship}\n{on_foot}\n', encoding='utf-8')
+
+    def test_on_foot_keeps_the_games_keys_when_the_ship_has_another_layout(self) -> None:
+        self._stock_jump_on('Key_Space')
+        self._write_custom('Custom', 'Key_P')
+        self._select('Custom', 'KeyboardMouseOnly')
+        result, root = self._apply()
+        self.assertEqual(result['preset_by_context']['on_foot'], PRESET_NAME)
+        self.assertEqual(self._slots(root, 'HumanoidJumpButton')[0], ('Keyboard', 'Key_Space', []))
+        self.assertIsNone(root.find('HumanoidExtra'))  # a key that did nothing on foot before
+        restore_keyboard_preset(directory=self.bdir, install_root=self.install)
+        self.assertEqual((self.bdir / 'StartPreset.4.start').read_text(encoding='utf-8').split()[3], 'KeyboardMouseOnly')
+
+    def test_a_players_own_layout_on_foot_stays(self) -> None:
+        self._stock_jump_on('Key_Space')
+        self._write_custom('Custom', 'Key_P')
+        self._select('KeyboardMouseOnly', 'Custom')
+        before = (self.bdir / 'Custom.4.2.binds').read_bytes()
+        result, _root = self._apply()
+        self.assertTrue(result['active'])
+        self.assertEqual(result['preset_by_context']['on_foot'], 'Custom')
+        self.assertEqual((self.bdir / 'Custom.4.2.binds').read_bytes(), before)
+
+    def test_reapplying_keeps_keys_changed_on_foot(self) -> None:
+        self._stock_jump_on('Key_Space')
+        self._write_custom(PRESET_NAME, 'Key_P')
+        self._select(PRESET_NAME, PRESET_NAME)
+        result, root = self._apply()
+        self.assertEqual(result['preset_by_context']['on_foot'], PRESET_NAME)
+        self.assertEqual(self._slots(root, 'HumanoidJumpButton')[0], ('Keyboard', 'Key_P', []))
+
+    def test_a_damaged_own_file_gives_the_games_keys_on_foot(self) -> None:
+        self._stock_jump_on('Key_Space')
+        (self.bdir / PRESET_FILENAME).write_text('<Root', encoding='utf-8')
+        self._select(PRESET_NAME, PRESET_NAME)
+        _result, root = self._apply()
+        self.assertEqual(self._slots(root, 'HumanoidJumpButton')[0], ('Keyboard', 'Key_Space', []))
 
     def _slots(self, root: ET.Element, action: str) -> list[tuple]:
         return [(el.get('Device'), el.get('Key'), [m.get('Key') for m in el.findall('Modifier')])

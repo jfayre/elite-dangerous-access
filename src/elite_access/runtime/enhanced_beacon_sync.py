@@ -907,6 +907,7 @@ class EnhancedBeaconSyncMixin:
             lost = supercruise_now and self._lost_the_planet(planet, now_m)
             if planet is None and (just_left or lost) and not interdicted_now and getattr(raw_cmp, 'source', 'compass') == 'compass':
                 blind = self._beacon_blind = True
+            scoop_star = self._star_to_scoop() if supercruise_now else None
             solution = self._quiet_solution(raw_cmp) if blind else router.evaluate(
                 raw_cmp,
                 radar_snap=rad_snap,
@@ -921,7 +922,8 @@ class EnhancedBeaconSyncMixin:
                 recent_jump_arrival=recent_jump_now,
                 impact=impact_now,
                 overheating=overheating_now,
-                scooping=scooping_now,
+                scooping=scooping_now or scoop_star is not None,
+                scoop_star=scoop_star,
                 heat_pct=fresh_heat,
                 obscured_armed=obscured_now,
                 planet_guided=self._ball_of_the_planet(rad_snap) if planet is not None else None,

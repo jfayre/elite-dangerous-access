@@ -20,6 +20,7 @@ OWN_SIZE_M = 60.0  # our own choice: a hit this near to a ship, a chunk or a can
 ROCK_REACH = 2.0  # our own choice: the box around a rock reaches this much farther than our estimate of its surface
 NEAR_M = 100.0  # our own choice
 GROUND = 'ground'  # the key of flat ground that the pilot is led to. It is not in the list, and landing.py knows where it is
+SCOOP = 'scoop'  # the first part of the key of the place where a star can be scooped, and the star's own key follows. See scooping.py
 FOOT = 'foot'  # the first part of the key of a thing that the player walks to, see on_foot.py
 UNREAD = ('unread',)  # what the game has targeted was not known when the tracking began
 LOST_S = 4.0  # our own choice: an object that is missing for this long is gone
@@ -132,6 +133,8 @@ class ObjectTrackingMixin:
 
     def _find_tracked(self, tracked: Tracked, objects: tuple) -> Any:
         """The tracked thing as it is now, or None while it can't be seen."""
+        if tracked.key[0] == SCOOP:
+            return self._scoop_place(tracked.key, objects)
         if tracked.key[0] != GROUND:
             return next((o for o in objects if o.key == tracked.key), None)
         from native.surroundings import SpaceObject
@@ -288,6 +291,23 @@ class ObjectTrackingMixin:
             return collision
         return cleared
 
+    def _seen_from_scoop(self, found: Any) -> tuple[tuple[float, float, float], float] | None:
+        """The direction that brings the cargo scoop to tracked cargo, and how far off the path is, where 1 is just good enough.
+
+        The scoop sits below and behind the nose. Flying the nose at a canister pushes it away, which happened on 1 January 2027.
+        None while the scoop is in, for everything that can't be scooped, and when nobody knows where the scoop is. Safe on every thread."""
+        from native.scaleform.hud.compass_math import cargo_scoop_allowed_m
+        from native.surroundings import CARGO, CHUNK, MATERIAL
+
+        place = getattr(getattr(self, '_latest_radar_snap', None), 'scoop_place', None)
+        if place is None or found is None or found.kind not in (CARGO, CHUNK, MATERIAL) or self._read_valid_state('controls.cargo_scoop') is not True:
+            return None
+        way = [u * found.distance_m - p for u, p in zip(found.unit_ruf, place)]
+        far = math.hypot(*way)
+        if far < 0.1:
+            return None
+        return (way[0] / far, way[1] / far, way[2] / far), round(math.hypot(way[0], way[1]) / cargo_scoop_allowed_m(far), 3)
+
     def _tracked_compass_snapshot(self) -> Any:
         """Where the tracked object is, for the beacon. Safe on every thread."""
         tracked, seen = getattr(self, '_tracked_object', None), getattr(self, '_tracked_seen', None)
@@ -298,17 +318,23 @@ class ObjectTrackingMixin:
             known = found is not None and aim is not None and not aim.quiet
         else:
             objects = self._objects_around()
-            found = next((o for o in objects or () if o.key == tracked.key and o.unit_ruf is not None), None)
+            found = self._find_tracked(tracked, objects or ())
+            found = found if found is not None and found.unit_ruf is not None else None
             # An object that is not in the list right now keeps its place for a moment, but not across a long gap.
             known = found is not None or (objects is not None and time.monotonic() - seen[1] < LOST_S)
             found = found or seen[0]
+            known = known and not (tracked.key[0] == SCOOP and self._scoop_rests(tracked.key))
         from native.radar_bridge import radar_local_to_compass_vector
         from native.scaleform.models import CompassSnapshot
         right, up, forward = found.unit_ruf if found is not None else (0.0, 0.0, 1.0)
+        from_scoop = self._seen_from_scoop(found)
+        if from_scoop is not None:
+            right, up, forward = from_scoop[0]
         vector, azimuth, elevation, off_axis, in_front, aligned = radar_local_to_compass_vector(right, up, forward)
         return CompassSnapshot(
             # The last direction is wrong as soon as the ship turns. Without a reading the beacon is quiet, and not on something else.
             active=known, in_front=in_front, prev_dir=1 if in_front else 3, raw_x=round(right * 1000), raw_y=round(up * 1000),
             vector=vector, azimuth_deg=azimuth, elevation_deg=elevation, off_axis_deg=off_axis, aligned=aligned, validated=True,
             source='tracked', target_name=tracked.name[:1].upper() + tracked.name[1:],
-            target_distance=distance_text(found.distance_m) or None if found is not None else None)
+            target_distance=distance_text(found.distance_m) or None if found is not None else None,
+            scoop_path_error=from_scoop[1] if from_scoop is not None else None)

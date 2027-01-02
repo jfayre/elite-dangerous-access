@@ -47,6 +47,7 @@
       "targeting_handle2_offset": "0x328",
       "targeting_mode_offset": "0x318",
       "targeting_offset": "0x468",
+      "targeting_ship_offset": "0x2f8",
       "xform_dyn_vel_offset": "0x2b8",
       "xform_dynamic_vtable_rva": "0x55f5a30",
       "xform_static_pos_offset": "0x178",
@@ -67,7 +68,7 @@
     }
   },
   "build_id": "b1e9c86ca6c3d7ea693cc86972562cedd6251702b19d1e1565b37108378ae8ae",
-  "content_sha256": "60f3636b1885b5af1d2f11c4ed61c6651111084cbd8e08776549b04e49e1c026",
+  "content_sha256": "f665940e02b6ffa93324f0ca80af379cf82bd8fe55113b22c4ccfc7bd71faef9",
   "game_version": "4.5.0.2",
   "pools": {
     "data_flow": [

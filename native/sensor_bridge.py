@@ -124,6 +124,8 @@ class SensorSnapshot:
     own_axes: tuple[tuple[float, float, float], ...] | None = None  # right, up, forward
     gun_ranges: tuple[tuple[float, float], ...] | None = None  # see native/gun_ranges.py
     guns_locked: bool | None = None
+    turrets: tuple[Any, ...] | None = None  # native.gun_ranges.Turret, or None when that is not known
+    scoop_place: tuple[float, float, float] | None = None  # see native/scoop_place.py
     own_hit: int | None = None  # when we last hit the target
 
     @property
@@ -355,6 +357,7 @@ def read_sensor_snapshot(
     t_mode_off = recipe['targeting_mode_offset']
     t_h1_off = recipe['targeting_handle1_offset']
     t_h2_off = recipe['targeting_handle2_offset']
+    t_ship_off = recipe.get('targeting_ship_offset')
 
     cache_matches_build = (
         cache is not None
@@ -422,15 +425,18 @@ def read_sensor_snapshot(
 
         # 3) Read locked target handle from TargetingSystem
         if _is_plausible_user_ptr(targ_if):
-            t_need = max(t_mode_off + 4, t_h1_off + 8, t_h2_off + 8)
+            t_need = max(t_mode_off + 4, t_h1_off + 8, t_h2_off + 8, (t_ship_off or 0) + 8)
             reads_used += 1
             traw = session.read(targ_if, t_need, ss_base + targ_off, targ_if, t_need)
             if len(traw) >= t_need:
                 t_mode = struct.unpack_from('<I', traw, t_mode_off)[0]
                 if t_mode == 1:
-                    cand = struct.unpack_from('<Q', traw, t_h1_off)[0]
-                    if _is_plausible_user_ptr(cand):
-                        locked_handle = cand
+                    # On 1 January 2027 both led to the same ship, canister or material, and only with a subsystem chosen did they differ.
+                    for off in (t_ship_off, t_h1_off):
+                        cand = struct.unpack_from('<Q', traw, off)[0] if off is not None else 0
+                        if _is_plausible_user_ptr(cand):
+                            locked_handle = cand
+                            break
                 elif t_mode == 2:
                     cand = struct.unpack_from('<Q', traw, t_h2_off)[0]
                     if _is_plausible_user_ptr(cand):
@@ -572,21 +578,35 @@ def read_sensor_snapshot(
         except Exception:
             pass
 
-    # 7) How far the guns of the active fire group reach. It only matters with a target.
-    gun_ranges = guns_lock = own_hit = None
-    if locked_c is not None and cache is not None and cache_matches_build:
+    # 7) Our turrets, and how far the guns of the active fire group reach. The reach only matters with a target.
+    gun_ranges = guns_lock = own_hit = turrets = None
+    if cache is not None and cache_matches_build:
         try:
             from native.gun_ranges import GunCache, guns_locked, read_gun_ranges, read_own_hit
 
             guns = getattr(cache, 'guns', None)
             if not isinstance(guns, GunCache):
                 guns = cache.guns = GunCache()
-            gun_ranges = read_gun_ranges(
+            reach = read_gun_ranges(
                 session, build_id=build_id, sensor=ss_base, sensor_type=sensor_vt, cache=guns, now=now)
-            guns_lock = guns_locked(guns)
-            own_hit = read_own_hit(
-                session, build_id=build_id, target=locked_c.entity, sensor=ss_base, sensor_type=sensor_vt, cache=guns, now=now)
+            turrets = guns.turrets
+            if locked_c is not None:
+                gun_ranges, guns_lock = reach, guns_locked(guns)
+                own_hit = read_own_hit(
+                    session, build_id=build_id, target=locked_c.entity, sensor=ss_base, sensor_type=sensor_vt, cache=guns, now=now)
         except Exception:  # an extra, and the contacts have to go on without it
+            pass
+
+    # 8) Where the cargo scoop sits, for the beacon to a canister.
+    scoop = None
+    if cache is not None and cache_matches_build:
+        try:
+            from native.scoop_place import ScoopCache, read_scoop_place
+
+            if not isinstance(getattr(cache, 'scoop', None), ScoopCache):
+                cache.scoop = ScoopCache()
+            scoop = read_scoop_place(session, build_id=build_id, sensor=ss_base, sensor_type=sensor_vt, cache=cache.scoop, now=now)
+        except Exception:  # an extra as well
             pass
 
     return SensorSnapshot(
@@ -610,4 +630,6 @@ def read_sensor_snapshot(
         gun_ranges=gun_ranges,
         guns_locked=guns_lock,
         own_hit=own_hit,
+        turrets=turrets,
+        scoop_place=scoop,
     )

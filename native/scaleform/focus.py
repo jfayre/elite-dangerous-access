@@ -94,7 +94,7 @@ def _read_dialog_box_focus(
             'control_class': 'components::DialogButton',
             'texts': tuple(texts_list),
             'description': body,
-            'focused_index': None,  # control_name tells the buttons apart, and "item 2" says nothing in a question
+            'focused_index': None,  # control_name tells the buttons apart
             'enabled': True,
             'toggled': None,
             'expanded': None,

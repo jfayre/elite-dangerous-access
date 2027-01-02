@@ -6,36 +6,43 @@ This page describes every key and feature of the mod in full. If you are new to 
 
 1. [Preset keys](#preset-keys)
 2. [Cockpit panels](#cockpit-panels)
-3. [Ship dashboard](#ship-dashboard)
-4. [Left Alt keys](#left-alt-keys)
-5. [Global keys](#global-keys)
-6. [Beacon sounds](#beacon-sounds)
-7. [Prompts of the ship](#prompts-of-the-ship)
-8. [Object list](#object-list)
-9. [Synthesis](#synthesis)
-10. [Finding a place on the Navigation tab](#finding-a-place-on-the-navigation-tab)
-11. [Navigation details line by line](#navigation-details-line-by-line)
-12. [Reading a mission](#reading-a-mission)
-13. [Buying and selling goods](#buying-and-selling-goods)
-14. [Fitting modules to the ship](#fitting-modules-to-the-ship)
-15. [Galaxy map and system map](#galaxy-map-and-system-map)
-16. [Arrival at a star](#arrival-at-a-star)
-17. [Supercruise by hand](#supercruise-by-hand)
-18. [A planet or star in the way](#a-planet-or-star-in-the-way)
-19. [Around a planet](#around-a-planet)
-20. [Landing on open ground](#landing-on-open-ground)
-21. [Driving an SRV](#driving-an-srv)
-22. [Docking](#docking)
-23. [Obstacles](#obstacles)
-24. [Interdictions](#interdictions)
-25. [Fire groups](#fire-groups)
-26. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
-27. [Combat](#combat)
-28. [Full Spectrum Scanner](#full-spectrum-scanner)
+3. [Options of the game](#options-of-the-game)
+4. [Ship dashboard](#ship-dashboard)
+5. [Left Alt keys](#left-alt-keys)
+6. [Global keys](#global-keys)
+7. [Beacon sounds](#beacon-sounds)
+8. [Prompts of the ship](#prompts-of-the-ship)
+9. [Object list](#object-list)
+10. [Synthesis](#synthesis)
+11. [Finding a place on the Navigation tab](#finding-a-place-on-the-navigation-tab)
+12. [Navigation details line by line](#navigation-details-line-by-line)
+13. [Reading a mission](#reading-a-mission)
+14. [Buying and selling goods](#buying-and-selling-goods)
+15. [Fitting modules to the ship](#fitting-modules-to-the-ship)
+16. [Galaxy map and system map](#galaxy-map-and-system-map)
+17. [Arrival at a star](#arrival-at-a-star)
+18. [Supercruise by hand](#supercruise-by-hand)
+19. [A planet or star in the way](#a-planet-or-star-in-the-way)
+20. [Around a planet](#around-a-planet)
+21. [Landing on open ground](#landing-on-open-ground)
+22. [Driving an SRV](#driving-an-srv)
+23. [Docking](#docking)
+24. [Obstacles](#obstacles)
+25. [Interdictions](#interdictions)
+26. [Fire groups](#fire-groups)
+27. [Weapon range and the lock tone](#weapon-range-and-the-lock-tone)
+28. [Combat](#combat)
+29. [Full Spectrum Scanner](#full-spectrum-scanner)
 
 ## Preset keys
 
-These are the keys of the `EliteAccessKeyboard` preset, which you apply on the **Mod** tab of the mod's launcher. It backs up your keys and does not touch the game's installation. It keeps what you have set on a stick, throttle or gamepad, including reversed directions, dead zones and the throttle range. The game stores two inputs for each action, so the preset's key takes the first place and your button the second. If you had two buttons on the same action, the launcher names the action whose second button was replaced. Each time you apply the preset, a copy of the old file is saved in the game's `Bindings` folder, with a name ending in `.bak`. To add a stick, see [Use a flight stick](../tutorial.md#use-a-flight-stick) in the tutorial.
+These are the keys of the `EliteAccessKeyboard` preset, which you apply on the **Mod** tab of the mod's launcher. It backs up your keys and does not touch the game's installation. It keeps what you have set on a stick, throttle or gamepad, including reversed directions, dead zones and the throttle range. The game stores two inputs for each action, so the preset's key takes the first place and your button the second. If you had two buttons on the same action, the launcher names the action whose second button was replaced. Each time you apply the preset, a copy of the old file is saved in the game's `Bindings` folder, with a name ending in `.bak`.
+
+The preset does not change your keys on foot. If you use one of the game's built-in layouts there, its keys are copied into the preset, and the game then uses the preset for all four groups of controls, which are general, ship, SRV and on foot. Programs such as EDCoPilot look for a layout file in the `Bindings` folder, and a built-in layout has none there. If you have your own layout on foot, the game keeps using it.
+
+If EDCoPilot says that it can't find your key binds file, or that keys are missing although they are set, close the game, apply the preset again and restart EDCoPilot. Applying it sets the keyboard keys for general, ship and SRV back to those of the preset. EDCoPilot may then warn that the menus and the galaxy map camera share `W`, `A`, `S` and `D`. To make it use the arrow keys in menus, close EDCoPilot and set `BindFavorsPrimaryMapping` to `0` in its `EDCoPilot.ini` file.
+
+To add a stick, see [Use a flight stick](../tutorial.md#use-a-flight-stick) in the tutorial.
 
 - **Right-Hand 3-Axis Rotation (no mouse drift):** `K` Pitch Up, `I` Pitch Down (as on a flight stick, the lower key pulls the nose up), `J` Yaw Left, `L` Yaw Right, `U` Roll Left, `O` Roll Right.
 - **Left-Hand 3-Axis Thrust & Throttle:** `W`/`S` throttle up/down, `A`/`D` lateral thrust left/right, `R`/`F` vertical thrust up/down, `X` 0% Stop, `Tab` Engine Boost; throttle presets on `Shift+1` (25%), `Shift+2` (50%), `Shift+3` (75% Supercruise 7-second deceleration), `Shift+4` (100%).
@@ -51,10 +58,19 @@ These are the keys of the `EliteAccessKeyboard` preset, which you apply on the *
 - `4`: **Internal Panel** (Home, Modules, Fire Groups, Ship, Inventory/Cargo, Status).
 - Inside panels: `Q`/`E` switch top tabs, Arrow keys move focus, `Space`/`Enter` selects, `Backspace`/`Escape` goes back.
 
+## Options of the game
+
+Some rows in the game's options hold further settings, and the mod says "collapsed" or "expanded" on them. `=` (Equals) opens and closes such a row. Under **Audio**, for example, it opens **Voice Volume**, and the rows below it then set the voices of the ship, the suit and other pilots one by one. The mod says the state on the button of the row and leaves it out on the slider.
+
+A list to choose from, such as **Optimise For**, also says "collapsed". `Space` opens that one.
+
+`=` is the game's own default for the control **UI Nested Toggle**, and the preset keeps it.
+
 ## Ship dashboard
 
 - Press `/` (or Numpad `/`) to open the dashboard; press `Escape` or `/` to close.
 - Use Left/Right arrows for categories, Up/Down arrows for items, and `Enter`/`Space` to hear details or trigger a ship control (landing gear, cargo scoop, hardpoints, FSD, power pips, lights, panel shortcuts, and more). While you browse, a long list of modules, cargo or missions names the first few and then says how many are left, such as "and 3 more". `Enter` reads the whole list.
+- **Missions** in the dashboard also lists missions that were offered to you, apart from the ones you accepted, as in "No active missions. 1 mission offer: Grain x48". `Enter` adds the reward and the destination, which is the place you go to after you have accepted the mission.
 - Single-letter quick-read keys inside the dashboard: `F` Fuel, `S` Shields, `H` Hull & Heat, `P` Power Pips, `G` Ship Systems, `T` Target, `N` Navigation & FSD, `L` Location & Docking, `C` Cargo, `M` Missions, `W` Warnings, `R` Recent Comms, `A` Coordinates, `I` or `K` Help.
 
 ## Left Alt keys
@@ -67,18 +83,28 @@ Always use **Left Alt** so Right Alt (language/IME key) is never affected:
 4. `Left Alt + V`: One-line flight summary.
 5. `Left Alt + C`: Toggle 3D compass / cargo-scoop audio beacon. It is on from your first launch in each session. It leads to your target if you have one, such as a ship, a station or a signal, and otherwise to your destination. When the target is cleared or destroyed, it goes back to the destination. While your FSD charges it leads to the destination, and you get the spoken directions and the help with lining up even if a hostile ship is still targeted. The station you landed at is often still your target after you undock, so the beacon points back at it until you clear the target or your FSD charges. In Supercruise only a targeted ship takes the beacon. When the beacon starts pointing at something else, you hear one short line, such as "Beacon on target", "Beacon on next jump, Wolfsegen" or "Beacon on Archias Port". After a detour the line is part of "Path clear". The beacon never picks a ship itself. It is silent while you have picked nothing and have no destination, and while the docking computer launches or docks the ship. After a take-off from a planet your destination can lie below the ground, so climb first and follow the beacon once you are in supercruise.
 6. `Left Alt + G`: Which way to turn, and how far, to face what the beacon leads to. `Left Alt + T` reads your target, and `Left Alt + D` says what the destination is.
-7. `Left Alt + R`: The plotted route between stars and whether you can jump. It reads the current system, fuel %, the end of the route with the number of jumps, the next jump (including whether the star is scoopable), and any FSD blockers (landing gear, cargo scoop, hardpoints, mass-lock, cooldown). It does not name your destination, because `Left Alt + D` does. The two can differ, because the game keeps a route when you pick a destination in the current system. In an SRV the key plans a way around steep ground, as [Driving an SRV](#driving-an-srv) explains.
+7. `Left Alt + R`: The plotted route between stars and whether you can jump. It reads the current system, fuel %, the end of the route with the number of jumps (and the station, settlement or planet there, if you plotted to one), the next jump (including whether the star is scoopable), and any FSD blockers (landing gear, cargo scoop, hardpoints, mass-lock, cooldown). It does not name your destination, because `Left Alt + D` does. The two can differ, because the game keeps a route when you pick a destination in the current system. In an SRV the key plans a way around steep ground, as [Driving an SRV](#driving-an-srv) explains.
 8. `Left Alt + M`: Recent ship computer messages and damaged or offline module alerts.
 9. `Left Alt + O`: Active objectives and mission prompts.
 10. `Left Alt + P`: How the ship is near a planet: altitude, nose, tilt of the wings, landing guide, heading, and gravity. The nose is given in degrees above or below the horizon, which means the same whether the ship is upright or upside down. Above orbital cruise the game hides both, so the mod works them out from where the scanner shows the planet. With the nose steeper than 70 degrees you hear "tilt not clear", and "nose and tilt not shown yet" when the scanner gives nothing. Nose, tilt, and heading are not spoken by themselves. Only being upside down is.
 11. `Left Alt + A`: Toggle the horizon sounds near a planet: a tone while the ship is upside down, and a chime when it is level again.
 12. `Left Alt + L`: How the ship lies above the landing pad once docking is granted, inside stations and on exterior pads. Over open ground on a planet it says whether you can land there, as described under [Landing on open ground](#landing-on-open-ground).
-13. `Left Alt + T`: Target (name, distance, and shields, hull and subsystem for a ship) and weapon/hardpoint/fire-group status. When the scan of a targeted ship is finished, the mod says without a key press the name from the target panel, the pilot's rank, the bounty if there is one, and then the status from the target panel, such as "Clean", "Wanted" or "Warrant". A ship you have scanned before says it again when you target it. Until a ship is identified, you hear its type in place of the name.
+13. `Left Alt + T`: Target (name, distance, and shields, hull and subsystem for a ship) and weapon/hardpoint/fire-group status. "Weapons charge 40%" is how full the bar next to "Wep" is. When it runs empty, the guns stop for a while with "thermal overload", and more power for the weapons fills it faster. When the scan of a targeted ship is finished, the mod says without a key press the name from the target panel, the pilot's rank, the bounty if there is one, and then the status from the target panel, such as "Clean", "Wanted" or "Warrant". A ship you have scanned before says it again when you target it. Until a ship is identified, you hear its type in place of the name.
 14. `Left Alt + B`: Nearby stars/bodies and 3D radar contacts summary (hostiles, armed ships, locked target, nearest contact).
 15. `Left Alt + F`: Nearest star neutral 3D bearing (matching `Left Alt + G` degrees) with hazard-zone status, heat, fuel, scoopable star class, and active scoop rate.
 16. `Left Alt + E`: Hostile ship count and nearest hostile neutral 3D bearing, distance (`m`/`km` in normal space), closing/opening cue, and lock status (or armed ships separately when no hostiles are present).
 17. `Left Alt + Q`: Moves the beacon between your target and your destination. You hear "Beacon on destination, Mawson Dock" or "Beacon on target, Dimery Prospect". It changes neither of them. This helps after a launch, because the game keeps the station you have just left targeted until you enter supercruise. An object you track with `Home` counts as a target here. When you target or track something new, the beacon goes to that.
 18. `Left Alt + N`: Finds flat ground to land on and lets the beacon lead you there, as described under [Finding flat ground](#finding-flat-ground). In the SRV it leads to [a place with a clear shot](#a-place-with-a-clear-shot).
+
+### Stick buttons for these keys
+
+A button of a flight stick can do what a `Left Alt` letter key does, while the game is in front. Close the mod's launcher and add the button to `runtime/launcher-settings.json`. The launcher has no page for this yet.
+
+```json
+"stick_keys": {"231D0201:4": "t"}
+```
+
+`231D0201` is the name of the stick in the game's bindings file, `4` is the number of the button, and `t` stands for `Left Alt + T`. Only the first 32 buttons can be used, and only on sticks whose name is such an eight-digit number. This was built for one VKB stick.
 
 ## Global keys
 
@@ -120,6 +146,8 @@ The beacon is always on the last thing you picked. Targeting something in the ga
 
 The order stays the same while you step through the list, and is sorted again after 5 seconds without a key. The distance to a rock is an estimate of the distance to its surface. Rocks more than 10 km away are left out. In the cockpit these keys no longer change the range of the scanner display.
 
+When you track a canister, a material or a mining fragment and the cargo scoop is out, the beacon leads the scoop to it. The scoop sits under the ship, so the cargo then passes a little below the nose. With the scoop in, the beacon leads the nose as for everything else. A chime and silence mean that you will catch it if you fly straight on.
+
 ## Synthesis
 
 **Synthesis** makes ammunition, fuel and other supplies out of materials you collected. Open the Internal Panel with `4`, press `E` until you hear "Inventory", and choose **Synthesis**.
@@ -141,7 +169,7 @@ The Navigation tab of the External Panel can have more than 100 rows. A search t
 `Escape` closes the search. While the focus is moving, any key stops it, and you hear where it stopped.
 
 - "extra" finds every Resource Extraction Site, and "extra high" starts with the ones marked "[High]". Capitals, apostrophes and brackets don't matter.
-- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to, and "high security" the settlements that are guarded best.
+- You can also type a kind, such as "outpost", "settlement" or "carrier". "Mission" finds the places your missions lead to and the signals that belong to a mission, and "high security" the settlements that are guarded best.
 - The rows change places while you fly. The search stays on the place you chose, wherever its row goes. Should another place open all the same, you hear "Careful, another place is open" with its name.
 - Resource sites, beacons and other signals have a code in the list, and the mod takes their names from the game's journal. When nothing matches and the names of some rows are not known, it says how many.
 - The search stays open while you are in another window.
@@ -213,6 +241,8 @@ In the list of the Mission Board, each mission says its name, destination, and r
 On the mission's page, `Left Alt + Down Arrow` and `Left Alt + Up Arrow` read the whole mission one line at a time. You hear the tasks, the threat level, the time left, the place, the cargo, and the reward. This works from every button on the page, including **Accept Mission**. Missions without a reward, such as "Conflict Training Area", have no details panel to move to, so these keys are the only way to read them.
 
 You load the goods of a delivery mission on the page **Mission Depot**. **Collect Items** says "Units in source depot 3/3" while all three units are still there, and "0/3" once you have loaded them. "Available Cargo Space" is how many more tons fit in your ship. At the destination the same page has **Deliver Items**, which says "Total units delivered 0/3" and how many of them you still carry. `Space` on either button leads to the amount, and the arrows on the button also read both places.
+
+Someone can also offer you a mission while you fly. A few seconds after the offer arrives you hear "Mission offer: Grain x48, 233,883 credits". If you start the mod or the game while an offer is open, you hear it once more. In supercruise the game then says "Discovered mission related signal source", and the Navigation tab has a row "Mission: Unidentified signal source". Nobody has tried yet whether you accept the mission there.
 
 ## Buying and selling goods
 
@@ -304,6 +334,18 @@ After a jump the mod cuts the throttle to zero and says "Arrived at star, thrott
 
 - **Audio polarity:** The ticks come from where you should fly, and the low rumble comes from the star. Steer towards the ticks and away from the rumble. With `Left Alt + C` off, you hear only the spoken warning with the way to steer.
 - **Fuel scooping:** A fuel scoop fills the tank close to most stars. The starter Sidewinder does not have one. While you scoop and the heat is below 68%, the warnings about the star and the detours of the beacon rest, and you hear a soft sound that marks where the star is. They come back at 68%, when the heat can't be read, when the ship overheats, or when you stop scooping. The warnings about heat while the drive charges always stay on.
+
+### Scooping fuel from a star
+
+Stars of the classes K, G, B, F, O, A and M can be scooped. The scoop works by itself in a zone around the star, and the dashboard can lead you there.
+
+1. In supercruise, open the dashboard with `/` and go to **Navigation and Route**. The first line is **Fuel scoop guidance**. It says "off" with the name of the star, "on", or why it is not available, such as "class T star, not scoopable" or "fuel tank full".
+2. Press `Enter`. The dashboard closes and you hear "Beacon to the scooping zone, RBS 742".
+3. Press `Shift+1` for a quarter of the throttle and follow the ticks. They lead past the star and never straight at it.
+4. At "Good scooping speed, press X", press `X`. The beacon goes silent while the ship is in the right place, and ticks again when you have to correct.
+5. Wait for "Fuel tank full, move away from the star". The beacon then leads away from the star and on to your next jump.
+
+`Enter` on the same line stops it, and so does `Home`. It also ends at 68% heat, when you pick another target, and when the drive charges. The mod works out the zone for each star from its real size, with the rule that the game uses itself. If the ship comes too close, the game throws it out of supercruise and damages it, so turn away when you hear a warning about heat or impact.
 
 ## Supercruise by hand
 
@@ -510,6 +552,12 @@ Full volume means that at least one gun does full damage, not that all of them d
 
 The distances are about damage and not about aim. Shells from cannons and Multi-Cannons need time to arrive, so a ship that turns can dodge them even at full volume. Closer is safer.
 
+### Turrets
+
+With a ship targeted, a turreted gun fires by itself after you have pressed its trigger once. Without a target the press did not switch the turrets on in the one test so far, and the mod says nothing then. A second press does not stop it. It stops when you put the hardpoints away, and players report that changing the fire group stops it too. The mod says "Pulse Laser turrets activated" and "Pulse Laser turrets deactivated", with the name of the guns that changed. A press before all of them are out switches on only those that are ready. Then you hear, for example, "1 of 3 Pulse Laser turrets activated", and another press a moment later brings the rest.
+
+Turrets are switched off each time you deploy the hardpoints. In the fights recorded so far, the game also switched them off when the target was destroyed or lost. You then hear "deactivated" without having pressed anything, and you have to press the trigger again for the next target.
+
 ## Combat
 
 Combat is playable, but nobody has yet reported finishing a combat mission with the mod.
@@ -545,9 +593,9 @@ The Full Spectrum Scanner (FSS) finds the planets, belts, and signal sources of 
 1. In supercruise, set the throttle to zero (`X`) and switch the HUD to Analysis mode (`Shift+M`). Open the scanner with `'` (apostrophe).
 2. If this system has not been scanned yet, the mod reads the game's prompt for the discovery scan. Hold `Space` until you hear "Discovery scan complete" with the number of bodies.
 3. The mod says what is left, for example "Left to find: 1 icy body, 12 asteroid clusters".
-4. Tune with `D` (up) and `A` (down). Short tones rise and fall with the tuner, and the mod says the type you are on and how many are left.
+4. Tune with `D` (up) and `A` (down). Short tones rise and fall with the tuner, and the mod says the type you are on and how many are left in the whole system. Gas giants take up a wide part of the tuner. Stop anywhere in it, and the mod leads you to the nearest one and says at "Centred" whether to tune higher or lower.
 5. The mod leads you to the nearest signal of that type, for example "Signal 1, icy body, 14 left, 23 up". Turn with `J` (left), `L` (right), `I` (down), and `K` (up). The beacon ticks come from the signal's direction. The mod says the direction again when you stop turning, in tenths of a degree when you are close.
 6. At "Centred", you also hear "matches", or whether to tune higher or lower. When it matches, press `E` to zoom in.
-7. One zoom is often not enough. After "Zoomed in", the angles are larger, so center the signal again and press `E` again until the mod names what you found. If you hear "Adaptive zoom failed", center it more closely and try again. `Q` zooms out. "Outside the view, zoom out" means that the next signal is too far away to reach at this zoom.
-8. Go on with the next signal. If you hear "5 more bodies not in the scanner's list yet", the game counts more bodies than it shows here. Small ones can show up only after you zoom in near them. In the wide view, "3 more here" means that other signals lie on top of this one.
+7. One zoom is often not enough. After "Zoomed in", the angles are larger, so center the signal again and press `E` again until the mod names what you found. If you hear "Adaptive zoom failed", center it more closely and try again. "Energy tuning failed" means that the tuner is off. `Q` zooms out. "Outside the view, zoom out" means that the next signal is too far away to reach at this zoom.
+8. Go on with the next signal. If you hear "5 more bodies not in the scanner's list yet", the game counts more bodies than the mod can find in its list. In the wide view, "3 more here" means that other signals lie on top of this one. "Behind the star" means that the star next to your ship covers the signal. The game then says "Adaptive zoom blocked", so take the other signals first. To reach this one, close the scanner, fly away from the star and open the scanner again.
 9. Close the scanner with `Backspace`.

@@ -90,6 +90,7 @@ def _hud(
     target_shield_state: str | None = None,
     target_shield_pct: float | None = None,
     target_hull_text: str | None = None,
+    weapon_charge: float | None = None,
     target_info_lines=(),
     target_module_name: str | None = None,
     target_module_health=None,
@@ -102,6 +103,7 @@ def _hud(
         target_shield_pct=target_shield_pct,
         target_hull_text=target_hull_text,
         target_info_lines=list(target_info_lines),
+        weapon_charge=weapon_charge,
         target_module_name=target_module_name,
         target_module_health=target_module_health,
         legal_plate_text=legal_plate_text,
@@ -375,6 +377,15 @@ class CombatSurvivalMonitorTests(unittest.TestCase):
             ),
             [],
         )
+
+    def test_the_charge_of_the_weapons_is_said_where_it_is_known(self):
+        # 2027-01-01: three lasers ran empty in four seconds, and nothing had told the owner how little was left.
+        with use_language('en'):
+            say = lambda charge, **more: self.mon.format_combat_summary(None, _hud(weapon_charge=charge), fire_group=0, **more)
+            self.assertEqual(say(0.139), 'No target selected. Fire group 1, Weapons charge 14%')
+            self.assertEqual(say(0.0), 'No target selected. Fire group 1, Weapons charge 0%')
+            for silent in (say(None), say(0.5, supercruise=True)):
+                self.assertNotIn('charge', silent)
 
     def test_format_combat_summary_and_english_parity(self):
         hud = _hud(

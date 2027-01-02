@@ -93,11 +93,11 @@ class RowTests(unittest.TestCase):
         with use_language('en'):
             water, coffee = screen.on_row(screen.water, 1), screen.on_row(screen.coffee, 3)
             self.assertEqual(format_ui_focus(coffee, prev_obs=water),
-                             'Foods, Coffee, sell for 1,743 credits, demand 205, profit 320, mission needs 2, item 2')
+                             'Foods, Coffee, sell for 1,743 credits, demand 205, profit 320, mission needs 2')
             meat = screen.on_row(screen.meat, 4)
             # The category is said only when it changes, and the headings are not counted.
             self.assertEqual(format_ui_focus(meat, prev_obs=coffee),
-                             'Synthetic Meat, sell for 252 credits, demand 120, loss 160, 3 in cargo, stolen, item 3')
+                             'Synthetic Meat, sell for 252 credits, demand 120, loss 160, 3 in cargo, stolen')
         with use_language('ko'):
             self.assertEqual(screen.on_row(screen.coffee, 3).texts,
                              ('Coffee', '판매가 1,743 크레딧', '수요 205', '이익 320', '임무에 2 필요'))
@@ -345,9 +345,9 @@ class BuyWindowTests(unittest.TestCase):
             buyer = self.hit(self.buyers['parts'][0], self.buyers, index=0)
             seller = self.hit(self.sellers['parts'][1], self.sellers, index=1)
             self.assertEqual(format_ui_focus(buyer, prev_obs=cancel),
-                             'Stations that buy it, Orna, this system, Fuzong Base, pays 1,894 credits, item 1')
+                             'Stations that buy it, Orna, this system, Fuzong Base, pays 1,894 credits')
             self.assertEqual(format_ui_focus(seller, prev_obs=buyer),
-                             'Stations that sell it, Matet, 12.58 light years, Coelho Station, costs 1,297 credits, item 2')
+                             'Stations that sell it, Matet, 12.58 light years, Coelho Station, costs 1,297 credits')
 
     def test_the_line_keys_read_the_whole_window(self):
         with use_language('en'):
