@@ -1521,6 +1521,32 @@ class ShipStateHubEnhancedBeaconTests(unittest.TestCase):
             self.assertIsNotNone(cue_29)
             self.assertEqual(cue_29[2], 'beacon:countdown:30')
 
+    def test_the_beacon_names_a_signal_like_the_navigation_list(self):
+        from elite_access.enhanced_beacon.speech import clean_beacon_destination_name
+        from elite_access.signal_words import SignalWords
+        for raw, shown in (
+            ('$USS_Mission; $USS_Type_MissionTarget; $USS_ThreatLevel:#threatLevel=2;', 'Mission: Target [Threat 2]'),
+            ('$USS_Mission; $USS;', 'Mission: Unidentified signal source'),
+            ('$USS; ', 'Unidentified signal source'),
+            ('$USS_HighGradeEmissions;', 'Unidentified signal source'),  # the game does not show what it is
+            ('$USS_Type_Salvage; $USS_ThreatLevel:#threatLevel=0;', 'Degraded emissions [Threat 0]'),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(clean_beacon_destination_name(raw), shown)
+                self.assertEqual(SignalWords().name(raw), shown)
+
+    def test_the_beacon_never_speaks_a_code(self):
+        from elite_access.enhanced_beacon.speech import clean_beacon_destination_name
+        for raw, spoken in (
+            ('$USS_Type_VeryValuableSalvage; $USS_ThreatLevel:#threatLevel=0;', 'Very Valuable Salvage [Threat 0]'),
+            ('$MissionUtil_SomePlace_Name;', 'Some Place'),
+            ('Stephens Terminal', 'Stephens Terminal'),
+            ('  ', None),
+            (None, None),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(clean_beacon_destination_name(raw), spoken)
+
     def test_uss_token_cleanup_and_combat_beacon_suppresses_attitude_chatter(self):
         import queue
         import threading
@@ -1533,20 +1559,18 @@ class ShipStateHubEnhancedBeaconTests(unittest.TestCase):
             cleaned_ko = clean_beacon_destination_name(raw_uss)
             self.assertIsNotNone(cleaned_ko)
             self.assertNotIn('$', cleaned_ko)
-            self.assertIn('임무 신호원', cleaned_ko)
-            self.assertIn('위험도 1', cleaned_ko)
+            self.assertEqual(cleaned_ko, 'Mission: Target [Threat 1]')  # the game's own text
             dir_ko = format_turn_directive(
                 CompassSnapshot(active=True, in_front=True, vector=(0.0, 1.0, 0.0), azimuth_deg=0.0, elevation_deg=0.0, off_axis_deg=0.0, aligned=True, validated=True),
                 destination_name=raw_uss,
             )
             self.assertNotIn('$', dir_ko)
-            self.assertIn('임무 신호원', dir_ko)
+            self.assertIn('Mission: Target [Threat 1]', dir_ko)
         with use_language('en'):
             cleaned_en = clean_beacon_destination_name(raw_uss)
             self.assertIsNotNone(cleaned_en)
             self.assertNotIn('$', cleaned_en)
-            self.assertIn('Mission signal source', cleaned_en)
-            self.assertIn('Threat 1', cleaned_en)
+            self.assertEqual(cleaned_en, 'Mission: Target [Threat 1]')
 
         # Attitude heading chatter suppressed while 3D beacon actively tracks combat radar target
         from elite_access.runtime.glide_start import GlideStartMixin

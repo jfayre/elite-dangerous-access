@@ -6,53 +6,28 @@ import time
 from typing import Any
 
 from ..i18n import format_degrees, pick, t
+from ..signal_words import signal_word
 from ..spatial_beacon import SUPERCRUISE_ALIGN_ENTER_DEG
 from .models import _is_finite_number
 
-_RE_THREAT_TOKEN = re.compile(r'\$USS_ThreatLevel:#threatLevel=([^;]+);', re.IGNORECASE)
-_RE_GENERIC_TOKEN = re.compile(r'\$([A-Za-z0-9_]+)(?::[^;]*)?;')
+_CODE = re.compile(r'\$(\w+)(?::[^;]*)?;')
+
+
+def _from_code(code: re.Match[str]) -> str:
+    """The words inside a code, for one that the mod has no words for."""
+    name = code[1]
+    for prefix in ('USS_Type_', 'USS_', 'MissionUtil_'):
+        name = name.removeprefix(prefix)
+    name = name.removesuffix('_Name').removesuffix('_name')
+    return re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name.replace('_', ' ')).strip()
 
 
 def clean_beacon_destination_name(raw: str | None) -> str | None:
-    """Convert raw Frontier ``$USS_*;`` signal tokens into clean localized player labels."""
-    if not isinstance(raw, str):
-        return None
-    text = raw.strip()
-    if not text:
-        return None
+    """The name as the game shows it, as on the Navigation tab but without the words from the journal. A code is never spoken as it is."""
+    text = raw.strip() if isinstance(raw, str) else ''
     if '$' not in text:
-        return text
-
-    parts: list[str] = []
-    threat_m = _RE_THREAT_TOKEN.search(text)
-    threat_val = threat_m.group(1).strip() if threat_m else ''
-    cleaned = _RE_THREAT_TOKEN.sub('', text)
-
-    low = cleaned.lower()
-    if '$uss_type_missiontarget;' in low or '$uss_mission;' in low:
-        parts.append(pick('임무 신호원', 'Mission signal source'))
-        cleaned = re.sub(r'\$USS_(?:Type_MissionTarget|Mission|);', '', cleaned, flags=re.IGNORECASE)
-        cleaned = re.sub(r'\$USS;', '', cleaned, flags=re.IGNORECASE)
-    elif '$uss;' in low:
-        parts.append(pick('미확인 신호원', 'Signal source'))
-        cleaned = re.sub(r'\$USS;', '', cleaned, flags=re.IGNORECASE)
-
-    def _replace_tok(m: re.Match[str]) -> str:
-        name = m.group(1)
-        for prefix in ('USS_Type_', 'USS_', 'MissionUtil_'):
-            if name.startswith(prefix):
-                name = name[len(prefix):]
-        name = name.removesuffix('_Name').removesuffix('_name')
-        name = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name.replace('_', ' ')).strip()
-        return name
-
-    rem = re.sub(r'\s+', ' ', _RE_GENERIC_TOKEN.sub(_replace_tok, cleaned)).strip(' ,;')
-    if rem and rem not in parts:
-        parts.append(rem)
-    if threat_val:
-        parts.append(t('위험도 {n}', 'Threat {n}', n=threat_val))
-    result = ', '.join(p for p in parts if p)
-    return result or None
+        return text or None
+    return ' '.join(_CODE.sub(lambda code: signal_word(code[0]) or _from_code(code), text).split()) or None
 
 
 def _detour_prefix(detour_kind: str | None) -> str:
