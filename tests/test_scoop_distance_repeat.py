@@ -31,6 +31,41 @@ class ScoopDistanceRepeatTests(unittest.TestCase):
     def test_hovering_at_a_distance_does_not_repeat_it(self):
         self.assertEqual(self._distances([120, 99, 104, 98, 110, 97]), [100])
 
+    def _said(self, *readings):
+        """What each reading makes the monitor say, one reading a second."""
+        mon, said = FlightStateMonitor(), []
+        with use_language('en'):
+            for i, reading in enumerate(readings):
+                said.append([text for text, _, key in mon.update(
+                    HudTelemetrySnapshot(speed_text='10', validated=True), supercruise=False, docked=False, cargo_scoop=True,
+                    compass_snap=reading, now_mono=1.0 + i) if key.startswith('flight:scoop_')])
+        return said
+
+    @staticmethod
+    def _out_of_view(distance, **more):
+        return CompassSnapshot(active=True, prev_dir=3, validated=True, source='cargo_scoop', scoop_out_of_cone=True, azimuth_deg=40.0,
+                               target_name='Rutile', target_distance=distance, **more)
+
+    def test_a_second_piece_with_the_same_name_is_new_after_the_compass_took_over(self):
+        compass = CompassSnapshot(active=True, in_front=True, prev_dir=1, validated=True)
+        said = self._said(self._out_of_view('300m'), compass, compass, compass, self._out_of_view('290m'))
+        self.assertEqual(said[-1], ['Target out of scoop cone, turn right'])
+
+    def test_a_missed_reading_does_not_make_the_same_piece_new(self):
+        compass = CompassSnapshot(active=True, in_front=True, prev_dir=1, validated=True)
+        scanner = CompassSnapshot(active=True, in_front=True, prev_dir=1, validated=True, source='radar_target')  # instead of no reading
+        for between in ((None,) * 3, (scanner,) * 3, (compass,), (compass, self._out_of_view('295m'), compass)):
+            with self.subTest(between=[r and r.source for r in between]):
+                said = self._said(self._out_of_view('300m'), *between, self._out_of_view('290m'))
+                self.assertEqual(said[1:], [[]] * (len(between) + 1))
+
+    def test_a_message_that_stays_on_the_panel_is_not_repeated_for_the_next_piece(self):
+        compass = CompassSnapshot(active=True, in_front=True, prev_dir=1, validated=True)
+        said = self._said(self._out_of_view('20m', scoop_warning='CARGO ACQUIRED'), compass, compass, compass,
+                          self._out_of_view('290m', scoop_warning='CARGO ACQUIRED'))
+        self.assertIn('CARGO ACQUIRED', said[0])
+        self.assertEqual(said[-1], ['Target out of scoop cone, turn right'])
+
 
 if __name__ == '__main__':
     unittest.main()

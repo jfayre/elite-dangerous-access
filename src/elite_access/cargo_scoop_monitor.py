@@ -5,6 +5,7 @@ from .i18n import pick, t
 
 CARGO_SCOOP_MAX_SAFE_SPEED = 40.0
 CARGO_SCOOP_DISTANCE_MILESTONES_M: tuple[int, ...] = (500, 250, 100, 50, 25)
+COMPASS_LASTS_S = 1.5  # our own choice: one failed reading of the scoop panel does not make the same canister a new one
 
 
 class CargoScoopMonitor:
@@ -18,20 +19,32 @@ class CargoScoopMonitor:
         """Start afresh, as after a jump or docking."""
         self._last_scoop_speed_warn_at = -1e9
         self._last_scoop_hud_warning_at = -1e9
+        self._compass_since: float | None = None
         self.forget_target()
 
-    def forget_target(self) -> None:
-        """Drop the current canister, so the next one gets every callout."""
+    def forget_target(self, *, keep_message: bool = False) -> None:
+        """Drop the current canister, so the next one gets every callout.
+
+        The panel's message outlives the collected canister. ``keep_message`` remembers that it was spoken."""
         self._scoop_out_of_cone_announced = False
         self._scoop_target_key: str | None = None
         self._scoop_prev_dist_m: float | None = None
         self._scoop_announced_milestones.clear()
-        self._last_scoop_hud_warning: str | None = None
+        if not keep_message:
+            self._last_scoop_hud_warning: str | None = None
+
+    def rest(self, now: float) -> None:
+        """The compass shows the destination, so nothing to scoop is targeted. Once that lasts, the next canister is a new one."""
+        if self._compass_since is None:
+            self._compass_since = now
+        elif now - self._compass_since >= COMPASS_LASTS_S:
+            self.forget_target(keep_message=True)
 
     def update(self, snapshot, compass_snap, now: float) -> list[tuple[str, int, str]]:
         """Return the ``(text, priority, key)`` alerts due for this reading of the scoop panel."""
         from .flight_monitor import parse_normal_space_distance_km, parse_normal_space_speed_ms
 
+        self._compass_since = None
         alerts: list[tuple[str, int, str]] = []
         scoop_warn_text = (getattr(compass_snap, 'scoop_warning', None) or '').strip()
         scoop_warn_up = scoop_warn_text.upper()
@@ -64,10 +77,7 @@ class CargoScoopMonitor:
         dist_raw = getattr(compass_snap, 'target_distance', None) or getattr(snapshot, 'target_distance', None)
         has_scoop_target = bool(scoop_tname or dist_raw or getattr(compass_snap, 'active', False))
         if not has_scoop_target:
-            # The panel message outlives the collected canister, so remember that it was spoken.
-            spoken_message = self._last_scoop_hud_warning
-            self.forget_target()
-            self._last_scoop_hud_warning = spoken_message
+            self.forget_target(keep_message=True)
         else:
             scoop_key = (scoop_tname.strip().casefold() if isinstance(scoop_tname, str) else '') or '__canister__'
             if scoop_key != self._scoop_target_key:
